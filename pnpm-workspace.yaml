@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Which dependencies may run install scripts.
+# ibmmq is denied on purpose: its install step downloads IBM's MQ client by
+# itself, while we pin and fetch the client ourselves (ARC-041,
+# scripts/fetch-mq-client.mjs). Its N-API prebuilds load without a build.
+allowBuilds:
+  electron: true
+  esbuild: true
+  ibmmq: false

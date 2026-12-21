@@ -1,0 +1,15 @@
+{
+  "$comment": "IBM MQ C redistributable client bundled on Windows x64 and Linux x64 (ARC-041, ARC-045). Bump with each IBM fix pack; the sha256 values pin the exact files. Fetch with: pnpm fetch:mq-client",
+  "vrmf": "10.0.1.0",
+  "baseUrl": "https://public.dhe.ibm.com/ibmdl/export/pub/software/websphere/messaging/mqdev/redist",
+  "packages": {
+    "linux-x64": {
+      "file": "10.0.1.0-IBM-MQC-Redist-LinuxX64.tar.gz",
+      "sha256": "f8f467d5e42001cc5cbe780b07d971fd2b0850de321753c4814ceced5248915e"
+    },
+    "win32-x64": {
+      "file": "10.0.1.0-IBM-MQC-Redist-Win64.zip",
+      "sha256": null
+    }
+  }
+}

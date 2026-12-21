@@ -1,0 +1,133 @@
+/**
+ * Which IBM MQ C client each MQ worker loads (ARC-021, ARC-023, ARC-024, ARC-025).
+ * Pure logic: the file system and environment come in through `ClientProbe`, so it is unit-tested on any OS.
+ */
+import path from 'node:path';
+
+/** The user's choice in Settings › Advanced (SET-002). */
+export type ClientChoice =
+  | { mode: 'auto' }
+  | { mode: 'installed' }
+  | { mode: 'custom'; path: string };
+
+export type ClientSource = 'bundled' | 'installed' | 'custom';
+
+export interface ClientLocation {
+  source: ClientSource;
+  /** Installation root (the folder holding bin64/ or lib64/). */
+  root: string;
+  /** Folder holding the MQ client library that `ibmmq` loads. */
+  libDir: string;
+}
+
+export interface ClientProbe {
+  platform: NodeJS.Platform;
+  arch: string;
+  env: Readonly<Record<string, string | undefined>>;
+  /** Root of the client bundled with the app for this platform, if the build has one (ARC-041). */
+  bundledRoot: string | undefined;
+  exists(file: string): boolean;
+}
+
+function pathFor(platform: NodeJS.Platform): path.PlatformPath {
+  return platform === 'win32' ? path.win32 : path.posix;
+}
+
+/** Library folder and file `ibmmq` looks for (`mqm.dll` on Windows, `libmqm_r` elsewhere). */
+function libraryOf(platform: NodeJS.Platform, root: string): { libDir: string; file: string } {
+  const p = pathFor(platform);
+  if (platform === 'win32') {
+    const libDir = p.join(root, 'bin64');
+    return { libDir, file: p.join(libDir, 'mqm.dll') };
+  }
+  const libDir = p.join(root, 'lib64');
+  return { libDir, file: p.join(libDir, platform === 'darwin' ? 'libmqm_r.dylib' : 'libmqm_r.so') };
+}
+
+function locate(probe: ClientProbe, source: ClientSource, root: string): ClientLocation | undefined {
+  const { libDir, file } = libraryOf(probe.platform, root);
+  return probe.exists(file) ? { source, root, libDir } : undefined;
+}
+
+/** Installed MQ: `MQ_INSTALLATION_PATH`, then the platform's default folders (ARC-021 step 3). */
+export function installedRoots(probe: ClientProbe): string[] {
+  const roots: string[] = [];
+  const fromEnv = probe.env['MQ_INSTALLATION_PATH'];
+  if (fromEnv) roots.push(fromEnv);
+  if (probe.platform === 'win32') roots.push('C:\\Program Files\\IBM\\MQ');
+  else roots.push('/opt/mqm');
+  return [...new Set(roots)];
+}
+
+function findInstalled(probe: ClientProbe): ClientLocation | undefined {
+  for (const root of installedRoots(probe)) {
+    const found = locate(probe, 'installed', root);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Client for remote connections (ARC-021):
+ * 1. the settings choice (installed or custom path) when set;
+ * 2. the bundled client (Windows x64, Linux x64);
+ * 3. an installed client.
+ * Returns undefined when none is usable: the app then shows "IBM MQ client not found".
+ */
+export function resolveRemoteClient(choice: ClientChoice, probe: ClientProbe): ClientLocation | undefined {
+  switch (choice.mode) {
+    case 'custom':
+      return locate(probe, 'custom', choice.path);
+    case 'installed':
+      return findInstalled(probe);
+    case 'auto':
+      return (probe.bundledRoot ? locate(probe, 'bundled', probe.bundledRoot) : undefined) ?? findInstalled(probe);
+  }
+}
+
+/**
+ * Installation for local (bindings) connections: always an installed MQ with a queue manager,
+ * never the bundled client (ARC-023, ARC-024). Undefined disables the local commands (CON-001).
+ */
+export function resolveLocalInstallation(probe: ClientProbe): ClientLocation | undefined {
+  const p = pathFor(probe.platform);
+  for (const root of installedRoots(probe)) {
+    const found = locate(probe, 'installed', root);
+    if (!found) continue;
+    const serverCommand = probe.platform === 'win32' ? p.join(root, 'bin64', 'strmqm.exe') : p.join(root, 'bin', 'strmqm');
+    if (probe.exists(serverCommand)) return found;
+  }
+  return undefined;
+}
+
+/** Environment for an MQ worker so `ibmmq` loads the chosen library (ARC-025). Never contains secrets. */
+export function workerEnvironment(
+  location: ClientLocation,
+  platform: NodeJS.Platform,
+  base: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v;
+
+  // ibmmq first tries its own node_modules/ibmmq/redist folder; we never install one (MQIJS_NOREDIST),
+  // and this makes it search the system library path, which we point at the chosen client.
+  env['MQIJS_PREFER_INSTALLED_LIBRARY'] = '1';
+  if (location.source === 'installed') env['MQ_INSTALLATION_PATH'] = location.root;
+
+  const prepend = (name: string, separator: string): void => {
+    const current = env[name];
+    env[name] = current ? `${location.libDir}${separator}${current}` : location.libDir;
+  };
+  if (platform === 'win32') prepend('PATH', ';');
+  else if (platform === 'darwin') prepend('DYLD_LIBRARY_PATH', ':');
+  else prepend('LD_LIBRARY_PATH', ':');
+  return env;
+}
+
+/** Folder name of the bundled client for a platform, or undefined where none is shipped (ARC-041, ARC-044). */
+export function bundledClientFolder(platform: NodeJS.Platform, arch: string): string | undefined {
+  if (arch !== 'x64') return undefined;
+  if (platform === 'win32') return 'win32-x64';
+  if (platform === 'linux') return 'linux-x64';
+  return undefined;
+}

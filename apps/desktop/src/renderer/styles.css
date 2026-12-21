@@ -1,0 +1,81 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --text: #1d2330;
+  --muted: #667085;
+  --border: #d9dde5;
+  --accent: #2557c7;
+  --on-accent: #ffffff;
+  --warn-bg: #fff4e0;
+  --warn-text: #7a4b00;
+  --ok-bg: #e7f6ec;
+  --ok-text: #1b6b38;
+  --error: #b42318;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181e;
+    --panel: #1d2129;
+    --text: #e6e8ec;
+    --muted: #98a2b3;
+    --border: #343a46;
+    --accent: #7aa2ff;
+    --on-accent: #0f1420;
+    --warn-bg: #3a2c10;
+    --warn-text: #f5c46b;
+    --ok-bg: #12301e;
+    --ok-text: #7fd6a0;
+    --error: #ff8a80;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+
+.shell { display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; }
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+.theme-select { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); }
+.badge { font-size: 12px; padding: 3px 8px; border-radius: 10px; }
+.badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+.badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+
+.doc-tabs { display: flex; gap: 2px; padding: 6px 10px 0; border-bottom: 1px solid var(--border); background: var(--panel); overflow-x: auto; }
+.doc-tabs button, .subtabs button { background: none; border: none; color: var(--muted); padding: 6px 10px; cursor: pointer; font: inherit; }
+.doc-tabs button[aria-selected='true'], .subtabs button[aria-selected='true'] { color: var(--text); border-bottom: 2px solid var(--accent); }
+.doc-tab { display: inline-flex; align-items: center; }
+.doc-tab .close { padding: 2px 6px; }
+
+.content { overflow: auto; padding: 16px; }
+.statusbar { padding: 4px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--panel); }
+
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.connect { max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
+.connect h2 { margin: 0 0 4px; font-size: 16px; }
+.connect label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.connect .segmented { display: flex; gap: 16px; }
+.connect .segmented label, .connect fieldset label { flex-direction: row; align-items: center; gap: 6px; }
+.connect fieldset { border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; gap: 10px; }
+.grow { flex: 1; }
+.narrow { width: 90px; }
+input, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); }
+button[type='submit'], .refresh { align-self: flex-start; background: var(--accent); color: var(--on-accent); border: none; border-radius: 5px; padding: 7px 16px; cursor: pointer; font: inherit; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.banner { padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; }
+.banner.warn { background: var(--warn-bg); color: var(--warn-text); }
+.error { color: var(--error); margin: 0; }
+.muted { color: var(--muted); font-size: 12px; }
+
+.qm-head { display: flex; align-items: baseline; gap: 12px; }
+.qm-head h2 { margin: 0; font-size: 18px; }
+.subtabs { display: flex; gap: 4px; align-items: center; border-bottom: 1px solid var(--border); margin: 10px 0; }
+.subtabs .refresh { margin-left: auto; margin-bottom: 4px; padding: 5px 14px; color: var(--on-accent); background: var(--accent); border-radius: 5px; }
+.names { list-style: none; margin: 0; padding: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; columns: 2; }
+.names li { padding: 3px 0; }

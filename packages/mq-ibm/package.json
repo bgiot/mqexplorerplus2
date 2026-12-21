@@ -1,0 +1,19 @@
+{
+  "name": "@mqx/mq-ibm",
+  "version": "0.0.0",
+  "private": true,
+  "description": "mq-core implementation on IBM MQ (ibmmq + native C client)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@mqx/codepages": "workspace:*",
+    "@mqx/mq-core": "workspace:*",
+    "@mqx/pcf": "workspace:*",
+    "ibmmq": "2.1.11"
+  }
+}
