@@ -9,7 +9,7 @@
     },
     "win32-x64": {
       "file": "10.0.1.0-IBM-MQC-Redist-Win64.zip",
-      "sha256": null
+      "sha256": "98016c09fc3aed408958f2ac3528877b943ac055f1ef43838a19fd86c74f74e5"
     }
   }
 }
