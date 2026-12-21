@@ -1,0 +1,6 @@
+**/node_modules
+**/out
+**/dist
+apps/desktop/resources/mq-client
+.git
+**/test-results

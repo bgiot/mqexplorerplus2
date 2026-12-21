@@ -1,0 +1,65 @@
+# Development
+
+## Prerequisites
+
+- Node.js 24 and corepack (`corepack enable`, or prefix commands with `corepack`). pnpm version comes from `package.json`.
+- Docker, for integration and end-to-end tests against IBM MQ.
+- For running the app against MQ on your own machine:
+  - **Windows x64, Linux x64:** `pnpm fetch:mq-client` downloads IBM's redistributable MQ client pinned in `mq-client.json`
+    (hash checked) into `apps/desktop/resources/mq-client/<platform>`. It is gitignored. By running it you accept the
+    IBM licence shipped in the package (`lap/licenses`).
+  - **macOS:** IBM has no redistributable client. Install the IBM MQ toolkit for Mac in `/opt/mqm`.
+  - Override the choice with `MQX_MQ_CLIENT=installed` or `MQX_MQ_CLIENT=<folder>` until the settings screen arrives (M1).
+
+```bash
+MQIJS_NOREDIST=1 corepack pnpm install
+```
+
+`MQIJS_NOREDIST=1` stops the `ibmmq` package from downloading its own copy of the client: we pin and fetch it ourselves (ARC-024).
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Starts the Electron app with hot reload |
+| `pnpm build` | Builds main, preload, worker and renderer into `apps/desktop/out` |
+| `pnpm lint` / `pnpm typecheck` | ESLint (layer import rules, ARC-001) and TypeScript on every package |
+| `pnpm test` | Unit tests (Vitest) |
+| `pnpm --filter @mqx/desktop test:e2e` | Playwright tests of the built app; MQ tests are skipped unless `MQX_E2E_HOST` is set |
+
+## Tests against IBM MQ (Docker)
+
+`docker/integration/compose.yaml` runs IBM MQ Advanced for Developers (queue manager `QM1`, `LICENSE=accept`: running it
+means accepting that licence) and a test container with the Linux redistributable client.
+
+```bash
+docker compose -f docker/integration/compose.yaml up --build --abort-on-container-exit --exit-code-from tests mq tests
+```
+
+End-to-end tests of the real Electron app, driven by Playwright under Xvfb, connecting through an MQ worker:
+
+```bash
+docker compose -f docker/integration/compose.yaml --profile e2e up --build --abort-on-container-exit --exit-code-from e2e mq e2e
+```
+
+Screenshots land in `apps/desktop/test-results`. On Apple silicon both containers run under amd64 emulation and the
+first start of MQ takes a few minutes.
+
+To use the container from the app on your machine, start only `mq` and connect to `localhost:1414`, channel
+`DEV.ADMIN.SVRCONN`, user `admin`, password `passw0rd-admin` (or `MQX_IT_ADMIN_PASSWORD`).
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `packages/codepages` | CCSID to code page mapping and decoding (pure) |
+| `packages/pcf` | PCF encoder/decoder and response tracking (pure) |
+| `packages/mq-core` | Connection types, filters, errors (pure) |
+| `packages/mq-ibm` | MQI and PCF over the `ibmmq` package; runs only in the MQ worker |
+| `apps/desktop/src/main` | Electron main: windows, security, IPC, client detection, worker supervision |
+| `apps/desktop/src/mq-worker` | Utility process, one per connection (ARC-010) |
+| `apps/desktop/src/preload` | The `window.mqx` bridge |
+| `apps/desktop/src/renderer` | React UI |
+| `native/mqxp-legacy-id` | Draft z/OS legacy identity exit for prototype P-01 |
+
+Architecture rules are in `.claude/skills/electron-architecture` and `docs/specs/02-architecture.md`.

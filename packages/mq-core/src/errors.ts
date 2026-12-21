@@ -1,0 +1,43 @@
+/**
+ * Serialisable MQ error that crosses process boundaries (ARC-032, MQO-070).
+ * `details` carries context like v1 `Exception.Data`: Queue, Connection, Name, PCFError.
+ */
+export interface MqError {
+  message: string;
+  completionCode?: number;
+  reasonCode?: number;
+  /** MQRC_* or MQRCCF_* name; absent when unknown (MQO-071). */
+  reasonName?: string;
+  details: Record<string, string>;
+}
+
+export const MQRC = {
+  CONNECTION_BROKEN: 2009,
+  HCONN_ERROR: 2018,
+  NO_MSG_AVAILABLE: 2033,
+  NOT_AUTHORIZED: 2035,
+  Q_MGR_NAME_ERROR: 2058,
+  Q_MGR_NOT_AVAILABLE: 2059,
+  UNKNOWN_OBJECT_NAME: 2085,
+} as const;
+
+/** CON-060: these reasons trigger one reconnect-and-retry. */
+export function isReconnectReason(reasonCode: number | undefined): boolean {
+  return reasonCode === MQRC.HCONN_ERROR || reasonCode === MQRC.CONNECTION_BROKEN;
+}
+
+export function isMqError(value: unknown): value is MqError {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { message?: unknown }).message === 'string' &&
+    typeof (value as { details?: unknown }).details === 'object'
+  );
+}
+
+/** One-line text for the UI: `MQRC_NOT_AUTHORIZED (2035)` style, as MQO-070 asks. */
+export function formatMqError(error: MqError): string {
+  if (error.reasonCode === undefined) return error.message;
+  const reason = error.reasonName ? `${error.reasonName} (${error.reasonCode})` : `reason ${error.reasonCode}`;
+  return `${error.message}: ${reason}`;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "@mqx/pcf",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PCF message encoder and decoder (pure TypeScript, spec 08 §4)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@mqx/codepages": "workspace:*"
+  }
+}

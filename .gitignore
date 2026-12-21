@@ -3,3 +3,9 @@ dist/
 out/
 .DS_Store
 *.log
+coverage/
+apps/desktop/resources/mq-client/
+.mq-cache/
+*.tsbuildinfo
+test-results/
+native/**/out/

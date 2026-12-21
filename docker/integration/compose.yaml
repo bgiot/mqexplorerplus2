@@ -1,0 +1,52 @@
+# Integration tests against the IBM MQ Advanced for Developers container (spec 11).
+# Starting it accepts IBM's developer licence (LICENSE=accept). Run from the repo root:
+#   docker compose -f docker/integration/compose.yaml up --build --abort-on-container-exit --exit-code-from tests
+# End-to-end tests of the Electron app (profile e2e):
+#   docker compose -f docker/integration/compose.yaml --profile e2e up --build --abort-on-container-exit --exit-code-from e2e mq e2e
+name: mqx-integration
+
+services:
+  mq:
+    image: icr.io/ibm-messaging/mq:latest
+    platform: linux/amd64
+    environment:
+      LICENSE: accept
+      MQ_QMGR_NAME: QM1
+      MQ_ADMIN_PASSWORD: ${MQX_IT_ADMIN_PASSWORD:-passw0rd-admin}
+      MQ_APP_PASSWORD: ${MQX_IT_APP_PASSWORD:-passw0rd-app}
+    ports:
+      - "127.0.0.1:1414:1414"
+    healthcheck:
+      test: ["CMD", "chkmqready"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  tests:
+    # The bundled client exists for Linux x64 only, so the tests run in an x64 Linux container.
+    platform: linux/amd64
+    build:
+      context: ../..
+      dockerfile: docker/integration/Dockerfile
+    depends_on:
+      mq:
+        condition: service_healthy
+    environment:
+      MQX_IT_HOST: mq
+      MQX_IT_QM: QM1
+      MQX_IT_ADMIN_PASSWORD: ${MQX_IT_ADMIN_PASSWORD:-passw0rd-admin}
+
+  e2e:
+    profiles: [e2e]
+    platform: linux/amd64
+    build:
+      context: ../..
+      dockerfile: docker/integration/Dockerfile.e2e
+    depends_on:
+      mq:
+        condition: service_healthy
+    environment:
+      MQX_E2E_HOST: mq
+      MQX_E2E_ADMIN_PASSWORD: ${MQX_IT_ADMIN_PASSWORD:-passw0rd-admin}
+    volumes:
+      - ../../apps/desktop/test-results:/work/apps/desktop/test-results

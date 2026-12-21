@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MQIJS_NOREDIST: '1' # we pin and fetch the IBM MQ client ourselves (ARC-024)
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests, build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Electron smoke tests (no MQ)
+        if: runner.os != 'Linux'
+        working-directory: apps/desktop
+        run: pnpm exec playwright test
+      - name: Electron smoke tests (no MQ, virtual display)
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: xvfb-run --auto-servernum pnpm exec playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results-${{ matrix.os }}
+          path: apps/desktop/test-results
+
+  integration:
+    name: Integration and e2e against IBM MQ (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: mq-ibm integration tests
+        run: docker compose -f docker/integration/compose.yaml up --build --abort-on-container-exit --exit-code-from tests mq tests
+      - name: Electron e2e tests with the bundled client
+        run: |
+          mkdir -p apps/desktop/test-results && chmod 777 apps/desktop/test-results
+          docker compose -f docker/integration/compose.yaml --profile e2e up --build --abort-on-container-exit --exit-code-from e2e mq e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: apps/desktop/test-results
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm audit --prod --audit-level high
