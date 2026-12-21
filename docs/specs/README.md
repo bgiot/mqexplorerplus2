@@ -21,6 +21,8 @@ These specs are the source of truth for the rewrite. They were derived from a fu
 | 11 | [Non-functional requirements](11-non-functional.md) | Performance, logging, testing, accessibility, i18n |
 | 12 | [Roadmap & open questions](12-roadmap-and-open-questions.md) | Milestones, decisions still to make |
 
+Why the rewrite uses Electron and TypeScript, the options compared and the authentication finding behind it: [ADR-0001](../decisions/0001-platform-and-technology.md).
+
 ## Conventions
 
 - Requirements carry an ID: `AREA-NNN` (for example `CON-041`). Tests and issues should reference these IDs.

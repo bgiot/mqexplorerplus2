@@ -67,6 +67,8 @@ Rule **ARC-001 [N]**: `mq-core`, `pcf`, `dump`, `parser` and `codepages` MUST NO
 
 ### 4.1 Why the native C client
 
+The full discussion and the options compared are in [ADR-0001](../decisions/0001-platform-and-technology.md).
+
 v1 could use the IBM .NET client in *unmanaged* mode (native C client underneath). That path sends the logged-on Windows identity (and lets the queue manager use the Windows SID), and can load C security exits such as the SSPI exit `amqrspin`. The newer IBM .NET client for .NET 6+ only supports managed mode and drops domain-level authentication, which is why the .NET Core port failed to authenticate.
 
 The `ibmmq` Node.js package calls the native C client (`libmqm` / `libmqic`), so v2 gets the same behaviour as v1 unmanaged mode on every platform.
