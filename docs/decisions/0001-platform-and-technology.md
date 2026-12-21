@@ -90,7 +90,7 @@ Main consequences, detailed in [02 Architecture](../specs/02-architecture.md):
 - Electron + TypeScript (strict) + electron-vite + React, in a pnpm monorepo.
 - One `utilityProcess` MQ worker per connection, so a slow or crashed MQ call never blocks the UI.
 - Typed IPC, with MessagePort streaming for message lists.
-- The IBM MQ C client is a runtime dependency. Whether it may be bundled in the installers, and its availability on macOS Apple Silicon, are open questions Q-01 and Q-16.
+- The IBM MQ C client is a runtime dependency. It is bundled on Windows and Linux; on macOS the user installs it (§6).
 
 ## 5. z/OS identity migration
 
@@ -110,3 +110,23 @@ Plan adopted (specs §5.5 of [03](../specs/03-connections-and-security.md), CON-
 3. Remove compatibility mode in a later release (Q-17).
 
 Prototype P-01, in milestone M0, must confirm which MQCD field the C client actually sends as the user ID (`MCAUserIdentifier` or `RemoteUserIdentifier`) before the exit is built.
+
+## 6. Addendum (2026-12-21): bundling the IBM MQ client
+
+Choosing the native C client raised a follow-up question: must every user install IBM MQ before using the app? Findings:
+
+- **Windows and Linux x64:** IBM publishes redistributable packages of the MQ C client, and its MQ licences allow shipping these components inside an application. Entitlement is required on the queue manager side, not for the client. The `ibmmq` npm package already downloads the redistributable client during install on these platforms (switched off with `MQIJS_NOREDIST`). IBM's `genmqpkg` script trims the package; IBM's docs say support covers the full unmodified package, and whether `genmqpkg` output counts is read differently, so it is checked in prototype P-02.
+- **macOS:** the only client is IBM's MQ toolkit, which is for development only, not supported in production, and may not be redistributed.
+
+Decision (Q-01): bundle the trimmed redistributable client in the Windows and Linux installers, with its version pinned and updated with each release; keep a setting to use an installed client instead; on macOS the user installs the toolkit. Local (bindings) connections always use the installed queue manager. Points to confirm before relying on it: the Windows identity and the SSPI exit `amqrspin` must work with the bundled client as with a full install (P-02), and whether a redistributable client exists for Linux arm64 (Q-18).
+
+Specs: ARC-021, ARC-024, ARC-025, ARC-041, ARC-044, ARC-045 in [02 Architecture](../specs/02-architecture.md).
+
+Sources:
+
+- [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html)
+- [Redistributable clients](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_8.0.0/com.ibm.mq.ins.doc/q122882_.html)
+- [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm)
+- [IBM Ideas MESNS-I-914 (genmqpkg support)](https://integration-development.ideas.ibm.com/ideas/MESNS-I-914)
+- [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq)
+- [IBM MQ on macOS (IBM Developer)](https://developer.ibm.com/tutorials/mq-macos-dev/)

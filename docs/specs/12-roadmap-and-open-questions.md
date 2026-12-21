@@ -4,21 +4,21 @@
 
 | # | Milestone | Content | Exit criteria |
 |---|---|---|---|
-| M0 | Foundations | Monorepo, Electron shell, CI on 3 OSes, MQ client detection (ARC-021), MQ worker process, connect local/remote with `ibmmq`, PCF codec with unit tests | Connect to the dev container and to a Windows QM with the logged-on user (CON-040). Prototype P-01 (z/OS legacy identity exit) done and its result written into CON-075 |
+| M0 | Foundations | Monorepo, Electron shell, CI on 3 OSes, MQ client selection and bundling in dev builds (ARC-021, ARC-024, ARC-025, ARC-041), MQ worker process, connect local/remote with `ibmmq`, PCF codec with unit tests | Connect to the dev container and to a Windows QM with the logged-on user (CON-040). Prototype P-01 (z/OS legacy identity exit) done and its result written into CON-075. Prototype P-02 (bundled client: Windows identity, SSPI, TLS) done and its result written into ARC-041 |
 | M1 | Explorer (read) | Queues/Channels/Listeners lists, filters, refresh, auto-refresh, recent connections, settings | Specs 03, 04 (read parts), 09 §1–2 |
 | M2 | Messages | Browse, continue, search, cache search, Raw/Hex/XML/JSON viewers, put, delete, forward, CSV export | Spec 05 [P] items |
 | M3 | Admin actions | Get/put inhibit, clear (delete/truncate), channel start/stop/reset/resolve, listener start/stop | Spec 04 actions |
 | M4 | Dump | Unload/load, validation, ID conversion, golden-file suite | Spec 06, DMP-060 green |
 | M5 | Parser | Engine, message list tab, editor with schema | Spec 07, v1 parser tests ported |
 | M6 | Security & migration | TLS, CCDT, security exit, keychain secrets, v1 settings import, z/OS legacy identity exit built and signed for 3 platforms | CON-050–055, CON-075–079, SET-020; z/OS connection verified with options A and compatibility mode |
-| M7 | Release 2.0 | Installers, signing/notarisation, user docs incl. "Connecting to z/OS" (CON-070), release notes with the compatibility-mode deprecation (CON-080) | All [P] requirements pass |
+| M7 | Release 2.0 | Installers with the bundled MQ client on Windows and Linux and its licence notices (ARC-041, ARC-045), signing/notarisation, user docs incl. "Connecting to z/OS" (CON-070), release notes with the compatibility-mode deprecation (CON-080) | All [P] requirements pass |
 | Later | Improvements | Message properties tab, column chooser, list CSV export, hex search, copy-forward, byte parser, auto-update, translations | [N] items not in M0–M7 |
 
 ## 2. Open questions
 
 | ID | Question | Notes / proposal |
 |---|---|---|
-| Q-01 | May the IBM MQ redistributable client be bundled in our installers? | Check the redistributable client licence terms. Proposal: do not bundle in 2.0; detect and guide |
+| Q-01 | ~~May the IBM MQ redistributable client be bundled in our installers?~~ **Decided:** yes on Windows x64 and Linux x64. IBM's MQ licences allow redistributing the client components; entitlement is on the queue manager side | See ARC-041 to ARC-045. Remaining checks in prototype P-02 (identity, SSPI, TLS, support status of `genmqpkg` output) |
 | Q-02 | Minimum IBM MQ C client version for `ibmmq` and for the features used (MQCSP, JSON CCDT, PEM key stores)? | Proposal: 9.2 minimum, 9.3+ recommended |
 | Q-03 | ~~Do we ship a C security exit that reproduces v1 `MCASecurityExit`?~~ **Decided:** yes, as an opt-in, deprecated "z/OS legacy identity" mode, while RACF CONNAUTH, certificates or CHLAUTH mapping are the documented targets | See spec 03 §5.5. Remaining unknown: which MQCD field to set (prototype P-01) |
 | Q-17 | Target release for removing compatibility mode | Proposal: 3.0, earlier if the z/OS teams have moved to option A or B |
@@ -34,7 +34,8 @@
 | Q-13 | Byte-level parser for binary/EBCDIC records | Proposal: after 2.0 |
 | Q-14 | Languages besides English | Proposal: French after 2.0 |
 | Q-15 | Product name and IBM trademark use | "MQ Explorer Plus 2"; avoid implying IBM endorsement; v1 was "MQ Explorer Plus for Websphere" |
-| Q-16 | macOS: is the IBM MQ client for macOS (toolkit) usable and redistributable for end users, on arm64? | If not, macOS support is "bring your own client" or dropped for 2.0 |
+| Q-16 | macOS: is the IBM MQ client for macOS (toolkit) usable and redistributable for end users, on arm64? | **Partly answered:** not redistributable, and IBM supports it for development only, so macOS is "bring your own toolkit" (ARC-044). Remaining: is macOS offered in 2.0 as a supported platform, or as a preview with that caveat? |
+| Q-18 | Linux arm64: does IBM publish a redistributable C client for it, and do we ship a Linux arm64 build? | If there is none, Linux arm64 needs an installed client or is left out of 2.0 |
 
 ## 3. v1 behaviours deliberately not kept
 

@@ -17,7 +17,7 @@ v2 is a full rewrite with the same purpose, running on Windows, Linux and macOS.
 ## 3. Goals
 
 - **G1 — Parity.** Every v1 feature listed in specs 03–10 is available in v2 with the same behaviour unless marked [C].
-- **G2 — Cross-platform.** Windows x64, Linux x64, macOS arm64 (and x64 if the MQ client allows it), from one code base.
+- **G2 — Cross-platform.** Windows x64, Linux x64, macOS arm64 (and x64 if the MQ client allows it), from one code base. On Windows and Linux the app works out of the box, with the IBM MQ client bundled (ARC-041); on macOS the user installs IBM's MQ toolkit (ARC-044).
 - **G3 — Authentication that works.** Remote connections MUST support the same identity behaviour as v1 on Windows (the logged-on user flowed by the native MQ client), plus user ID/password and TLS. See spec 03.
 - **G4 — File compatibility.** Dump files written by v1 (and by IBM `dmpmqmsg` / SupportPac MO03 `qload`) load in v2, and v2 dumps load in v1 and `dmpmqmsg`. Parser definitions (`.mpd`) from v1 open unchanged.
 - **G5 — Responsive UI.** Long MQ operations never freeze the window, show progress and can be cancelled.
@@ -35,7 +35,7 @@ v2 is a full rewrite with the same purpose, running on Windows, Linux and macOS.
 | Item | Requirement |
 |---|---|
 | OS | Windows 10/11 x64, mainstream Linux x64 (deb/rpm/AppImage), macOS 13+ |
-| IBM MQ client | IBM MQ C client libraries (redistributable client or a full client/server install). Version 9.2 or later recommended. See spec 02 §4 |
+| IBM MQ client | Windows x64 and Linux x64: bundled with the app (the IBM MQ C redistributable client, ARC-041); an installed client can be chosen instead in settings. macOS: the IBM MQ toolkit must be installed by the user (ARC-044). An installed client must be 9.2 or later (Q-02). See spec 02 §4 and §6 |
 | Local queue managers | "Local" (bindings) connections are possible only on a machine where a queue manager is installed; the UI hides or disables local actions otherwise (spec 03) |
 
 ## 6. Feature map (v1 → v2)

@@ -37,10 +37,11 @@
 | Golden files | Dump read/write vs v1 and `dmpmqmsg` output (DMP-060); parser results vs v1 tests (port `ParserTests.cs`) | Vitest |
 | Integration | `mq-ibm` against a real queue manager: IBM MQ Advanced for Developers container (`icr.io/ibm-messaging/mq`), with queues, channels, listeners, CONNAUTH and TLS configured by MQSC script | Vitest + Docker, Linux CI |
 | End-to-end | Main user flows (connect, browse, search, put, delete, forward, unload/load, channel stop/start) | Playwright for Electron, against the container |
-| Manual | Windows identity (CON-040) and SSPI exit (CON-052) against a Windows queue manager; z/OS connections with RACF password check (option A) and with compatibility mode (CON-075), checking `MCAUSER` in channel status | Checklist per release |
+| Manual | Windows identity (CON-040) and SSPI exit (CON-052) against a Windows queue manager, with the bundled client and with an installed client; z/OS connections with RACF password check (option A) and with compatibility mode (CON-075), checking `MCAUSER` in channel status | Checklist per release |
 | Exit | `mqxp_legacy_id` C exit: unit tests of its logic with a fake MQCD/MQCXP on each platform | C test harness in CI |
 
-- **NFR-040** CI builds and tests on Windows, Linux and macOS for every pull request; integration and e2e tests on Linux.
+- **NFR-040** CI builds and tests on Windows, Linux and macOS for every pull request; integration and e2e tests on Linux, using the bundled client.
+- **NFR-041** Packaging CI checks that the Windows and Linux installers contain the pinned bundled client version and that the app starts and connects with it from the installed location (ARC-041, ARC-045).
 
 ## 6. Internationalisation
 
@@ -50,4 +51,4 @@
 ## 7. Compatibility
 
 - **NFR-060** IBM MQ queue managers 9.0+ on distributed platforms; z/OS queue managers for the operations v1 supports (MQO-051/052).
-- **NFR-061** IBM MQ C client 9.2+ (needed for `ibmmq`; exact minimum to confirm, Q-02).
+- **NFR-061** Bundled client: the pinned IBM MQ C redistributable client (ARC-041, ARC-045). Installed or custom client: 9.2+ (needed for `ibmmq`; exact minimum to confirm, Q-02).

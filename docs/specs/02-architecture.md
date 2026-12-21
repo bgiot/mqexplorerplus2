@@ -74,7 +74,14 @@ v1 could use the IBM .NET client in *unmanaged* mode (native C client underneath
 The `ibmmq` Node.js package calls the native C client (`libmqm` / `libmqic`), so v2 gets the same behaviour as v1 unmanaged mode on every platform.
 
 - **ARC-020 [C]** v2 MUST use the IBM MQ C client through `ibmmq`. No pure-JS MQ protocol implementation, no MQ REST API dependency.
-- **ARC-021 [N]** At startup the app detects the MQ client installation: environment `MQ_INSTALLATION_PATH`, then platform defaults (`C:\Program Files\IBM\MQ`, `/opt/mqm`, macOS toolkit location), then a path configured in settings. If none is found, the app opens with a clear "IBM MQ client not found" screen with instructions and a path picker; all connect actions are disabled.
+- **ARC-021 [N]** At startup the app resolves which IBM MQ C client to use for **remote** connections, in this order:
+  1. the client chosen in settings, if the user set one (SET-002): "installed client" or a custom path;
+  2. the client bundled with the app (Windows x64 and Linux x64, ARC-041);
+  3. an installed client: environment `MQ_INSTALLATION_PATH`, then platform defaults (`C:\Program Files\IBM\MQ`, `/opt/mqm`, the macOS toolkit location).
+
+  If none is found (in practice macOS without the toolkit, or a broken custom path), the app opens with a clear "IBM MQ client not found" screen with instructions and a path picker; all connect actions are disabled.
+- **ARC-024 [N]** **Local** (bindings) connections always use the installed queue manager installation found by ARC-023, never the bundled client, which has no server libraries. Because each connection runs in its own MQ worker (ARC-010), main tells each worker which client to load when it starts it, so local and remote connections can use different clients in the same session.
+- **ARC-025 [N]** Each worker gets the client location, and the configuration the bundled client cannot find by itself, through its environment and start arguments: the library path `ibmmq` loads, `MQCLNTCF` pointing to an app-managed `mqclient.ini` when one is needed, and the exit path used for bundled exits (`mqxp_legacy_id`, and `amqrspin` from the bundled client on Windows). A bundled client is not a registered MQ installation, so nothing may rely on installation registry entries or `/etc/opt/mqm`.
 - **ARC-022 [N]** The About dialog and the log show the detected MQ client version and path (replaces v1 "API version" from `amqmdnet`).
 - **ARC-023 [P]** "Local queue manager installed" detection (v1 `LocalMqInstalled`) is done by checking for the server bindings library (`libmqm` server / `mqm.dll` with a local installation). It enables the local open commands (spec 03).
 
@@ -117,6 +124,15 @@ Exact MQI options and PCF commands per call are in spec 08.
 ## 6. Packaging & distribution
 
 - **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS (certificates: open question Q-05).
-- **ARC-041 [N]** The IBM MQ client is **not** bundled by default; whether the IBM MQ redistributable client may be bundled is open question Q-01.
+- **ARC-041 [N]** The Windows x64 and Linux x64 installers MUST bundle the **IBM MQ C redistributable client** (decided in Q-01), so users need no separate MQ install for remote connections:
+  - trimmed with IBM's `genmqpkg` script to what the app uses: client connections, TLS (GSKit), the client exits shipped by IBM (including the SSPI exit `amqrspin` on Windows), and no SDK, samples or 32-bit files;
+  - shipped outside the asar (`extraResources`) so the native libraries can be loaded;
+  - its version pinned in the repository, and installed by our build rather than by the `ibmmq` install step (`MQIJS_NOREDIST` set in CI and development).
+- **ARC-044 [N]** The macOS installer does **not** bundle a client: IBM's macOS toolkit is for development only and may not be redistributed. On macOS the user installs the toolkit and the app finds it through ARC-021 (see Q-16).
+- **ARC-045 [N]** Bundled client maintenance: each app release ships the latest fix pack of the pinned IBM MQ client line; a security fix in the client (TLS/GSKit included) triggers an app patch release. CI checks that the packaged client version matches the pinned one, and the installer's third-party notices include the IBM licence terms. ARC-022 shows whether the active client is bundled, installed or custom.
+
+Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html), [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm), [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq).
+
+**Prototype P-02 (part of M0):** with the trimmed bundled client on Windows, connect to a Windows queue manager and confirm that (a) the logged-on user and SID reach the queue manager as with a full client install (CON-040), (b) the SSPI exit `amqrspin` loads and authenticates (CON-052), and (c) TLS connections work. Repeat (c) on Linux. Also confirm whether IBM supports `genmqpkg` output or only the full unmodified package; if only the latter, ship the full package. If (a) or (b) fails, document it and require an installed client for those users through the settings choice of ARC-021.
 - **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 2.0.
 - **ARC-043 [N]** Logs, settings and parser files live in the per-user app data folder (spec 09).
