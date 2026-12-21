@@ -41,7 +41,8 @@ export class PcfAgent {
     if (!this.replyQueue) {
       const od = new mq.MQOD();
       od.ObjectName = MODEL_QUEUE;
-      const hObj = open(this.hConn, od, MQC.MQOO_INPUT_AS_Q_DEF | MQC.MQOO_INQUIRE | MQC.MQOO_FAIL_IF_QUIESCING);
+      // Input only: no MQOO_INQUIRE, so users need just +get on the model queue (found by P-02).
+      const hObj = open(this.hConn, od, MQC.MQOO_INPUT_AS_Q_DEF | MQC.MQOO_FAIL_IF_QUIESCING);
       this.replyQueue = { hObj, name: od.ObjectName.trim() };
     }
     if (!this.commandQueue) {

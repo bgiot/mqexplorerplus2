@@ -36,6 +36,7 @@
 | Q-15 | Product name and IBM trademark use | "MQ Explorer Plus 2"; avoid implying IBM endorsement; v1 was "MQ Explorer Plus for Websphere" |
 | Q-16 | macOS: is the IBM MQ client for macOS (toolkit) usable and redistributable for end users, on arm64? | **Partly answered:** not redistributable, and IBM supports it for development only, so macOS is "bring your own toolkit" (ARC-044). Remaining: is macOS offered in 2.0 as a supported platform, or as a preview with that caveat? |
 | Q-18 | Linux arm64: does IBM publish a redistributable C client for it, and do we ship a Linux arm64 build? | If there is none, Linux arm64 needs an installed client or is left out of 2.0 |
+| Q-19 | Windows on ARM64: is there an MQ client, and how does the app run there? | **Answered by P-02:** IBM has no ARM64 Windows client; the x64 app and client run under emulation (ARC-046). Revisit if IBM publishes an ARM64 client |
 
 ## 3. v1 behaviours deliberately not kept
 

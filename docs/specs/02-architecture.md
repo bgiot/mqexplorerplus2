@@ -129,10 +129,16 @@ Exact MQI options and PCF commands per call are in spec 08.
   - shipped outside the asar (`extraResources`) so the native libraries can be loaded;
   - its version pinned in the repository, and installed by our build rather than by the `ibmmq` install step (`MQIJS_NOREDIST` set in CI and development).
 - **ARC-044 [N]** The macOS installer does **not** bundle a client: IBM's macOS toolkit is for development only and may not be redistributed. On macOS the user installs the toolkit and the app finds it through ARC-021 (see Q-16).
+- **ARC-046 [N]** Windows on ARM64: IBM ships no ARM64 Windows client, and an ARM64 process cannot load the x64 `mqm.dll`. The Windows build is x64 only; on Windows on ARM64 it runs under x64 emulation, with the bundled x64 client or an installed (x64) MQ. P-02 showed this works on Windows 11 ARM64.
 - **ARC-045 [N]** Bundled client maintenance: each app release ships the latest fix pack of the pinned IBM MQ client line; a security fix in the client (TLS/GSKit included) triggers an app patch release. CI checks that the packaged client version matches the pinned one, and the installer's third-party notices include the IBM licence terms. ARC-022 shows whether the active client is bundled, installed or custom.
 
 Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html), [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm), [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq).
 
 **Prototype P-02 (part of M0):** with the trimmed bundled client on Windows, connect to a Windows queue manager and confirm that (a) the logged-on user and SID reach the queue manager as with a full client install (CON-040), (b) the SSPI exit `amqrspin` loads and authenticates (CON-052), and (c) TLS connections work. Repeat (c) on Linux. Also confirm whether IBM supports `genmqpkg` output or only the full unmodified package; if only the latter, ship the full package. If (a) or (b) fails, document it and require an installed client for those users through the settings choice of ARC-021.
+
+**P-02 results so far (2026-12-21, Windows 11 ARM64 VM, QM01 on MQ 9.4.5, full untrimmed redistributable client 10.0.1.0 under x64 emulation; details in `docs/prototypes/P-02-bundled-client.md`):**
+- (a) **Confirmed.** With no user ID, the bundled client sends the logged-on Windows user exactly as the installed 9.4.5 client does. A non-admin user (`mqxtest`) connected and listed objects with the minimal authorities, and the queue manager identified it as `mqxtest@desktop-ovsmlm2` (the Windows SID-based principal). An administrator without a password is refused with 2035 by both clients under the default `CHCKCLNT(REQDADM)`: that is queue manager policy, not the client.
+- Local bindings to a local queue manager work with the installed MQ (ARC-022).
+- (b) SSPI and (c) TLS: not run yet. The `genmqpkg` question is open; the test used the full package.
 - **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 2.0.
 - **ARC-043 [N]** Logs, settings and parser files live in the per-user app data folder (spec 09).
