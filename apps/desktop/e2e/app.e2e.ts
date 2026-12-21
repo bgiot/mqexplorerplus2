@@ -12,6 +12,10 @@ test.beforeEach(async () => {
   // colorScheme: null keeps Playwright from forcing a light scheme, so the app's own theme switch is tested.
   app = await electron.launch({ args: [appDir], colorScheme: null, env: { ...process.env, ELECTRON_RENDERER_URL: '' } });
   page = await app.firstWindow();
+  // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false), { timeout: 30_000 })
+    .toBe(true);
 });
 
 test.afterEach(async () => {
