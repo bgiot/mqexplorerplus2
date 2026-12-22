@@ -30,6 +30,7 @@ jobs:
     with: { os: ubuntu-latest }
   check-macos:
     name: Check (macOS)
+    if: ${{ !inputs.tests-only }} # the release checks macOS by itself, so that it need not wait for it
     uses: ./.github/workflows/check.yml
     with: { os: macos-latest }
 
