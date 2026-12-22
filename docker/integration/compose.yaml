@@ -35,6 +35,7 @@ services:
       MQX_IT_HOST: mq
       MQX_IT_QM: QM1
       MQX_IT_ADMIN_PASSWORD: ${MQX_IT_ADMIN_PASSWORD:-passw0rd-admin}
+      MQX_IT_APP_PASSWORD: ${MQX_IT_APP_PASSWORD:-passw0rd-app}
 
   e2e:
     profiles: [e2e]

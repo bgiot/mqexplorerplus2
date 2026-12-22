@@ -1,0 +1,71 @@
+import { describeRecent } from '../shared/recent.ts';
+import type { AppStatus, MqError, QueueManagerDocument, RecentConnection, Settings } from '../shared/types.ts';
+import { ConnectForm } from './ConnectForm.tsx';
+
+/** What the connect form starts with. A new `key` starts it afresh. */
+export interface FormStart {
+  key: number;
+  mode?: 'local' | 'remote';
+  recent?: RecentConnection;
+  error?: MqError;
+}
+
+export function Welcome(props: {
+  status: AppStatus;
+  settings: Settings;
+  recentConnections: readonly RecentConnection[];
+  start: FormStart;
+  /** Id of the recent connection being opened. */
+  opening: string | undefined;
+  onOpenRecent: (recent: RecentConnection) => void;
+  onOpened: (doc: QueueManagerDocument) => void;
+}) {
+  const { status, settings, recentConnections, start, opening } = props;
+  return (
+    <div className="welcome">
+      {!status.remoteClient && (
+        <div className="banner warn" role="alert">
+          <strong>IBM MQ client not found.</strong> Remote connections need the IBM MQ C client.
+          {status.platform.startsWith('darwin')
+            ? ' On macOS, install the IBM MQ toolkit for Mac in /opt/mqm.'
+            : ' Install an IBM MQ client, or use a build that bundles it.'}{' '}
+          If it is in another folder, choose that folder in Settings.
+        </div>
+      )}
+      <div className="welcome-columns">
+        <ConnectForm
+          // New defaults must show in the form, so they restart it too.
+          key={`${start.key}/${settings.defaultPort}/${settings.defaultChannel}`}
+          canRemote={status.remoteClient !== null}
+          canLocal={status.localInstallation !== null}
+          settings={settings}
+          start={start}
+          onOpened={props.onOpened}
+        />
+        {recentConnections.length > 0 && (
+          <section className="card recent" aria-labelledby="recent-title">
+            <div className="recent-head">
+              <h2 id="recent-title">Recent connections</h2>
+              <button className="link" onClick={() => void window.mqx.clearRecentConnections()}>
+                Clear history
+              </button>
+            </div>
+            <ul>
+              {recentConnections.map((r) => {
+                const { title, detail } = describeRecent(r);
+                return (
+                  <li key={r.id}>
+                    <button onClick={() => props.onOpenRecent(r)} disabled={opening !== undefined}>
+                      <strong>{title}</strong>
+                      <span className="muted">{opening === r.id ? 'Connecting…' : detail}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

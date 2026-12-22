@@ -63,6 +63,58 @@ describe.runIf(enabled)('IbmQueueManagerConnection against the developer contain
     );
   });
 
+  it('reads queue details of every type (spec 08 §3.2)', async () => {
+    const rows = await qm.describeQueues([
+      'DEV.QUEUE.1',
+      'SYSTEM.CHLAUTH.DATA.QUEUE',
+      'SYSTEM.DEFAULT.ALIAS.QUEUE',
+      'SYSTEM.DEFAULT.REMOTE.QUEUE',
+      'SYSTEM.DEFAULT.MODEL.QUEUE',
+      'NO.SUCH.QUEUE',
+    ]);
+    expect(rows[0]).toMatchObject({ name: 'DEV.QUEUE.1', type: 'local', maxDepth: 5000, getInhibited: false, putInhibited: false });
+    expect(rows[0]?.depth).toBeGreaterThanOrEqual(0);
+    expect(rows[0]?.uncommitted).toBeTypeOf('number');
+    expect(rows[1]?.depth).toBeGreaterThan(0); // holds the default CHLAUTH rules
+    expect(rows.slice(2, 5).map((r) => r.type)).toEqual(['alias', 'remote', 'model']);
+    expect(rows[2]).not.toHaveProperty('depth');
+    expect(rows[5]).toEqual({ name: 'NO.SUCH.QUEUE', deleted: true });
+  });
+
+  it('reads channel details and status (spec 08 §3.4)', async () => {
+    const rows = await qm.describeChannels(['DEV.ADMIN.SVRCONN', 'SYSTEM.DEF.SENDER', 'SYSTEM.DEF.AMQP', 'NO.SUCH.CHANNEL']);
+    expect(rows[0]).toEqual({ name: 'DEV.ADMIN.SVRCONN', type: 'server-connection', status: 'running', inDoubt: false }); // this connection
+    expect(rows[1]).toMatchObject({ type: 'sender', status: 'inactive' });
+    expect(rows[2]).toMatchObject({ type: 'amqp' });
+    expect(rows[3]).toEqual({ name: 'NO.SUCH.CHANNEL', deleted: true });
+  });
+
+  it('reads listener details and status (spec 08 §3.5)', async () => {
+    const rows = await qm.describeListeners(['SYSTEM.LISTENER.TCP.1', 'SYSTEM.DEFAULT.LISTENER.TCP', 'NO.SUCH.LISTENER']);
+    expect(rows[0]).toMatchObject({ protocol: 'tcp', port: 1414, status: 'running' });
+    expect(rows[1]).toEqual({ name: 'SYSTEM.DEFAULT.LISTENER.TCP', protocol: 'tcp', status: 'stopped' });
+    expect(rows[2]).toEqual({ name: 'NO.SUCH.LISTENER', deleted: true });
+  });
+
+  it('falls back to MQINQ for a user without access to the command server', async () => {
+    const app = await IbmQueueManagerConnection.connect({
+      ...admin,
+      channel: 'DEV.APP.SVRCONN',
+      userId: 'app',
+      password: process.env['MQX_IT_APP_PASSWORD'] ?? 'passw0rd-app',
+    });
+    try {
+      const rows = await app.describeQueues(['DEV.QUEUE.1', 'SYSTEM.ADMIN.COMMAND.QUEUE']);
+      expect(rows[0]).toMatchObject({ type: 'local', maxDepth: 5000, uncommitted: 'unknown', putInhibited: false });
+      expect(rows[0]).not.toHaveProperty('error');
+      // EXP-008: not authorised at all, so the row stays with the reason and the PCF error as detail.
+      expect(rows[1]).toMatchObject({ name: 'SYSTEM.ADMIN.COMMAND.QUEUE', error: { reasonCode: 2035 } });
+      expect(rows[1]?.error?.details['PCFError']).toContain('2035');
+    } finally {
+      await app.disconnect();
+    }
+  });
+
   it('runs many commands on the same reply queue (MQO-054)', async () => {
     for (let i = 0; i < 5; i++) expect((await qm.listQueueNames({ kind: 'prefix', prefix: 'DEV.' })).length).toBeGreaterThan(0);
   });

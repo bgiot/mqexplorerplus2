@@ -50,6 +50,12 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       if (request.kind === 'channels') return connection.listChannelNames(request.filter);
       return connection.listListenerNames(request.filter);
     }
+    case 'describe': {
+      if (!connection) throw plainError('Not connected');
+      if (request.kind === 'queues') return connection.describeQueues(request.names);
+      if (request.kind === 'channels') return connection.describeChannels(request.names);
+      return connection.describeListeners(request.names);
+    }
     case 'disconnect': {
       await connection?.disconnect();
       connection = undefined;

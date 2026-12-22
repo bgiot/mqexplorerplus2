@@ -2,12 +2,11 @@
 import { app } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AppStatus } from '../shared/types.ts';
+import type { AppStatus, ClientChoice } from '../shared/types.ts';
 import {
   bundledClientFolder,
   resolveLocalInstallation,
   resolveRemoteClient,
-  type ClientChoice,
   type ClientLocation,
   type ClientProbe,
 } from './mq-client.ts';
@@ -35,15 +34,16 @@ function bundledVersion(root: string): string | undefined {
   }
 }
 
-/** Settings arrive in M1 (SET-002); until then MQX_MQ_CLIENT=installed|<path> overrides the automatic choice. */
-function clientChoice(): ClientChoice {
+/** MQX_MQ_CLIENT=auto|installed|<path> overrides the setting, for tests and support. */
+function clientChoice(setting: ClientChoice): ClientChoice {
   const v = process.env['MQX_MQ_CLIENT'];
-  if (!v || v === 'auto') return { mode: 'auto' };
+  if (!v) return setting;
+  if (v === 'auto') return { mode: 'auto' };
   if (v === 'installed') return { mode: 'installed' };
   return { mode: 'custom', path: v };
 }
 
-export function detectClients(): ClientState {
+export function detectClients(setting: ClientChoice): ClientState {
   const probe: ClientProbe = {
     platform: process.platform,
     arch: process.arch,
@@ -51,7 +51,7 @@ export function detectClients(): ClientState {
     bundledRoot: bundledRoot(),
     exists: existsSync,
   };
-  const remote = resolveRemoteClient(clientChoice(), probe);
+  const remote = resolveRemoteClient(clientChoice(setting), probe);
   const local = resolveLocalInstallation(probe);
   const version = remote?.source === 'bundled' ? bundledVersion(remote.root) : undefined;
   return {

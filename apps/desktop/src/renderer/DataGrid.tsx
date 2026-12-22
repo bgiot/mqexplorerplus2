@@ -1,0 +1,133 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import type { SortValue } from '@mqx/mq-core';
+
+export interface Column<R> {
+  key: string;
+  label: string;
+  /** Minimum width in pixels. */
+  width: number;
+  /** Share of the spare width; a column without it keeps its width. */
+  grow?: number;
+  numeric?: boolean;
+  /** Value to sort by, and to show unless `render` is given. */
+  value: (row: R) => SortValue;
+  render?: (row: R) => ReactNode;
+}
+
+export interface Sort {
+  key: string;
+  direction: 'asc' | 'desc';
+}
+
+const ROW_HEIGHT = 28;
+const CHECKBOX_WIDTH = 34;
+const OVERSCAN = 10;
+
+/**
+ * Sortable list (UI-050) that renders only the rows in view, so thousands of objects scroll smoothly
+ * (NFR-002). Row height is fixed, which makes the visible range simple arithmetic.
+ */
+export function DataGrid<R extends { name: string }>(props: {
+  label: string;
+  columns: Column<R>[];
+  rows: readonly R[];
+  sort: Sort;
+  onSort: (sort: Sort) => void;
+  selected: ReadonlySet<string>;
+  onToggle: (name: string) => void;
+  onSelectAll: (all: boolean) => void;
+  rowClass?: (row: R) => string;
+  rowTitle?: (row: R) => string | undefined;
+  empty: string;
+}) {
+  const { columns, rows, sort } = props;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, height: 600 });
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setView({ top: el.scrollTop, height: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const last = Math.min(rows.length, Math.ceil((view.top + view.height) / ROW_HEIGHT) + OVERSCAN);
+  // The list can get shorter than the scroll position (filtering): never start past the end.
+  const first = Math.max(0, Math.min(Math.floor(view.top / ROW_HEIGHT), last) - OVERSCAN);
+  // Every row is its own CSS grid, so widths must not depend on content, or columns would not line up.
+  const template: CSSProperties = {
+    gridTemplateColumns: [`${CHECKBOX_WIDTH}px`, ...columns.map((c) => (c.grow ? `minmax(${c.width}px, ${c.grow}fr)` : `${c.width}px`))].join(' '),
+    minWidth: columns.reduce((sum, c) => sum + c.width, CHECKBOX_WIDTH),
+  };
+
+  const allSelected = rows.length > 0 && props.selected.size === rows.length;
+
+  return (
+    <div
+      className="grid"
+      role="table"
+      aria-label={props.label}
+      aria-rowcount={rows.length + 1}
+      ref={scroller}
+      tabIndex={0}
+      onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
+    >
+      <div className="grid-row grid-header" role="row" aria-rowindex={1} style={template}>
+        <div role="columnheader">
+          <input
+            type="checkbox"
+            aria-label="Select all shown"
+            checked={allSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = props.selected.size > 0 && !allSelected;
+            }}
+            onChange={() => props.onSelectAll(!allSelected)}
+          />
+        </div>
+        {columns.map((c) => {
+          const active = sort.key === c.key;
+          return (
+              <div
+                key={c.key}
+                role="columnheader"
+                className={c.numeric ? 'numeric' : undefined}
+                aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+              >
+                <button onClick={() => props.onSort({ key: c.key, direction: active && sort.direction === 'asc' ? 'desc' : 'asc' })}>
+                  {c.label}
+                  <span aria-hidden="true">{active ? (sort.direction === 'asc' ? ' ▲' : ' ▼') : ''}</span>
+                </button>
+              </div>
+          );
+        })}
+      </div>
+      {rows.length === 0 && <p className="muted grid-empty">{props.empty}</p>}
+      <div role="rowgroup" className="grid-body" style={{ height: rows.length * ROW_HEIGHT }}>
+        {rows.slice(first, last).map((row, i) => {
+          const title = props.rowTitle?.(row);
+          return (
+          <div
+            key={row.name}
+            role="row"
+            aria-rowindex={first + i + 2}
+            className={`grid-row ${props.rowClass?.(row) ?? ''}`}
+            title={title}
+            style={{ ...template, top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT }}
+          >
+            <div role="cell">
+              <input type="checkbox" aria-label={`Select ${row.name}`} checked={props.selected.has(row.name)} onChange={() => props.onToggle(row.name)} />
+            </div>
+            {columns.map((c) => (
+              // Long names are cut off: show them in full on hover, unless the row has something to say.
+              <div key={c.key} role="cell" className={c.numeric ? 'numeric' : undefined} title={title ? undefined : c.value(row)?.toString()}>
+                {c.render ? c.render(row) : c.value(row)}
+              </div>
+            ))}
+          </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

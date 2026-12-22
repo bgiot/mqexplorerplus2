@@ -1,0 +1,86 @@
+/**
+ * settings.json (spec 09 §2): settings and recent connections. Plain Node, so it is unit-tested without Electron.
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { SettingsFileSchema, ThemeSchema } from '../shared/schemas.ts';
+import { DEFAULT_SETTINGS } from '../shared/settings.ts';
+import type { RecentConnection, Settings } from '../shared/types.ts';
+
+/** Raise it with every incompatible change, and convert older files in `load` keeping a backup (SET-010). */
+const SCHEMA_VERSION = 1;
+
+interface StoredData {
+  settings: Settings;
+  recentConnections: RecentConnection[];
+}
+
+export class SettingsStore {
+  private data: StoredData;
+  /** Set when the file could not be used (SET-012): shown to the user. */
+  readonly notice: string | undefined;
+  private readonly file: string;
+
+  constructor(private readonly dir: string) {
+    this.file = join(dir, 'settings.json');
+    const { data, notice } = this.load();
+    this.data = data;
+    this.notice = notice;
+  }
+
+  get settings(): Settings {
+    return this.data.settings;
+  }
+
+  get recentConnections(): readonly RecentConnection[] {
+    return this.data.recentConnections;
+  }
+
+  /** Writes first, then changes the values in memory; throws when the file cannot be written. */
+  update(patch: Partial<StoredData>): void {
+    const next = { ...this.data, ...patch };
+    next.recentConnections = next.recentConnections.slice(0, next.settings.maxRecentConnections);
+    this.write(next);
+    this.data = next;
+  }
+
+  private load(): { data: StoredData; notice?: string } {
+    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [] };
+    if (!existsSync(this.file)) return { data: defaults };
+    try {
+      const { settings, recentConnections } = SettingsFileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
+      return { data: { settings, recentConnections } };
+    } catch {
+      const kept = `settings.corrupt-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`;
+      try {
+        renameSync(this.file, join(this.dir, kept));
+        return { data: defaults, notice: `The settings file could not be read. Default settings are used; the old file was kept as ${kept}.` };
+      } catch {
+        return { data: defaults, notice: 'The settings file could not be read. Default settings are used.' };
+      }
+    }
+  }
+
+  /** Development builds before settings.json kept only the theme, in preferences.json. */
+  private themeOfM0(): Settings['theme'] {
+    try {
+      const old = JSON.parse(readFileSync(join(this.dir, 'preferences.json'), 'utf8')) as { theme?: unknown };
+      return ThemeSchema.parse(old.theme);
+    } catch {
+      return DEFAULT_SETTINGS.theme;
+    }
+  }
+
+  /** SET-011: write a temporary file, then rename it over the old one. */
+  private write(data: StoredData): void {
+    mkdirSync(this.dir, { recursive: true });
+    const temporary = `${this.file}.tmp`;
+    try {
+      writeFileSync(temporary, JSON.stringify({ schemaVersion: SCHEMA_VERSION, ...data }, null, 2));
+      renameSync(temporary, this.file);
+    } catch (e) {
+      rmSync(temporary, { force: true });
+      throw e;
+    }
+  }
+}

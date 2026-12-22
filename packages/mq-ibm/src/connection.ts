@@ -2,20 +2,36 @@ import {
   applyFilter,
   connectionInfo,
   describeConnection,
+  formatMqError,
   isReconnectReason,
   pcfNamePattern,
   platformFamily,
   queueManagerUniqueId,
+  MQRC,
+  type ChannelRow,
   type ConnectionParams,
+  type ListenerRow,
   type MqError,
   type ObjectNameFilter,
   type QueueManagerConnection,
   type QueueManagerInfo,
+  type QueueRow,
 } from '@mqx/mq-core';
 import { getString, getStringListOrEmpty, MQ, PcfError, type PcfParameterInput } from '@mqx/pcf';
+import {
+  channelDefinition,
+  channelStatus,
+  hasQueueStatus,
+  listenerDefinition,
+  listenerStatus,
+  queueAttributes,
+  queueStatus,
+  type SendPcf,
+} from './details.ts';
 import { toMqError } from './errors.ts';
 import { close, connect, disconnect, inquire, MQC, mq, open, type HConn } from './mqi.ts';
-import { PcfAgent } from './pcf-agent.ts';
+import { PcfAgent, PcfTimeoutError } from './pcf-agent.ts';
+import { inquireQueueWithMqi } from './queue-fallback.ts';
 
 const APPL_NAME = 'MQ Explorer Plus';
 
@@ -95,6 +111,15 @@ function safeDisconnect(hConn: HConn): void {
 
 /** PCF reasons that mean "no such objects" for a generic inquiry: an empty list, not an error. */
 const NOTHING_FOUND = new Set<number>([MQ.MQRCCF_NONE_FOUND, MQ.MQRCCF_CHANNEL_NOT_FOUND]);
+
+function isUnknownObject(error: MqError): boolean {
+  return error.reasonCode === MQRC.UNKNOWN_OBJECT_NAME || error.reasonCode === MQ.MQRCCF_CHANNEL_NOT_FOUND;
+}
+
+/** Errors for which trying MQINQ instead of PCF is pointless: the queue or the connection is gone. */
+function isFinal(error: MqError): boolean {
+  return isReconnectReason(error.reasonCode) || isUnknownObject(error);
+}
 
 export class IbmQueueManagerConnection implements QueueManagerConnection {
   private session: Session;
@@ -201,6 +226,80 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
         throw e;
       }
     }).then((names) => applyFilter(filter, names));
+  }
+
+  describeQueues(names: readonly string[]): Promise<QueueRow[]> {
+    return this.describe<QueueRow>('Queue', names, (s, send, name) => {
+      let row: QueueRow = { name };
+      try {
+        row = queueAttributes(send, name);
+        return hasQueueStatus(row) ? { ...row, ...queueStatus(send, name) } : row;
+      } catch (e) {
+        const pcfError = toMqError(e, 'Cannot read the queue');
+        if (isFinal(pcfError)) throw e;
+        try {
+          return { ...row, ...inquireQueueWithMqi(s.hConn, name) };
+        } catch (fallback) {
+          const error = toMqError(fallback, 'Cannot read the queue', { Queue: name, PCFError: formatMqError(pcfError) });
+          if (isFinal(error)) throw fallback;
+          return { ...row, error };
+        }
+      }
+    });
+  }
+
+  describeChannels(names: readonly string[]): Promise<ChannelRow[]> {
+    return this.describe<ChannelRow>('Channel', names, (_s, send, name) => {
+      const row = channelDefinition(send, name);
+      return { ...row, ...this.partial(() => channelStatus(send, name), 'Cannot read the channel status', { Channel: name }) };
+    });
+  }
+
+  describeListeners(names: readonly string[]): Promise<ListenerRow[]> {
+    return this.describe<ListenerRow>('Listener', names, (_s, send, name) => {
+      const row = listenerDefinition(send, name);
+      return { ...row, ...this.partial(() => listenerStatus(send, name), 'Cannot read the listener status', { Listener: name }) };
+    });
+  }
+
+  /** Status of an object whose definition is known: a failure only leaves those columns empty (EXP-008). */
+  private partial<T extends object>(read: () => T, what: string, details: Record<string, string>): T | { error: MqError } {
+    try {
+      return read();
+    } catch (e) {
+      const error = toMqError(e, what, details);
+      if (isReconnectReason(error.reasonCode)) throw e;
+      return { error };
+    }
+  }
+
+  private describe<R extends { name: string; deleted?: boolean; error?: MqError }>(
+    kind: string,
+    names: readonly string[],
+    read: (s: Session, send: SendPcf, name: string) => R,
+  ): Promise<R[]> {
+    return this.run(`Cannot read ${kind.toLowerCase()} details`, {}, (s) => {
+      // Without a command server every inquiry would wait 30 s: after one timeout, stop asking it.
+      let timeout: PcfTimeoutError | undefined;
+      const send: SendPcf = (command, parameters) => {
+        if (timeout) throw timeout;
+        try {
+          return s.pcf.send(command, parameters);
+        } catch (e) {
+          if (e instanceof PcfTimeoutError) timeout = e;
+          throw e;
+        }
+      };
+      return names.map((name) => {
+        try {
+          return read(s, send, name);
+        } catch (e) {
+          const error = toMqError(e, `Cannot read the ${kind.toLowerCase()}`, { [kind]: name });
+          if (isReconnectReason(error.reasonCode)) throw e;
+          return (isUnknownObject(error) ? { name, deleted: true } : { name, error }) as R;
+        }
+      });
+    });
   }
 
   disconnect(): Promise<void> {
