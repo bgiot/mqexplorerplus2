@@ -2,7 +2,7 @@
  * Supervision of MQ workers (ARC-010, ARC-012): one utility process per connection, requests with
  * correlation ids and timeouts, and a clean "connection lost" when a worker dies.
  */
-import { utilityProcess, type UtilityProcess } from 'electron';
+import { app, utilityProcess, type UtilityProcess } from 'electron';
 import type { MqError } from '@mqx/mq-core';
 import { WorkerReplySchema, type WorkerRequest } from '../shared/schemas.ts';
 import type { Result } from '../shared/types.ts';
@@ -29,6 +29,12 @@ export type RequestBody = WorkerRequest extends infer R ? (R extends WorkerReque
 
 const lost = (message: string): MqError => ({ message, details: {} });
 
+/** `pnpm debug` sets this port, so that a debugger can attach to the worker. Never in a packaged app: it would expose passwords. */
+function debuggerArguments(): string[] {
+  const port = process.env['MQX_INSPECT_WORKER'];
+  return !app.isPackaged && port && /^\d+$/.test(port) ? [`--inspect=127.0.0.1:${port}`] : [];
+}
+
 export class MqWorker {
   private readonly child: UtilityProcess;
   private readonly pending = new Map<number, Pending>();
@@ -41,7 +47,7 @@ export class MqWorker {
     name: string,
     private readonly onUnexpectedExit: () => void,
   ) {
-    this.child = utilityProcess.fork(entry, [], { serviceName: `MQ worker ${name}`, env, stdio: 'pipe' });
+    this.child = utilityProcess.fork(entry, [], { serviceName: `MQ worker ${name}`, env, stdio: 'pipe', execArgv: debuggerArguments() });
     // Worker output goes to the main log; it never contains secrets (the worker does not log requests).
     this.child.stdout?.on('data', (d: Buffer) => console.info(`[mq-worker ${name}] ${d.toString().trimEnd()}`));
     this.child.stderr?.on('data', (d: Buffer) => console.warn(`[mq-worker ${name}] ${d.toString().trimEnd()}`));

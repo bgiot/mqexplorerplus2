@@ -44,6 +44,8 @@ if (process.platform === 'darwin' && !env.ELECTRON_EXEC_PATH) {
     console.warn('Running as "Electron":', e instanceof Error ? e.message : e);
   }
 }
+// Debugging the main process: let a debugger attach to the MQ worker too (see docs/development.md).
+if (process.argv.some((a) => a.startsWith('--inspect'))) env.MQX_INSPECT_WORKER ??= '9230';
 const cli = join(dirname(require.resolve('electron-vite/package.json')), 'bin/electron-vite.js');
 const child = spawn(process.execPath, [cli, ...process.argv.slice(2)], { cwd: root, env, stdio: 'inherit' });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
