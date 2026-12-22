@@ -1,0 +1,58 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Main process",
+      "type": "node",
+      "request": "attach",
+      "port": 9229,
+      "timeout": 60000,
+      "postDebugTask": "Stop app",
+      "outFiles": ["${workspaceFolder}/apps/desktop/out/main/**/*.js"],
+      "skipFiles": ["<node_internals>/**", "node:electron/**"],
+      "presentation": { "group": "parts" }
+    },
+    {
+      "name": "User interface",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9222,
+      "timeout": 60000,
+      "urlFilter": "http://localhost:*",
+      "webRoot": "${workspaceFolder}/apps/desktop/src/renderer",
+      "presentation": { "group": "parts" }
+    },
+    {
+      // One worker per MQ connection; the first one gets the port. Waits up to a day for a connection.
+      "name": "MQ worker",
+      "type": "node",
+      "request": "attach",
+      "port": 9230,
+      "timeout": 86400000,
+      "restart": { "delay": 1000, "maxAttempts": 86400 },
+      "outFiles": ["${workspaceFolder}/apps/desktop/out/main/**/*.js"],
+      "skipFiles": ["<node_internals>/**", "node:electron/**"],
+      "presentation": { "group": "parts" }
+    },
+    {
+      "name": "Unit tests in this file",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "program": "${workspaceFolder}/node_modules/vitest/vitest.mjs",
+      "args": ["run", "--project", "unit", "--no-file-parallelism", "--testTimeout=0", "${relativeFile}"],
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"],
+      "console": "integratedTerminal",
+      "presentation": { "group": "tests" }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Debug app",
+      "configurations": ["Main process", "User interface", "MQ worker"],
+      "preLaunchTask": "Start app for debugging",
+      "stopAll": true,
+      "presentation": { "group": "app", "order": 1 }
+    }
+  ]
+}

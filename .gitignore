@@ -10,3 +10,6 @@ apps/desktop/resources/mq-client/
 test-results/
 apps/desktop/release/
 native/**/out/
+# C# build output of the v1 harnesses
+packages/*/golden/v1-harness/obj/
+packages/*/golden/v1-harness/bin/

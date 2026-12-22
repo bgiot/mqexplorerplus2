@@ -22,10 +22,30 @@ MQIJS_NOREDIST=1 corepack pnpm install
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Starts the Electron app with hot reload |
+| `pnpm debug` | The same, with source maps and open debugger ports: see [Debugging](#debugging) |
 | `pnpm build` | Builds main, preload, worker and renderer into `apps/desktop/out` |
 | `pnpm lint` / `pnpm typecheck` | ESLint (layer import rules, ARC-001) and TypeScript on every package |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm --filter @mqx/desktop test:e2e` | Playwright tests of the built app; MQ tests are skipped unless `MQX_E2E_HOST` is set. The app runs invisibly and does not take the focus; set `MQX_E2E_SHOW=1` to watch it. On Linux in CI it is shown: an invisible window is very slow there |
+
+## Debugging
+
+In VS Code, open the repository folder and press F5 with **Debug app** selected. It runs `pnpm debug` and attaches to the
+three parts of the app. Stopping the debugger ends the app.
+
+| Part | Port | Code |
+| --- | --- | --- |
+| Main process | 9229 | `apps/desktop/src/main` |
+| User interface | 9222 | `apps/desktop/src/renderer` |
+| MQ worker | 9230 | `apps/desktop/src/mq-worker` and `packages` |
+
+- The MQ worker starts with a connection, so its breakpoints stay grey until you open a queue manager. Only the first of
+  several open connections can be debugged.
+- Changes to the user interface show at once. After a change to the main process, the worker or a package, stop and press F5 again.
+- While a breakpoint holds the MQ worker, requests time out as they would with a slow queue manager.
+- **Unit tests in this file** debugs the test file that is open.
+- `pnpm debug` also works without VS Code: attach any debugger to the ports, or open `chrome://inspect`.
+- The ports accept connections from this computer only. A packaged app never opens the port of the worker.
 
 ## Tests against IBM MQ (Docker)
 

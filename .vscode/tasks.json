@@ -1,0 +1,25 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      // Used by "Debug app" in launch.json. Ready once the main process listens for the debugger.
+      "label": "Start app for debugging",
+      "type": "shell",
+      "command": "pnpm debug",
+      "isBackground": true,
+      "presentation": { "panel": "dedicated", "reveal": "silent", "clear": true },
+      "problemMatcher": {
+        "owner": "mqx-debug",
+        "pattern": { "regexp": "^__never__(.*)$", "file": 1, "location": 1, "message": 1 },
+        "background": { "activeOnStart": true, "beginsPattern": "^.*electron-vite dev.*$", "endsPattern": "^.*Debugger listening on ws://127\\.0\\.0\\.1:9229.*$" }
+      }
+    },
+    {
+      "label": "Stop app",
+      "type": "shell",
+      "command": "node apps/desktop/scripts/stop-debug.mjs",
+      "presentation": { "reveal": "never", "close": true },
+      "problemMatcher": []
+    }
+  ]
+}
