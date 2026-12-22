@@ -109,7 +109,9 @@ Plan adopted (specs §5.5 of [03](../specs/03-connections-and-security.md), CON-
 2. Ask z/OS teams for option 1, or option 2 where certificates exist, and document the MQSC setup in the user guide.
 3. Remove compatibility mode in a later release (Q-17).
 
-Prototype P-01, in milestone M0, must confirm which MQCD field the C client actually sends as the user ID (`MCAUserIdentifier` or `RemoteUserIdentifier`) before the exit is built.
+**Update, December 2026:** P-01 showed that option 4 cannot work: IBM's C client sends no user ID when a client security exit is set. It is dropped, and options 1 to 3 remain; see [P-01](../prototypes/P-01-zos-legacy-identity.md).
+
+The original plan was: prototype P-01, in milestone M0, must confirm which MQCD field the C client actually sends as the user ID (`MCAUserIdentifier` or `RemoteUserIdentifier`) before the exit is built.
 
 ## 6. Addendum (2026-12-21): bundling the IBM MQ client
 

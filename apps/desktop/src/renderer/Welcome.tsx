@@ -1,5 +1,5 @@
 import { describeRecent } from '../shared/recent.ts';
-import type { AppStatus, MqError, OpenTarget, QueueManagerDocument, RecentConnection, Settings } from '../shared/types.ts';
+import type { AppStatus, ConnectionParams, MqError, OpenTarget, QueueManagerDocument, RecentConnection, Settings } from '../shared/types.ts';
 import { ConnectForm } from './ConnectForm.tsx';
 
 /** What the connect form starts with. A new `key` starts it afresh. */
@@ -9,11 +9,15 @@ export interface FormStart {
   mode?: 'local' | 'remote';
   recent?: RecentConnection;
   error?: MqError;
+  /** What `error` is about. */
+  params?: ConnectionParams;
 }
 
 export function Welcome(props: {
   status: AppStatus;
   settings: Settings;
+  savedPasswords: readonly string[];
+  cannotSavePasswords: string | undefined;
   recentConnections: readonly RecentConnection[];
   start: FormStart;
   /** Id of the recent connection being opened. */
@@ -42,6 +46,8 @@ export function Welcome(props: {
           canRemote={status.remoteClient !== null}
           canLocal={status.localInstallation !== null}
           settings={settings}
+          savedPasswords={props.savedPasswords}
+          cannotSavePasswords={props.cannotSavePasswords}
           start={start}
           onOpened={props.onOpened}
           onOpenQueue={props.onOpenQueue}

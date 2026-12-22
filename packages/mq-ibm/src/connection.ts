@@ -70,11 +70,28 @@ function buildCno(params: ConnectionParams): mq.MQCNO {
     cno.Options = MQC.MQCNO_STANDARD_BINDING;
     return cno;
   }
-  cno.Options = MQC.MQCNO_CLIENT_BINDING;
-  const cd = new mq.MQCD();
-  cd.ConnectionName = `${params.host}(${params.port})`;
-  cd.ChannelName = params.channel;
-  cno.ClientConn = cd;
+  cno.Options = MQC.MQCNO_CLIENT_BINDING | (params.reconnect ? MQC.MQCNO_RECONNECT_Q_MGR : 0);
+  const { tls } = params;
+  if (params.ccdtUrl === undefined) {
+    const cd = new mq.MQCD();
+    cd.ConnectionName = `${params.host}(${params.port})`;
+    cd.ChannelName = params.channel;
+    if (tls) cd.SSLCipherSpec = tls.cipherSpec;
+    if (tls?.peerName) cd.SSLPeerName = tls.peerName;
+    if (params.securityExit) {
+      cd.SecurityExit = params.securityExit.name;
+      if (params.securityExit.data) cd.SecurityUserData = params.securityExit.data;
+    }
+    cno.ClientConn = cd;
+  } else cno.CCDTUrl = params.ccdtUrl; // its channel has the cipher, the peer name and the exits
+  if (tls) {
+    const sco = new mq.MQSCO();
+    sco.KeyRepository = tls.keyRepository;
+    if (tls.keyRepositoryPassword) sco.KeyRepoPassword = tls.keyRepositoryPassword;
+    if (tls.certificateLabel) sco.CertificateLabel = tls.certificateLabel;
+    sco.FipsRequired = tls.fips ?? false;
+    cno.SSLConfig = sco;
+  }
   if (params.userId) {
     // CON-041: MQCSP, never compatibility mode, so long passwords work.
     const csp = new mq.MQCSP();
@@ -113,7 +130,7 @@ function openSession(params: ConnectionParams): Session {
       commandInputQueue: String(commandQueue).trim(),
       uniqueId: queueManagerUniqueId(params, actualName),
       connectionInfo: connectionInfo(params, actualName),
-      ...(params.kind === 'remote' ? { channel: params.channel } : {}),
+      ...(params.kind === 'remote' && params.ccdtUrl === undefined ? { channel: params.channel } : {}),
     };
     return { hConn, info, pcf: new PcfAgent(hConn, platformFamily(info.platform), info.commandInputQueue) };
   } catch (e) {

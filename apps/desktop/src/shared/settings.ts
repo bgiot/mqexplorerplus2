@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: Settings = {
   browseLimit: 500,
   ebcdicCodePage: 'CP500',
   putPriority: 5,
+  connectTimeout: 60,
   mqClient: { mode: 'auto' },
   theme: 'system',
 };
@@ -39,6 +40,7 @@ export function validateSettings(s: Settings): Partial<Record<keyof Settings, st
     browseLimit: wholeNumber(1, MAX_BROWSE_LIMIT)(s.browseLimit),
     ebcdicCodePage: EBCDIC_CODE_PAGES.includes(s.ebcdicCodePage) ? undefined : 'Choose an EBCDIC code page',
     putPriority: wholeNumber(0, 9)(s.putPriority),
+    connectTimeout: wholeNumber(5, 600)(s.connectTimeout),
     mqClient: s.mqClient.mode === 'custom' && s.mqClient.path === '' ? 'Choose the folder of the MQ client' : undefined,
   };
   return Object.fromEntries(Object.entries(errors).filter(([, message]) => message !== undefined));

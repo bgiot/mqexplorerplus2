@@ -16,6 +16,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 const api: MqxApi = {
   getStatus: () => ipcRenderer.invoke(Channels.getStatus),
   openQueueManager: (request) => ipcRenderer.invoke(Channels.openQueueManager, request),
+  chooseConnectionFile: (kind) => ipcRenderer.invoke(Channels.chooseConnectionFile, kind),
   listObjects: (connectionId, kind) => ipcRenderer.invoke(Channels.listObjects, { connectionId, kind }),
   describeObjects: (connectionId, kind, names) => ipcRenderer.invoke(Channels.describeObjects, { connectionId, kind, names }),
   startBrowse: (connectionId, request) => ipcRenderer.invoke(Channels.startBrowse, { connectionId, request }),
@@ -51,6 +52,8 @@ const api: MqxApi = {
   saveSettings: (settings) => ipcRenderer.invoke(Channels.saveSettings, settings),
   clearRecentConnections: () => ipcRenderer.invoke(Channels.clearRecentConnections),
   chooseMqClientFolder: () => ipcRenderer.invoke(Channels.chooseMqClientFolder),
+  importV1: (choose) => ipcRenderer.invoke(Channels.importV1, choose),
+  declineV1: () => ipcRenderer.invoke(Channels.declineV1),
   onConnectionLost: (listener) => subscribe(Channels.connectionLost, listener),
   onSettingsChanged: (listener) => subscribe(Channels.settingsChanged, listener),
   onMenuCommand: (listener) => subscribe(Channels.menuCommand, listener),

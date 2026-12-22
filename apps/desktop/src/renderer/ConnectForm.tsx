@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { NO_FILTER, type MqError } from '@mqx/mq-core';
-import { recentQueue } from '../shared/recent.ts';
+import { connectionHint } from '../shared/connection-hint.ts';
+import { isRemote, recentQueue } from '../shared/recent.ts';
 import type { ConnectionParams, ObjectNameFilter, OpenTarget, QueueManagerDocument, Settings } from '../shared/types.ts';
+import { AdvancedFields, advancedParams, advancedValid, toAdvanced, type Advanced } from './AdvancedFields.tsx';
 import { ErrorText } from './common.tsx';
 import type { FormStart } from './Welcome.tsx';
 
@@ -10,22 +12,32 @@ export function ConnectForm(props: {
   canRemote: boolean;
   canLocal: boolean;
   settings: Settings;
+  /** Ids of recent connections with a saved password. */
+  savedPasswords: readonly string[];
+  cannotSavePasswords: string | undefined;
   start: FormStart;
   onOpened: (d: QueueManagerDocument) => void;
   onOpenQueue: (d: QueueManagerDocument, queue: string) => Promise<MqError | undefined>;
 }) {
   const { recent } = props.start;
-  const remote = recent && 'host' in recent ? recent : undefined;
+  const remote = recent && isRemote(recent) ? recent : undefined;
+  const direct = remote?.ccdtUrl === undefined ? remote : undefined;
+  const saved = recent !== undefined && props.savedPasswords.includes(recent.id);
   const wanted = recent ? (remote ? 'remote' : 'local') : props.start.mode;
   const [mode, setMode] = useState<'remote' | 'local'>(wanted ?? (props.canRemote || !props.canLocal ? 'remote' : 'local'));
   const [target, setTarget] = useState<OpenTarget>(props.start.target ?? (recent && recentQueue(recent) !== undefined ? 'queue' : 'queueManager'));
   const [queue, setQueue] = useState((recent && recentQueue(recent)) ?? '');
   const [queueManager, setQueueManager] = useState(recent?.queueManager ?? '');
-  const [host, setHost] = useState(remote?.host ?? '');
-  const [port, setPort] = useState(String(remote?.port ?? props.settings.defaultPort));
-  const [channel, setChannel] = useState(remote?.channel ?? props.settings.defaultChannel);
+  const [host, setHost] = useState(direct?.host ?? '');
+  const [port, setPort] = useState(String(direct?.port ?? props.settings.defaultPort));
+  const [channel, setChannel] = useState(direct?.channel ?? props.settings.defaultChannel);
   const [userId, setUserId] = useState(remote?.userId ?? '');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(saved);
+  const [advanced, setAdvanced] = useState<Advanced>(() => toAdvanced(remote ?? {}));
+  const changeAdvanced = (patch: Partial<Advanced>) => setAdvanced((a) => ({ ...a, ...patch }));
+  /** Of the last attempt, for the hint with its error. */
+  const [tried, setTried] = useState<ConnectionParams | undefined>(props.start.params);
   const [filterMode, setFilterMode] = useState<'prefix' | 'static'>(recent && 'queues' in recent.filter ? 'static' : 'prefix');
   const [prefix, setPrefix] = useState(recent && 'prefix' in recent.filter ? recent.filter.prefix : '');
   const [staticNames, setStaticNames] = useState(recent && 'queues' in recent.filter ? recent.filter.queues.join('\n') : '');
@@ -35,8 +47,8 @@ export function ConnectForm(props: {
   const names = staticNames.split(/[\s,]+/u).filter((n) => n !== '');
   const portNumber = Number(port);
   const valid =
-    (mode === 'local' ? props.canLocal : props.canRemote && queueManager !== '' && host !== '' && channel !== '' &&
-      Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535) &&
+    (mode === 'local' ? props.canLocal : props.canRemote && queueManager !== '' && advancedValid(advanced) &&
+      (advanced.ccdt || (host !== '' && channel !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535))) &&
     (target === 'queue' || filterMode === 'prefix' || names.length > 0); // CON-011
 
   async function submit(e: FormEvent) {
@@ -45,26 +57,34 @@ export function ConnectForm(props: {
     const params: ConnectionParams =
       mode === 'local'
         ? { kind: 'local', queueManager }
-        : { kind: 'remote', queueManager, host, port: portNumber, channel, ...(userId ? { userId, password } : {}) };
+        : { kind: 'remote', queueManager, ...(userId ? { userId, password } : {}), ...advancedParams(advanced, { host, port: portNumber, channel }) };
     const filter: ObjectNameFilter = target === 'queue' ? NO_FILTER : filterMode === 'prefix' ? { kind: 'prefix', prefix } : { kind: 'static', names };
     setBusy(true);
     setError(undefined);
-    const result = await window.mqx.openQueueManager({ params, filter, target });
+    const result = await window.mqx.openQueueManager({ params, filter, target, ...(mode === 'remote' ? { remember, useSaved: saved } : {}) });
+    const forget = () => {
+      setPassword(''); // never kept in the page longer than needed
+      changeAdvanced({ keyRepositoryPassword: '' });
+      setTried(undefined);
+    };
     if (result.ok && target === 'queue') {
       const problem = await props.onOpenQueue(result.value, queue.trim());
       setBusy(false);
       setError(problem);
-      if (!problem) setPassword('');
+      if (!problem) forget();
       return;
     }
     setBusy(false);
     if (result.ok) {
-      setPassword(''); // never kept in the page longer than needed
+      forget();
       props.onOpened(result.value);
     } else {
+      setTried(withoutSecrets(params));
       setError(result.error); // CON-010: dialog stays open
     }
   }
+
+  const hint = error && connectionHint(error, tried);
 
   return (
     <form className="card connect" onSubmit={(e) => void submit(e)} aria-busy={busy}>
@@ -93,6 +113,7 @@ export function ConnectForm(props: {
 
       {mode === 'remote' && (
         <>
+          {!advanced.ccdt && (<>
           <div className="row">
             <label className="grow">
               Host
@@ -107,6 +128,7 @@ export function ConnectForm(props: {
             Channel
             <input value={channel} onChange={(e) => setChannel(e.target.value)} maxLength={20} />
           </label>
+          </>)}
           <div className="row">
             <label className="grow">
               User ID (optional)
@@ -114,9 +136,16 @@ export function ConnectForm(props: {
             </label>
             <label className="grow">
               Password
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!userId} autoComplete="off" autoFocus={Boolean(remote?.userId)} />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!userId} placeholder={saved ? 'Saved' : ''} autoComplete="off" autoFocus={Boolean(remote?.userId)} />
             </label>
           </div>
+          {(userId || advanced.tls) && (
+            <label className="check" title={props.cannotSavePasswords ?? 'Encrypted by the operating system. Removed with the recent connection.'}>
+              <input type="checkbox" checked={remember} disabled={props.cannotSavePasswords !== undefined} onChange={(e) => setRemember(e.target.checked)} /> Remember password
+              {props.cannotSavePasswords && <span className="muted">{props.cannotSavePasswords}</span>}
+            </label>
+          )}
+          <AdvancedFields value={advanced} savedPassword={saved} onChange={changeAdvanced} />
         </>
       )}
 
@@ -142,9 +171,17 @@ export function ConnectForm(props: {
       )}
 
       <ErrorText error={error} />
+      {hint && <p className="hint">{hint}</p>}
       <button type="submit" disabled={!valid || busy}>
         {busy ? 'Connecting…' : 'Open'}
       </button>
     </form>
   );
 }
+
+/** The hint does not need them. */
+const withoutSecrets = (params: ConnectionParams): ConnectionParams => {
+  if (params.kind === 'local') return params;
+  const { password: _, ...rest } = params;
+  return rest.tls ? { ...rest, tls: { ...rest.tls, keyRepositoryPassword: undefined } } : rest;
+};

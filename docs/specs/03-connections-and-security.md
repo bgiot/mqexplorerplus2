@@ -49,11 +49,11 @@ Fields:
 
 - **CON-030 [P]** Every successful open (queue manager or queue, local or remote) is recorded as a recent connection: kind, queue manager name, filter (prefix or static list), host, port, channel, user ID, queue name (queue kinds). Queues opened from the explorer with Browse are not recorded.
 - **CON-031 [P]** The list is most-recent-first, de-duplicated (same kind and same fields → moved to top), capped at the "max recent connections" setting (default 10), persisted (spec 09).
-- **CON-032 [P]** Selecting a recent connection first tries to open it silently. It falls back to the pre-filled dialog when:
+- **CON-032 [P]** Selecting a recent connection first tries to open it silently, with its saved password if it has one. It falls back to the pre-filled dialog when:
   - the silent open fails, or
-  - the entry has a user ID (a password is needed, and v1 never stores passwords).
+  - the entry has a user ID and no saved password (CON-034).
 - **CON-033 [P]** "Clear history" empties the list (enabled only when the list is not empty).
-- **CON-034 [C]** Passwords are never written to the settings file. Optional "remember password" is allowed only through the OS keychain (Electron `safeStorage`), off by default, per connection, and removable (§5.4).
+- **CON-034 [C]** Passwords are never written to the settings file. Optional "Remember password" keeps them encrypted by the OS (§5.4), off by default, per connection. Opening the connection with the box cleared, clearing the history, or the connection dropping off the recent list removes the saved password.
 
 ## 5. Authentication & security
 
@@ -68,7 +68,7 @@ Fields:
 
 ### 5.5 z/OS identity migration
 
-The v1 exit asserts an identity without proving it. v2 keeps that behaviour only as a temporary, opt-in compatibility mode, and documents proper replacements that need no exit.
+The v1 exit asserts an identity without proving it. v2 cannot do that (see the end of this section), and documents proper replacements that need no exit. None of them has been tried on a real z/OS queue manager yet; the release notes must say so.
 
 **Target options (no exit, documented in the user guide with the MQSC to give to the z/OS MQ team):**
 
@@ -79,29 +79,27 @@ The v1 exit asserts an identity without proving it. v2 keeps that behaviour only
 | C. CHLAUTH user mapping | Nothing: the native client sends the OS user (CON-040) | `CHLAUTH TYPE(USERMAP) CLNTUSER('<os user>') USERSRC(MAP) MCAUSER('<RACF ID>')`, optionally limited with `ADDRESS(...)` | Still trust-based; only for controlled networks; one rule per user or a naming convention |
 
 - **CON-070 [N]** The user guide MUST include a "Connecting to z/OS" page with options A–C, the MQSC above and how to fill the v2 connection dialog for each.
-- **CON-071 [N]** A connection failing with `MQRC_NOT_AUTHORIZED` (2035) on a z/OS queue manager (`MQIA_PLATFORM = MQPL_ZOS` when known, or a recent connection that used compatibility mode) shows a hint linking to that page.
+- **CON-071 [N]** A connection without a user ID failing with `MQRC_NOT_AUTHORIZED` (2035) shows a hint to enter one, naming RACF for z/OS (done in M6). A link to the page of CON-070 is added with that page. The platform is not known at that point, so the hint is the same for every queue manager.
 
-**Compatibility mode ("z/OS legacy identity"):**
+**Compatibility mode ("z/OS legacy identity"): dropped (December 2026, Q-03).**
 
-- **CON-075 [C]** v2 ships a small native C client security exit, `mqxp_legacy_id`, that reproduces v1 `MCASecurityExit`: at `MQXR_SEC_PARMS` it reads the user ID from `MQCXP.SecurityParms`, and when it is 1–12 characters long it sets it, space-padded to 12, as the identity the client sends (MQCD `MCAUserIdentifier` and/or `RemoteUserIdentifier`, decided by prototype P-01). Other exit reasons return `MQXCC_OK`; non-security exit calls return `MQXCC_SUPPRESS_FUNCTION`, as in v1.
-- **CON-076 [N]** The exit is built for every supported platform (Windows `.dll`, Linux `.so`, macOS `.dylib`), signed with the app and installed in the app resources. v2 points the MQCD `SecurityExit` to it; the user does not configure a path.
-- **CON-077 [N]** Compatibility mode is a per-connection checkbox "z/OS legacy identity (deprecated)", off by default, available for remote connections with a user ID. Turning it on shows a warning: the identity is asserted without a password check, and the z/OS team may block it with CHLAUTH. The choice is saved with the recent connection.
-- **CON-078 [N]** When compatibility mode is on and the password field is empty, no MQCSP password is sent (same as v1). When a password is entered, MQCSP is sent as well, so the same connection keeps working once the queue manager enables option A.
-- **CON-079 [N]** v1 settings import (SET-020) turns compatibility mode on for imported remote recent connections that have a user ID, so upgrading users are not blocked, and tells the user once.
-- **CON-080 [N]** Deprecation: compatibility mode is announced as deprecated in 2.0 release notes and removed in a later major version (target 3.0); the app logs a warning on every connection that uses it.
+The plan was an opt-in C security exit that asserts the typed user ID as v1 did (CON-075 to CON-078, CON-080).
+Prototype [P-01](../prototypes/P-01-zos-legacy-identity.md) showed that it cannot work: as soon as a channel has a client
+security exit, IBM's C client sends no user ID, whatever the exit sets. Those requirement numbers are not reused.
 
-**Prototype P-01 (part of M0):** connect with the `ibmmq` C client to a z/OS queue manager (and to a distributed queue manager with a channel left trusting the user ID) using a draft `mqxp_legacy_id` exit, and confirm which MQCD field the C client actually sends as the user ID, that `MQXR_SEC_PARMS` is driven on the client side, and that the resulting channel user (`DISPLAY CHSTATUS ... MCAUSER`) equals the typed RACF ID, as with v1.
+- **CON-079 [N]** After importing v1 settings (SET-020) with remote connections that have a user ID, the app tells the user once that these now need the password.
 
 ### 5.3 TLS and advanced options [N]
 
-- **CON-050 [N]** Optional TLS: cipher spec (`SSLCIPH`, list of names, including `ANY_TLS12_OR_HIGHER` / `ANY_TLS13_OR_HIGHER`), key repository (path; `.kdb` with stash, or PEM/PKCS#12 where the client version supports it), key repository password (keychain-stored if remembered), certificate label, peer name (`SSLPEER`), FIPS flag.
-- **CON-051 [N]** Optional CCDT: connect using a CCDT file or URL (`MQCCDTURL`, JSON or binary CCDT) instead of host/port/channel.
-- **CON-052 [N]** Optional security exit: exit library name and entry point, plus exit data, set in the MQCD (`SecurityExit`, `SecurityUserData`). Covers the Windows SSPI exit (`amqrspin(SCY_NTLM)` / `SCY_KERBEROS`) for Kerberos/NTLM. Cannot be combined with z/OS compatibility mode (CON-077), which uses the same MQCD field.
-- **CON-053 [N]** Connection timeout setting and an option to use `MQCNO_RECONNECT_Q_MGR` client auto-reconnect (off by default, because v1 implements its own retry, CON-060).
+- **CON-050 [N]** Optional TLS: cipher spec (`SSLCIPH`, list of names, including `ANY_TLS12_OR_HIGHER` / `ANY_TLS13_OR_HIGHER`; other names can be typed), key repository (path; `.kdb` with stash file or password, or PKCS#12 with password), key repository password (saved if remembered), certificate label, peer name (`SSLPEER`), FIPS flag. The MQ client tested (10.0.1) does not accept a PEM file as key repository.
+- **CON-051 [N]** Optional CCDT: connect using a CCDT file or URL (JSON or binary) instead of host/port/channel. The cipher, peer name and exits then come from the CCDT; the key repository still comes from the dialog. Because a CCDT can name exit libraries, one that was typed instead of picked in the file dialog must be confirmed once in a native dialog (ARC-014).
+- **CON-052 [N]** Optional security exit: exit library name and entry point, plus exit data, set in the MQCD (`SecurityExit`, `SecurityUserData`). Covers the Windows SSPI exit (`amqrspin(SCY_NTLM)` / `SCY_KERBEROS`) for Kerberos/NTLM. A name without a folder is looked up by the MQ client; a library with a path must be picked in the native file dialog (ARC-014).
+- **CON-053 [N]** Connection timeout setting (default 60 seconds; the app stops waiting and ends the MQ worker) and an option to use `MQCNO_RECONNECT_Q_MGR` client auto-reconnect (off by default, because v1 implements its own retry, CON-060).
+- **CON-054 [N]** A failed connection shows a hint next to the MQ reason when the reason has a usual cause: 2035, 2381, 2393/2397, and 2058 or 2059 with a CCDT or security exit.
 
 ### 5.4 Saved secrets [N]
 
-- **CON-055 [N]** Secrets (password, key repository password) are encrypted with Electron `safeStorage` and stored only in the main process. If `safeStorage` is not available (Linux without a keyring), "remember" is disabled with an explanation.
+- **CON-055 [N]** Secrets (password, key repository password) are encrypted with Electron `safeStorage` and stored only in the main process. The page learns only that a connection has a saved password. If `safeStorage` is not available (Linux without a keyring, including its `basic_text` backend), "remember" is disabled with an explanation.
 
 ## 6. Connection lifecycle
 

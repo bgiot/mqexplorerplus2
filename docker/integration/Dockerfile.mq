@@ -1,0 +1,8 @@
+# The queue manager of the tests: IBM's developer image with keys and channels for the TLS tests (spec 03 §5.3).
+FROM icr.io/ibm-messaging/mq:latest
+USER 0
+COPY docker/integration/tls/90-mqx.mqsc /etc/mqm/90-mqx.mqsc
+COPY docker/integration/tls/make-keys.sh /mqx-tls/make-keys.sh
+# A volume on this folder starts with its content, so the tests get the same keys.
+RUN bash /mqx-tls/make-keys.sh && chown -R 1001:0 /mqx-tls && chmod -R a+r /mqx-tls
+USER 1001

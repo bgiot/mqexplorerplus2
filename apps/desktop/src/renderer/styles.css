@@ -59,6 +59,13 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); borde
 .connect .segmented label, .connect fieldset label { flex-direction: row; align-items: center; gap: 6px; }
 .connect fieldset { border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; gap: 10px; }
+.connect label.check { flex-direction: row; align-items: center; gap: 6px; }
+.connect .hint { margin: 0; font-size: 13px; color: var(--muted); }
+.advanced { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
+.advanced summary { cursor: pointer; }
+.advanced[open] > :not(summary) { margin-top: 8px; }
+.advanced .group { display: flex; flex-direction: column; gap: 8px; margin-left: 22px; }
+.path-field { align-items: flex-end; }
 .grow { flex: 1; }
 .narrow { width: 90px; }
 input, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); }
@@ -66,6 +73,9 @@ button[type='submit'] { align-self: flex-start; background: var(--accent); color
 button:disabled { opacity: 0.5; cursor: default; }
 
 .banner { padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; }
+.banner.info { background: var(--panel); border: 1px solid var(--border); display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.banner-buttons { display: flex; gap: 8px; flex: none; }
+.banner ul { margin: 6px 0 0; padding-left: 18px; }
 .banner.warn { background: var(--warn-bg); color: var(--warn-text); }
 .error { color: var(--error); margin: 0; }
 .muted { color: var(--muted); font-size: 12px; }

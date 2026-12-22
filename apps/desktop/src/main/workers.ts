@@ -71,7 +71,8 @@ export class MqWorker {
     if (!expected) this.onUnexpectedExit();
   }
 
-  request(body: RequestBody): Promise<Result<unknown>> {
+  /** `timeout` in milliseconds; `late` tells the user that it passed. */
+  request(body: RequestBody, timeout = REQUEST_TIMEOUT_MS, late = 'The MQ worker did not answer in time'): Promise<Result<unknown>> {
     if (this.exited) return Promise.resolve({ ok: false, error: lost('Connection lost') });
     const id = this.nextId++;
     return new Promise((resolve) => {
@@ -79,18 +80,23 @@ export class MqWorker {
         ? undefined
         : setTimeout(() => {
             this.pending.delete(id);
-            resolve({ ok: false, error: lost('The MQ worker did not answer in time') });
-          }, REQUEST_TIMEOUT_MS);
+            resolve({ ok: false, error: lost(late) });
+          }, timeout);
       this.pending.set(id, { resolve, timer });
       this.child.postMessage({ ...body, id });
     });
+  }
+
+  /** Stops a worker that is still busy connecting: it could not answer. */
+  kill(): void {
+    this.exited = true;
+    this.child.kill();
   }
 
   /** Asks the worker to disconnect, then stops it (CON-061). */
   async stop(): Promise<void> {
     if (this.exited) return;
     await Promise.race([this.request({ type: 'disconnect' }), new Promise((r) => setTimeout(r, 5_000))]);
-    this.exited = true;
-    this.child.kill();
+    this.kill();
   }
 }

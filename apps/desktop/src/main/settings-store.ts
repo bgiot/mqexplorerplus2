@@ -15,6 +15,8 @@ interface StoredData {
   recentConnections: RecentConnection[];
   /** Last used first. */
   queueParsers: QueueParser[];
+  /** The settings of v1 were imported or declined (SET-020). */
+  v1Offered: boolean;
 }
 
 const MAX_QUEUE_PARSERS = 200;
@@ -40,6 +42,10 @@ export class SettingsStore {
     return this.data.recentConnections;
   }
 
+  get v1Offered(): boolean {
+    return this.data.v1Offered;
+  }
+
   /** PRS-022 */
   queueParser(queueManagerId: string, queue: string): string | undefined {
     return this.data.queueParsers.find((p) => p.queueManagerId === queueManagerId && p.queue === queue)?.path;
@@ -59,11 +65,11 @@ export class SettingsStore {
   }
 
   private load(): { data: StoredData; notice?: string } {
-    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [], queueParsers: [] };
+    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [], queueParsers: [], v1Offered: false };
     if (!existsSync(this.file)) return { data: defaults };
     try {
-      const { settings, recentConnections, queueParsers } = SettingsFileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
-      return { data: { settings, recentConnections, queueParsers } };
+      const { schemaVersion: _, ...data } = SettingsFileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
+      return { data };
     } catch {
       const kept = `settings.corrupt-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`;
       try {

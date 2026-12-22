@@ -16,6 +16,8 @@ export function installMenu(options: {
   // & marks a keyboard mnemonic in menu labels; host and user names must show as they are.
   const literal = (text: string) => text.replaceAll('&', '&&');
 
+  const importV1: MenuItemConstructorOptions = { label: 'Import Settings of Version 1…', click: () => send({ type: 'importV1' }) };
+
   const recent: MenuItemConstructorOptions[] = recentConnections.map((r) => {
     const { title, detail } = describeRecent(r);
     return { label: literal(`${title} — ${detail}`), click: () => send({ type: 'openRecent', id: r.id }) };
@@ -72,6 +74,8 @@ export function installMenu(options: {
           enabled: recent.length > 0,
           submenu: [...recent, { type: 'separator' }, { label: 'Clear History', click: options.clearRecent }],
         },
+        { type: 'separator' },
+        importV1,
         ...(mac ? [] : ([{ type: 'separator' }, { role: 'quit', label: 'Exit' }] satisfies MenuItemConstructorOptions[])),
       ],
     },

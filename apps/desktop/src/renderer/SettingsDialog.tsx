@@ -20,6 +20,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
     maxRecentConnections: String(settings.maxRecentConnections),
     browseLimit: String(settings.browseLimit),
     putPriority: String(settings.putPriority),
+    connectTimeout: String(settings.connectTimeout),
   });
   const [error, setError] = useState<MqError | undefined>();
   const [saving, setSaving] = useState(false);
@@ -88,6 +89,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         value={draft.defaultChannel}
         onChange={(defaultChannel) => change({ defaultChannel })}
       />
+      <TextField label="Connection timeout (seconds)" help="How long to wait for a queue manager to answer." error={errors.connectTimeout} {...numberInput('connectTimeout')} />
       <TextField label="Recent connections" help="Number of items kept in the recent connections list." error={errors.maxRecentConnections} {...numberInput('maxRecentConnections')} />
       <Field label="MQ client" help="Used for remote connections opened from now on." error={errors.mqClient}>
         {(id) => (

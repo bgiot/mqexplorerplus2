@@ -1,5 +1,8 @@
 // Plain data types shared by main, preload and renderer. Structured-clone safe only.
 import type {
+  CcdtAddress,
+  DirectAddress,
+  TlsOptions,
   BrowseChunk,
   BrowseRequest,
   ConnectionParams,
@@ -53,6 +56,8 @@ export interface Settings {
   ebcdicCodePage: string;
   /** Filled in for new messages (MSG-063). */
   putPriority: number;
+  /** Seconds to wait for a connection (CON-053). */
+  connectTimeout: number;
   mqClient: ClientChoice;
   theme: ThemeSetting;
 }
@@ -69,12 +74,11 @@ interface RecentBase {
 export type RecentConnection = RecentBase &
   (({ kind: 'localManager' } | { kind: 'localQueue'; queue: string }) | (({ kind: 'remoteManager' } | { kind: 'remoteQueue'; queue: string }) & RemoteAddress));
 
-interface RemoteAddress {
-  host: string;
-  port: number;
-  channel: string;
+type RemoteAddress = (DirectAddress | CcdtAddress) & {
   userId?: string | undefined;
-}
+  reconnect?: boolean | undefined;
+  tls?: Omit<TlsOptions, 'keyRepositoryPassword'> | undefined;
+};
 
 /** Everything the page knows from settings.json. */
 export interface SettingsState {
@@ -82,10 +86,26 @@ export interface SettingsState {
   recentConnections: readonly RecentConnection[];
   /** Set when the settings file could not be read (SET-012). */
   notice?: string;
+  /** Ids of the recent connections with a saved password (CON-034). */
+  savedPasswords: readonly string[];
+  /** Why passwords cannot be saved on this computer (CON-055). */
+  cannotSavePasswords?: string;
+  /** Settings of v1 were found and can be imported (SET-020). */
+  v1Found: boolean;
+}
+
+export type ConnectionFile = 'keyRepository' | 'ccdt' | 'securityExit';
+
+export interface V1Import {
+  recentConnections: number;
+  /** What was not taken over. */
+  skipped: string[];
+  /** Connections that relied on the security exit of v1 (CON-079). */
+  withUserId: number;
 }
 
 /** What the application menu asks the page to do. */
-export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' };
+export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' } | { type: 'importV1' };
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 
@@ -112,6 +132,10 @@ export interface ConnectRequest {
   filter: ObjectNameFilter;
   /** For a queue, the page adds it to the recent connections itself once the queue is known (CON-030). */
   target: OpenTarget;
+  /** Fill empty passwords in with those saved for this connection. The page never sees them. */
+  useSaved?: boolean | undefined;
+  /** Save the passwords once connected; otherwise forget saved ones (CON-034). */
+  remember?: boolean | undefined;
 }
 
 /** A message parser definition (spec 07). The page sees only the name of the file, not its folder. */
