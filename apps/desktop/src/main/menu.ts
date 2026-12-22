@@ -100,6 +100,7 @@ export function installMenu(options: {
         ...(app.isPackaged ? [] : ([{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] satisfies MenuItemConstructorOptions[])),
       ],
     },
+    { label: 'Tools', submenu: [{ label: 'Parser Editor…', click: () => send({ type: 'parserEditor' }) }] },
     { role: 'windowMenu' },
     ...(mac ? [] : ([{ label: 'Help', submenu: [{ role: 'about', label: 'About MQ Explorer Plus' }] }] satisfies MenuItemConstructorOptions[])),
   ];

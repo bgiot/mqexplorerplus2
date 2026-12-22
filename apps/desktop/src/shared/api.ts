@@ -14,6 +14,7 @@ import type {
   MessageSummary,
   ObjectKind,
   ObjectRows,
+  ParserFile,
   PutRequest,
   QueueManagerDocument,
   Result,
@@ -71,6 +72,13 @@ export interface MqxApi {
   stepDump(connectionId: string, jobId: string): Promise<Result<DumpProgress>>;
   /** Ends the job early: what was not committed is undone. */
   stopDump(connectionId: string, jobId: string): Promise<Result<DumpProgress>>;
+
+  /** Native dialog and content of a parser definition; null when cancelled. With a queue, it is remembered for it (PRS-022). */
+  chooseParser(target?: { connectionId: string; queue: string }): Promise<Result<ParserFile | null>>;
+  /** The definition last chosen for this queue, read again from its file; null when there is none. */
+  getQueueParser(connectionId: string, queue: string): Promise<Result<ParserFile | null>>;
+  /** Native save dialog. Only a valid definition is saved, indented (PRS-032). Returns the file name; null when cancelled. */
+  saveParser(suggestedName: string, text: string): Promise<Result<string | null>>;
 
   closeQueueManager(connectionId: string): Promise<Result<null>>;
   getSettings(): Promise<SettingsState>;

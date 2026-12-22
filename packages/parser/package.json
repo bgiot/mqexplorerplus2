@@ -1,0 +1,13 @@
+{
+  "name": "@mqx/parser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Message parser: definitions (.mpd) and their use on message text (pure TypeScript, spec 07)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  }
+}

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Message parser definitions (.mpd) of MQ Explorer Plus, for use in other XML editors. The app has its own checks. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <xs:element name="parser">
+    <xs:complexType>
+      <xs:all>
+        <xs:element name="parts" minOccurs="0">
+          <xs:complexType>
+            <xs:sequence>
+              <xs:element name="part" type="partType" minOccurs="0" maxOccurs="unbounded" />
+            </xs:sequence>
+          </xs:complexType>
+          <xs:unique name="partId">
+            <xs:selector xpath="part" />
+            <xs:field xpath="@id" />
+          </xs:unique>
+        </xs:element>
+        <xs:element name="message">
+          <xs:complexType>
+            <xs:group ref="items" minOccurs="0" maxOccurs="unbounded" />
+          </xs:complexType>
+        </xs:element>
+      </xs:all>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:group name="items">
+    <xs:choice>
+      <xs:element name="field" type="fieldType" />
+      <xs:element name="const" type="constType" />
+      <xs:element name="group" type="groupType" />
+      <xs:element name="loop" type="loopType" />
+      <xs:element name="switch" type="switchType" />
+      <xs:element name="partRef" type="partRefType" />
+    </xs:choice>
+  </xs:group>
+
+  <xs:complexType name="partType">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="field" type="fieldType" />
+      <xs:element name="const" type="constType" />
+      <xs:element name="group" type="groupType" />
+      <xs:element name="loop" type="loopType" />
+    </xs:choice>
+    <xs:attribute name="id" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="fieldType">
+    <xs:attribute name="label" type="xs:string" use="required" />
+    <xs:attribute name="length" type="xs:positiveInteger" use="required" />
+    <xs:attribute name="id" type="xs:string" />
+  </xs:complexType>
+
+  <xs:complexType name="constType">
+    <xs:attribute name="label" type="xs:string" use="required" />
+    <xs:attribute name="value" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="partRefType">
+    <xs:attribute name="label" type="xs:string" use="required" />
+    <xs:attribute name="partId" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="groupType">
+    <xs:group ref="items" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="label" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <!-- from, to and step: a whole number, or an id such as {N} -->
+  <xs:complexType name="loopType">
+    <xs:group ref="items" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="label" type="xs:string" use="required" />
+    <xs:attribute name="from" type="xs:string" use="required" />
+    <xs:attribute name="to" type="xs:string" use="required" />
+    <xs:attribute name="step" type="xs:string" default="1" />
+  </xs:complexType>
+
+  <xs:complexType name="switchType">
+    <xs:sequence>
+      <xs:element name="case" type="caseType" minOccurs="0" maxOccurs="unbounded" />
+      <xs:sequence minOccurs="0">
+        <xs:element name="else" type="groupType" />
+        <xs:element name="case" type="caseType" minOccurs="0" maxOccurs="unbounded" />
+      </xs:sequence>
+    </xs:sequence>
+    <xs:attribute name="label" type="xs:string" use="required" />
+    <xs:attribute name="on" type="xs:string" use="required" />
+  </xs:complexType>
+
+  <xs:complexType name="caseType">
+    <xs:group ref="items" minOccurs="0" maxOccurs="unbounded" />
+    <xs:attribute name="label" type="xs:string" use="required" />
+    <xs:attribute name="when" type="xs:string" use="required" />
+  </xs:complexType>
+
+</xs:schema>

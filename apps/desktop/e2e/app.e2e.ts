@@ -93,6 +93,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'chooseDumpSource',
     'chooseDumpTarget',
     'chooseMqClientFolder',
+    'chooseParser',
     'chooseTextFile',
     'clearRecentConnections',
     'closeQueueManager',
@@ -103,6 +104,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'findQueues',
     'finishExport',
     'forwardMessages',
+    'getQueueParser',
     'getSettings',
     'getStatus',
     'listObjects',
@@ -114,6 +116,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'putMessages',
     'readMessage',
     'rememberQueue',
+    'saveParser',
     'saveSettings',
     'startBrowse',
     'startDump',
@@ -210,6 +213,87 @@ test('rejects invalid input in main, whatever the page sends (ARC-030)', async (
     window.mqx.openQueueManager({ params: { kind: 'remote', queueManager: 'QM1', host: '', port: 0, channel: '' }, filter: { kind: 'prefix', prefix: '' }, target: 'queueManager' }),
   );
   expect(result).toMatchObject({ ok: false, error: { message: 'Invalid request' } });
+});
+
+/** Answers the next native file dialogs with this path. */
+const answerFileDialogs = (path: string) =>
+  app.evaluate(({ dialog }, filePath) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
+    dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
+  }, path);
+
+test('edits, tries, saves and loads a parser definition (spec 07 §4)', async () => {
+  await menu('Tools', 'Parser Editor');
+  const document = page.locator('section.parser-editor:visible');
+  const editor = document.getByRole('textbox', { name: 'Parsing definition' });
+  const result = document.getByRole('treegrid', { name: 'Parsing result' });
+  const sample = document.getByLabel('Message sample');
+  const problems = document.getByRole('list', { name: 'Problems in the definition' });
+
+  // The sample definition is there, and the result follows by itself.
+  await sample.fill('Hello parser world');
+  await expect(result.getByRole('row').nth(1)).toContainText('Hello parser wo');
+  await expect(document.getByRole('group', { name: 'Unparsed data' })).toContainText('rld');
+
+  // Errors are listed and lead to their place; the definition cannot be saved.
+  await editor.fill('<parser>\n<message>\n<field label="a" size="3"/>\n</message>\n</parser>');
+  await expect(problems.getByRole('listitem')).toHaveCount(2);
+  await expect(document.locator('.cm-lintRange-error').first()).toBeVisible();
+  await page.screenshot({ path: 'test-results/parser-editor-errors.png' });
+  await document.getByRole('button', { name: 'Save…' }).click();
+  await expect(document.getByRole('alert')).toContainText('correct the errors first');
+  await problems.getByRole('button', { name: /has no attribute 'size'/u }).click();
+  await page.keyboard.type('length="5"');
+  await expect(problems).toHaveCount(0);
+  await expect(document.getByRole('alert')).toHaveCount(0);
+
+  // Completion knows what is allowed at the place of the cursor.
+  await editor.fill('<parser><message>');
+  await editor.press('ControlOrMeta+End');
+  await page.keyboard.type('<');
+  const completion = page.locator('.cm-tooltip-autocomplete');
+  await expect(completion).toContainText('partRef');
+  await expect(completion).not.toContainText('else');
+  await page.keyboard.press('Escape');
+
+  await editor.fill(
+    '<parser><!-- order --><parts><part id="address"><field label="Street" length="9"/><field label="Zip" length="4"/></part></parts><message>' +
+      '<const label="Type" value="ORD"/><field label="Count" length="1" id="N"/><loop label="Lines" from="1" to="{N}"><field label="Item" length="5"/></loop>' +
+      '<field label="Kind" length="1" id="K"/><switch label="Details" on="{K}"><case label="Person" when="P"><partRef label="Home" partId="address"/></case>' +
+      '<else label="Other"><field label="Raw" length="3"/></else></switch></message></parser>',
+  );
+  await sample.fill('ORD2ChairTableP1\tMain st1000');
+  await expect(result.getByRole('row', { name: /Zip/u })).toContainText('1000');
+  await expect(result.getByRole('row', { name: /Street/u })).toContainText('1␉Main st');
+  await page.screenshot({ path: 'test-results/parser-editor.png' });
+  await result.getByRole('button', { name: 'Close Lines' }).click();
+  await expect(result.getByRole('row', { name: /Item/u })).toHaveCount(0);
+
+  // Saving: the tab shows the name and whether there are changes.
+  const file = join(userData, 'order.mpd');
+  await answerFileDialogs(file);
+  await expect(page.getByRole('tab', { name: 'Parser Editor *' })).toBeVisible();
+  await document.getByRole('button', { name: 'Save…' }).click();
+  await expect(page.getByRole('tab', { name: 'order.mpd', exact: true })).toBeVisible();
+  const saved = readFileSync(file, 'utf8');
+  expect(saved.split('\n').slice(0, 5)).toEqual(['<parser>', '   <!-- order -->', '   <parts>', '      <part id="address">', '         <field label="Street" length="9" />']);
+
+  // Closing asks first when something would be lost.
+  await editor.press('ControlOrMeta+End');
+  await page.keyboard.type(' ');
+  await page.getByRole('button', { name: 'Close order.mpd' }).click();
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(document).toBeVisible();
+  await page.getByRole('button', { name: 'Close order.mpd' }).click();
+  await page.getByRole('button', { name: 'Close without saving' }).click();
+  await expect(document).toHaveCount(0);
+
+  await menu('Tools', 'Parser Editor');
+  await document.getByRole('button', { name: 'Load…' }).click();
+  await expect(page.getByRole('tab', { name: 'order.mpd', exact: true })).toBeVisible();
+  await expect(editor).toContainText('address');
+  await page.getByRole('button', { name: 'Close order.mpd' }).click(); // no changes: no question
+  await expect(document).toHaveCount(0);
 });
 
 test.describe('against the developer queue manager', () => {
@@ -364,6 +448,51 @@ test.describe('against the developer queue manager', () => {
     await list.getByLabel('Limit').fill('500');
     await page.keyboard.press('F5');
     await expect(status).toContainText('of 3 selected');
+  });
+
+  test('parses the messages of a queue and remembers the definition (spec 07 §3)', async () => {
+    const marker = randomUUID().slice(0, 8);
+    const definition = join(userData, 'test.mpd');
+    writeFileSync(definition, '<parser><message><field label="Marker" length="8"/><const label="Dash" value="-"/><field label="Rest" length="4"/></message></parser>');
+    putMessages('DEV.QUEUE.1', [{ text: `${marker}-abcd` }, { text: `${marker}-abcdef` }, { text: `${marker}+abcd` }]);
+    await connect(adminPassword);
+
+    const list = page.locator('section.messages');
+    const details = list.locator('section.details');
+    const result = details.getByRole('treegrid', { name: 'Parsing result' });
+    const openQueue = async () => {
+      await page.getByRole('table', { name: 'Queues' }).getByText('DEV.QUEUE.1', { exact: true }).dblclick();
+      await expect(list.locator('.list-status')).toHaveAttribute('aria-busy', 'false');
+      await list.getByLabel('Text', { exact: true }).fill(marker);
+      await list.getByLabel('Text', { exact: true }).press('Enter');
+      await list.getByRole('table', { name: 'Messages' }).getByText(`${marker}-abcd`, { exact: true }).click();
+      await details.getByRole('tab', { name: 'Parser' }).click();
+    };
+    await openQueue();
+    await expect(details).toContainText('No parser definition is loaded');
+    await answerFileDialogs(definition);
+    await details.getByRole('button', { name: 'Load definition…' }).click();
+    await expect(result.getByRole('row', { name: /Rest/u })).toContainText('abcd');
+    await expect(details.getByRole('alert')).toHaveCount(0);
+
+    // The next messages are parsed as they are highlighted.
+    const grid = list.getByRole('table', { name: 'Messages' });
+    await grid.press('ArrowDown');
+    await expect(details.getByRole('group', { name: 'Unparsed data' })).toContainText('ef');
+    await grid.press('ArrowDown');
+    await expect(details.getByRole('alert')).toContainText("Invalid constant check: expected '-'");
+    await page.screenshot({ path: 'test-results/messages-parser.png' });
+
+    // The same queue starts with the same definition; a file that is gone is reported.
+    await page.getByRole('button', { name: 'Close DEV.QUEUE.1@QM1' }).click();
+    await openQueue();
+    await expect(result.getByRole('row', { name: /Rest/u })).toContainText('abcd');
+    writeFileSync(definition, '<parser><message><field label="All"/></message></parser>');
+    await details.getByRole('button', { name: 'Reload' }).click();
+    await expect(details).toContainText("<field> needs the attribute 'length'");
+    rmSync(definition);
+    await details.getByRole('button', { name: 'Reload' }).click();
+    await expect(details).toContainText('test.mpd could not be read (ENOENT)');
   });
 
   test('puts, searches, exports, forwards and deletes messages (spec 05 §5, §7)', async () => {

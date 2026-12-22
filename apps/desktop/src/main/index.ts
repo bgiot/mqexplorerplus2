@@ -1,9 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { describeConnection, documentTitle, filterId, NO_FILTER, type EmptyProgress, type MessageSummary } from '@mqx/mq-core';
+import { formatDefinition, readDefinition } from '@mqx/parser';
 import { Channels } from '../shared/channels.ts';
 import {
   BrowseNextSchema,
@@ -12,6 +13,7 @@ import {
   ChangeListenerSchema,
   ChangeQueueSchema,
   ChooseDumpTargetSchema,
+  ChooseParserSchema,
   ConnectRequestSchema,
   DeleteMessagesSchema,
   DescribeObjectsRequestSchema,
@@ -22,9 +24,12 @@ import {
   ForwardMessagesSchema,
   ListObjectsRequestSchema,
   MatchTextsSchema,
+  MAX_PARSER_CHARS,
   OpenedQueueSchema,
   PutMessagesSchema,
+  QueueParserRequestSchema,
   ReadMessageSchema,
+  SaveParserSchema,
   SettingsSchema,
   StartBrowseSchema,
   StartDumpSchema,
@@ -42,6 +47,7 @@ import type {
   MessageBody,
   ObjectKind,
   ObjectRows,
+  ParserFile,
   QueueManagerDocument,
   QueueManagerInfo,
   Result,
@@ -313,6 +319,64 @@ async function startDump(connectionId: string, { fileId, ...request }: DumpReque
   return started.ok ? { ok: true, value: jobId } : started;
 }
 
+const PARSER_FILTERS = [
+  { name: 'Message Parser Definition', extensions: ['mpd'] },
+  { name: 'XML document', extensions: ['xml'] },
+  { name: 'All files', extensions: ['*'] },
+];
+
+async function readParser(path: string): Promise<Result<ParserFile>> {
+  const name = basename(path);
+  try {
+    if ((await stat(path)).size > MAX_PARSER_CHARS) return fail(`${name} is too large for a parser definition`);
+    return { ok: true, value: { name, text: decodeTextFile(await readFile(path)) } };
+  } catch (e) {
+    return fileError(`The parser definition ${name} could not be read`, e);
+  }
+}
+
+async function chooseParser(target: { connectionId: string; queue: string } | undefined): Promise<Result<ParserFile | null>> {
+  if (!mainWindow) return fail('No window');
+  const queueManager = target && documents.get(target.connectionId);
+  if (target && !queueManager) return fail('This queue manager is not connected');
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Load Parser Definition', properties: ['openFile'], filters: PARSER_FILTERS });
+  const path = filePaths[0];
+  if (path === undefined) return { ok: true, value: null };
+  const file = await readParser(path);
+  if (file.ok && target && queueManager) {
+    try {
+      store.rememberQueueParser({ queueManagerId: queueManager.doc.info.uniqueId, queue: target.queue, path });
+    } catch (e) {
+      console.error('Remembering the parser definition failed', e instanceof Error ? e.message : e); // it can be used all the same
+    }
+  }
+  return file;
+}
+
+async function getQueueParser(connectionId: string, queue: string): Promise<Result<ParserFile | null>> {
+  const open = documents.get(connectionId);
+  if (!open) return fail('This queue manager is not connected');
+  const path = store.queueParser(open.doc.info.uniqueId, queue);
+  return path === undefined ? { ok: true, value: null } : readParser(path);
+}
+
+async function saveParser(suggestedName: string, text: string): Promise<Result<string | null>> {
+  if (!mainWindow) return fail('No window');
+  if (!readDefinition(text).definition) return fail('This is not a valid parser definition: correct the errors first'); // PRS-032
+  const { filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Save Parser Definition',
+    defaultPath: join(app.getPath('documents'), basename(suggestedName)),
+    filters: PARSER_FILTERS,
+  });
+  if (!filePath) return { ok: true, value: null };
+  try {
+    await writeFile(filePath, formatDefinition(text), 'utf8');
+    return { ok: true, value: basename(filePath) };
+  } catch (e) {
+    return fileError('The parser definition could not be saved', e);
+  }
+}
+
 function fileError(message: string, e: unknown): Result<never> {
   console.error(message, e instanceof Error ? e.message : e);
   const code = e instanceof Error && 'code' in e ? ` (${String(e.code)})` : '';
@@ -448,6 +512,9 @@ app.whenReady().then(() => {
   handle(Channels.startDump, StartDumpSchema, (r) => startDump(r.connectionId, r.request));
   handle(Channels.stepDump, DumpJobSchema, (r) => askWorker<DumpProgress>(r.connectionId, { type: 'stepDump', jobId: r.jobId }));
   handle(Channels.stopDump, DumpJobSchema, (r) => askWorker<DumpProgress>(r.connectionId, { type: 'stopDump', jobId: r.jobId }));
+  handle(Channels.chooseParser, ChooseParserSchema, chooseParser);
+  handle(Channels.getQueueParser, QueueParserRequestSchema, (r) => getQueueParser(r.connectionId, r.queue));
+  handle(Channels.saveParser, SaveParserSchema, (r) => saveParser(r.suggestedName, r.text));
   handle(Channels.closeQueueManager, ConnectionIdSchema, closeQueueManager);
   ipcMain.handle(Channels.getSettings, (event) => {
     assertTrustedSender(event, appOrigin(rendererDir));

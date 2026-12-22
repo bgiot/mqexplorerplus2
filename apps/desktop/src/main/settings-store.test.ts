@@ -27,6 +27,22 @@ describe('SettingsStore', () => {
     expect(readdirSync(dir)).toEqual([]);
   });
 
+  it('remembers the last parser definition of each queue (PRS-022)', () => {
+    const store = new SettingsStore(dir);
+    const parser = (queue: string, path: string, queueManagerId = 'QM1') => ({ queueManagerId, queue, path });
+    store.rememberQueueParser(parser('Q.A', '/a.mpd'));
+    store.rememberQueueParser(parser('Q.A', '/other.mpd', 'QM2'));
+    store.rememberQueueParser(parser('Q.A', '/a2.mpd'));
+    store.update({ settings: { ...store.settings, defaultPort: 1500 } });
+    const reread = new SettingsStore(dir);
+    expect(reread.queueParser('QM1', 'Q.A')).toBe('/a2.mpd');
+    expect(reread.queueParser('QM2', 'Q.A')).toBe('/other.mpd');
+    expect(reread.queueParser('QM1', 'Q.B')).toBeUndefined();
+    for (let i = 0; i < 250; i++) store.rememberQueueParser(parser(`Q${i}`, '/x.mpd'));
+    expect(store.queueParser('QM1', 'Q.A')).toBeUndefined();
+    expect(store.queueParser('QM1', 'Q249')).toBe('/x.mpd');
+  });
+
   it('keeps queues apart from queue managers in the recent connections (CON-030)', () => {
     const store = new SettingsStore(dir);
     let list = addRecent([], toRecent(request('h1'), '1', at(1)), 10);

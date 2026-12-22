@@ -198,3 +198,24 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 .progress-popup { display: flex; flex-direction: column; gap: 10px; width: 380px; max-width: calc(100% - 32px); padding: 16px; font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
 .progress-popup progress { width: 100%; height: 14px; accent-color: var(--accent); }
 .progress-foot { display: flex; align-items: center; justify-content: space-between; font-variant-numeric: tabular-nums; }
+
+/* Message parser (spec 07) */
+.parser-result { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.parser-grid .grid-row { grid-template-columns: minmax(140px, 2fr) minmax(40px, 0.5fr) minmax(160px, 3fr) 75px 70px; }
+.parser-grid .value { white-space: pre; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.parser-grid .expander { display: inline-block; width: 18px; padding: 0; border: none; background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.parser-grid .grid-body .parser-error { background: color-mix(in srgb, var(--error) 18%, var(--panel)); }
+.unparsed { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.unparsed pre { max-height: 72px; margin: 0; padding: 6px 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.problems { margin: 0; padding: 6px 10px; max-height: 110px; overflow: auto; list-style: none; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.problems .link { text-align: left; color: inherit; }
+.problems .error { color: var(--error); }
+.problems .warning { color: var(--warn-text); }
+.parser-editor { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 420px; }
+.parser-editor p { margin: 0; }
+.parser-editor h3, .parser-sample label { margin: 0; font-size: 13px; font-weight: 600; }
+.parser-sample { display: flex; flex-direction: column; gap: 4px; }
+.parser-sample textarea { height: 90px; min-height: 50px; max-height: 40vh; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+.parser-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.parser-columns > div { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.xml-editor { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; }
