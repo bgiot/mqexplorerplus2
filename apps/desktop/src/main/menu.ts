@@ -9,6 +9,8 @@ export function installMenu(options: {
   canRemote: boolean;
   send: (command: MenuCommand) => void;
   clearRecent: () => void;
+  openGuide: () => void;
+  openLogs: () => void;
 }): void {
   const { recentConnections, send } = options;
   const mac = process.platform === 'darwin';
@@ -106,7 +108,14 @@ export function installMenu(options: {
     },
     { label: 'Tools', submenu: [{ label: 'Parser Editor…', click: () => send({ type: 'parserEditor' }) }] },
     { role: 'windowMenu' },
-    ...(mac ? [] : ([{ label: 'Help', submenu: [{ role: 'about', label: 'About MQ Explorer Plus' }] }] satisfies MenuItemConstructorOptions[])),
+    {
+      role: 'help',
+      submenu: [
+        { label: 'User Guide', click: options.openGuide },
+        { label: 'Open Log Folder', click: options.openLogs }, // NFR-032
+        ...(mac ? [] : ([{ type: 'separator' }, { role: 'about', label: 'About MQ Explorer Plus' }] satisfies MenuItemConstructorOptions[])),
+      ],
+    },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

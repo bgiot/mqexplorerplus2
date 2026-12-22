@@ -18,7 +18,7 @@
 ## The IBM MQ client and `ibmmq`
 
 - `ibmmq` loads the IBM MQ C client libraries at run time.
-- **Windows x64 and Linux x64 bundle the client (ARC-041):** the IBM MQ C redistributable client, version pinned in the repo, trimmed with `genmqpkg` (client connections, GSKit, IBM's client exits including `amqrspin`; no SDK, samples or 32-bit files), shipped in `extraResources`. Our build fetches and trims it; set `MQIJS_NOREDIST` so the `ibmmq` install step does not download its own copy.
+- **Windows x64 and Linux x64 bundle the client (ARC-041):** the IBM MQ C redistributable client, version pinned in the repo, complete and unmodified (IBM does not support a subset), shipped in `extraResources`. Our build fetches it and never signs its files; set `MQIJS_NOREDIST` so the `ibmmq` install step does not download its own copy.
 - **macOS does not bundle (ARC-044):** the MQ toolkit is not redistributable; the user installs it.
 - **Which client each worker loads (ARC-021, ARC-024, ARC-025):** remote connections use the settings choice, else the bundled client, else an installed one; local (bindings) connections always use the installed queue manager. Main resolves this and passes the library path, `MQCLNTCF` and exit paths to each worker; never rely on MQ installation registry entries or `/etc/opt/mqm` for the bundled client.
 - **Keep it patched (ARC-045):** bump the pinned client with each IBM fix pack, release a patch for client security fixes, and keep the IBM licence text in the third-party notices.
@@ -28,7 +28,9 @@
 
 ## electron-builder
 
-- Targets: NSIS (and MSI if needed) on Windows, deb/rpm/AppImage on Linux, dmg on macOS (spec 02 §1). Build macOS for arm64 and x64 only if a usable MQ toolkit exists for each (Q-16); Linux arm64 only if a redistributable client exists for it (Q-18).
+- `apps/desktop/scripts/package.mjs` is the configuration; how to use it is in `docs/releasing.md`. It stages a clean app folder, so a new runtime dependency that Vite does not bundle must be added there.
+- Try changes to packaging with `scripts/smoke.mjs` on the *installed* app, not only on the unpacked one. No spaces in the Linux install path.
+- Targets: NSIS on Windows x64; deb, rpm and AppImage on Linux x64; dmg on macOS arm64 (preview, Q-16).
 - Code signing on Windows and notarisation on macOS (ARC-040, Q-05). Hardened runtime on macOS; add only the entitlements the MQ client actually needs, found by testing.
 - Fuses set at package time (see [security.md](security.md)).
 - `files` lists only build output; no sources, tests, specs or `.env` files in the package.

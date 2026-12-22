@@ -18,12 +18,12 @@
 
 | ID | Question | Notes / proposal |
 |---|---|---|
-| Q-01 | ~~May the IBM MQ redistributable client be bundled in our installers?~~ **Decided:** yes on Windows x64 and Linux x64. IBM's MQ licences allow redistributing the client components; entitlement is on the queue manager side | See ARC-041 to ARC-045. Remaining checks in prototype P-02 (identity, SSPI, TLS, support status of `genmqpkg` output) |
+| Q-01 | ~~May the IBM MQ redistributable client be bundled in our installers?~~ **Decided:** yes on Windows x64 and Linux x64. IBM's MQ licences allow redistributing the client components; entitlement is on the queue manager side | See ARC-041 to ARC-045. The complete client ships, not a `genmqpkg` subset. Remaining checks in prototype P-02 (SSPI, TLS on Windows) |
 | Q-02 | Minimum IBM MQ C client version for `ibmmq` and for the features used (MQCSP, JSON CCDT, PEM key stores)? | Proposal: 9.2 minimum, 9.3+ recommended |
 | Q-03 | ~~Do we ship a C security exit that reproduces v1 `MCASecurityExit`?~~ **Decided:** yes, as an opt-in, deprecated "z/OS legacy identity" mode, while RACF CONNAUTH, certificates or CHLAUTH mapping are the documented targets | **Changed, December 2026: no.** P-01 showed that such an exit cannot work with IBM's C client. Options A, B and C of spec 03 §5.5 replace it |
 | Q-17 | Target release for removing compatibility mode | No longer applies: compatibility mode is dropped (Q-03) |
-| Q-04 | Licence of v2 | v1 repo has an MIT `LICENSE` and an `EULA.rtf` referenced in file headers. Proposal: MIT, one licence file, update headers |
-| Q-05 | Code signing certificates (Windows, Apple Developer ID) | Needed for M7 |
+| Q-04 | ~~Licence of v2~~ **Decided:** MIT, as v1 | `LICENSE`; no EULA |
+| Q-05 | Code signing certificates (Windows, Apple Developer ID) | The build is ready for them (`docs/releasing.md`); the owner still has to get them. Until then releases are unsigned |
 | Q-06 | Opt-in crash reporting? | Proposal: none in 2.0 |
 | Q-07 | React component library | Candidates: Fluent UI, Mantine, Radix + own styles. Needs: data grid, tree, tabs, dialogs, dark mode |
 | Q-08 | Keep the unused "Multi-Thread" browse toggle? | Proposal: drop (MSG-029) |
@@ -34,8 +34,8 @@
 | Q-13 | Byte-level parser for binary/EBCDIC records | Proposal: after 2.0 |
 | Q-14 | Languages besides English | Proposal: French after 2.0 |
 | Q-15 | Product name and IBM trademark use | "MQ Explorer Plus 2"; avoid implying IBM endorsement; v1 was "MQ Explorer Plus for Websphere" |
-| Q-16 | macOS: is the IBM MQ client for macOS (toolkit) usable and redistributable for end users, on arm64? | **Partly answered:** not redistributable, and IBM supports it for development only, so macOS is "bring your own toolkit" (ARC-044). Remaining: is macOS offered in 2.0 as a supported platform, or as a preview with that caveat? |
-| Q-18 | Linux arm64: does IBM publish a redistributable C client for it, and do we ship a Linux arm64 build? | If there is none, Linux arm64 needs an installed client or is left out of 2.0 |
+| Q-16 | ~~macOS: is the IBM MQ client for macOS (toolkit) usable and redistributable for end users, on arm64?~~ **Decided:** a preview | Not redistributable, and supported by IBM for development only. The arm64 dmg ships without a client, clearly marked as a preview (ARC-044) |
+| Q-18 | ~~Linux arm64~~ **Decided:** left out of 2.0 | Neither IBM's redistributable client nor `ibmmq` has a build for it |
 | Q-19 | Windows on ARM64: is there an MQ client, and how does the app run there? | **Answered by P-02:** IBM has no ARM64 Windows client; the x64 app and client run under emulation (ARC-046). Revisit if IBM publishes an ARM64 client |
 
 ## 3. v1 behaviours deliberately not kept

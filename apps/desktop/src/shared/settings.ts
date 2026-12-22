@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ebcdicCodePage: 'CP500',
   putPriority: 5,
   connectTimeout: 60,
+  avoidPcf: false,
   mqClient: { mode: 'auto' },
   theme: 'system',
 };

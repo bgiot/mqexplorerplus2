@@ -111,6 +111,14 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         )}
       </Field>
 
+      <Field label="Commands" help="For users without access to the command server. Lists of names still need it. Applies to new connections.">
+        {(id, describedBy) => (
+          <label className="check">
+            <input id={id} type="checkbox" aria-describedby={describedBy} checked={draft.avoidPcf} onChange={(e) => change({ avoidPcf: e.target.checked })} /> Avoid PCF commands for queues
+          </label>
+        )}
+      </Field>
+
       <h3>Appearance</h3>
       <Field label="Theme">
         {(id) => (

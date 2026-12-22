@@ -21,7 +21,9 @@
 | | Exit | Alt+F4 · ⌘Q |
 | Edit | Settings… | Ctrl+, · ⌘, **[N]** |
 | Tools | Parser Editor… | |
-| Help | About MQ Explorer Plus | |
+| Help | User Guide | |
+| | Open Log Folder (NFR-032) | |
+| | About MQ Explorer Plus | |
 
 - **UI-010 [C]** On macOS, ⌘Q must quit (platform rule), so the "open queue" shortcuts move as shown. Windows/Linux keep the v1 shortcuts. Settings and About go to the app menu on macOS.
 - **UI-011 [P]** Local commands are disabled when no local queue manager installation is detected (CON-001).
@@ -29,7 +31,7 @@
 ## 3. Documents (tabs)
 
 - **UI-020 [P]** Document kinds: Welcome, Queue manager (spec 04), Message list (spec 05), Parser editor (spec 07).
-- **UI-021 [P]** Tab context menu: Close, Close All, Close All But This.
+- **UI-021 [P]** Tab context menu: Close, Close All, Close All But This. When an action is running in a tab, or the parser editor has unsaved changes, one question covers all tabs to close: "Keep open" or "Close anyway".
 - **UI-022 [P]** Opening something already open activates its tab (CON-014, CON-023).
 - **UI-023 [N]** Tabs can be reordered by drag and drop; middle-click closes.
 - **UI-024 [P]** Document-level keyboard: **F5** = refresh / search from top, **Ctrl+F5** = apply filter, **Enter** in a filter field = apply.

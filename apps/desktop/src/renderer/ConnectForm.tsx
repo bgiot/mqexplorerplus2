@@ -171,7 +171,19 @@ export function ConnectForm(props: {
       )}
 
       <ErrorText error={error} />
-      {hint && <p className="hint">{hint}</p>}
+      {hint && (
+        <p className="hint">
+          {hint}
+          {error?.reasonCode === 2035 && (
+            <>
+              {' '}
+              <a href="https://github.com/bgiot/mqexplorerplus2/blob/main/docs/user-guide/zos.md" target="_blank" rel="noreferrer">
+                Connecting to z/OS
+              </a>
+            </>
+          )}
+        </p>
+      )}
       <button type="submit" disabled={!valid || busy}>
         {busy ? 'Connecting…' : 'Open'}
       </button>

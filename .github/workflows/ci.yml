@@ -66,6 +66,10 @@ jobs:
           name: e2e-results
           path: apps/desktop/test-results
 
+  package:
+    needs: check
+    uses: ./.github/workflows/package.yml
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

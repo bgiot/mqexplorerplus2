@@ -9,7 +9,7 @@
     (hash checked) into `apps/desktop/resources/mq-client/<platform>`. It is gitignored. By running it you accept the
     IBM licence shipped in the package (`lap/licenses`).
   - **macOS:** IBM has no redistributable client. Install the IBM MQ toolkit for Mac in `/opt/mqm`.
-  - Override the choice with `MQX_MQ_CLIENT=installed` or `MQX_MQ_CLIENT=<folder>` until the settings screen arrives (M1).
+  - Override the choice with `MQX_MQ_CLIENT=installed` or `MQX_MQ_CLIENT=<folder>` (or in the settings).
 
 ```bash
 MQIJS_NOREDIST=1 corepack pnpm install
@@ -52,6 +52,10 @@ The image of the queue manager (`Dockerfile.mq`) also has two TLS channels, `MQX
 (client certificate, label `client`), and test keys in `/mqx-tls` (password `mqx-test`). To run the TLS tests outside the
 containers, copy that folder out with `docker cp` and point `MQX_IT_TLS_DIR` (integration) or `MQX_E2E_TLS_DIR`
 (end-to-end) at it; without it they are skipped.
+
+## Packaging
+
+See [releasing.md](releasing.md).
 
 ## Layout
 

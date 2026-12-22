@@ -58,6 +58,8 @@ export interface Settings {
   putPriority: number;
   /** Seconds to wait for a connection (CON-053). */
   connectTimeout: number;
+  /** Read and change queues without PCF commands where possible (MQO-021). */
+  avoidPcf: boolean;
   mqClient: ClientChoice;
   theme: ThemeSetting;
 }

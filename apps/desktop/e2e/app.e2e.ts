@@ -27,6 +27,10 @@ async function start() {
   await expect
     .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false), { timeout: 30_000 })
     .toBe(true);
+  // Real dialogs would wait for the person running the tests. The question on exit gets a yes.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+  });
 }
 
 /** Clicks an item of the application menu. */
@@ -129,6 +133,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'rememberQueue',
     'saveParser',
     'saveSettings',
+    'setUnsaved',
     'startBrowse',
     'startDump',
     'startExport',
@@ -237,6 +242,47 @@ const answerFileDialogs = (path: string) =>
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, path);
+
+test('has a tab menu, asks before leaving, and keeps a log (UI-021, CON-062, NFR-030)', async () => {
+  const tabs = page.getByRole('tab', { name: 'Parser Editor' });
+  for (let i = 1; i <= 3; i++) {
+    await menu('Tools', 'Parser Editor');
+    await expect(tabs).toHaveCount(i);
+  }
+  const choose = async (item: string) => {
+    await tabs.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: item, exact: true }).click();
+  };
+  await choose('Close');
+  await expect(tabs).toHaveCount(2);
+  await choose('Close All But This');
+  await expect(tabs).toHaveCount(1);
+
+  // Nothing to lose: no question. With changes: the answer counts.
+  await page.getByRole('textbox', { name: 'Parsing definition' }).click();
+  await page.keyboard.type('x');
+  await expect(page.getByRole('tab', { name: 'Parser Editor *' })).toBeVisible();
+  const quitAnswering = (response: number) =>
+    app.evaluate(
+      ({ app: electronApp, dialog }, answer) =>
+        new Promise<string>((resolve) => {
+          dialog.showMessageBox = ((_window: unknown, options: Electron.MessageBoxOptions) => {
+            resolve(`${options.message} ${options.detail ?? ''}`);
+            return Promise.resolve({ response: answer, checkboxChecked: false });
+          }) as typeof dialog.showMessageBox;
+          electronApp.quit();
+        }),
+      response,
+    );
+  expect(await quitAnswering(1)).toMatch(/You are exiting the application. Are you sure\?.*parser editor are not saved/u);
+  await expect(tabs).toHaveCount(1); // still here
+  await choose('Close All');
+  await page.getByRole('button', { name: 'Close anyway' }).click();
+  await expect(tabs).toHaveCount(0);
+
+  const [log] = readdirSync(join(userData, 'logs'));
+  expect(readFileSync(join(userData, 'logs', log ?? ''), 'utf8')).toMatch(/^\d{4}-\d\d-\d\d [\d:.]{12}::[^:]+::INFO::MQ Explorer Plus /u);
+});
 
 test('checks the TLS and advanced options (CON-050 to CON-052)', async () => {
   const open = page.locator('form').getByRole('button', { name: 'Open' });
@@ -415,10 +461,10 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
   await editor.press('ControlOrMeta+End');
   await page.keyboard.type(' ');
   await page.getByRole('button', { name: 'Close order.mpd' }).click();
-  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await page.getByRole('button', { name: 'Keep open' }).click();
   await expect(document).toBeVisible();
   await page.getByRole('button', { name: 'Close order.mpd' }).click();
-  await page.getByRole('button', { name: 'Close without saving' }).click();
+  await page.getByRole('button', { name: 'Close anyway' }).click();
   await expect(document).toHaveCount(0);
 
   await menu('Tools', 'Parser Editor');
@@ -920,6 +966,11 @@ test.describe('against the developer queue manager', () => {
       await forward();
       await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
       await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
+      // CON-061: closing the tab would stop it.
+      await page.getByRole('button', { name: 'Close MQX.E2E.A@QM1' }).click();
+      const question = page.getByRole('dialog', { name: 'Close MQX.E2E.A@QM1' });
+      await expect(question).toContainText('An action is still running');
+      await question.getByRole('button', { name: 'Keep open' }).click();
       await popup.getByRole('button', { name: 'Cancel' }).click();
       const notice = list.locator('.job-errors');
       await expect(notice).toContainText(/Stopped: \d+ of 12000 messages were moved to MQX\.E2E\.B/u);

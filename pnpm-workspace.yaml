@@ -10,3 +10,4 @@ allowBuilds:
   electron: true
   esbuild: true
   ibmmq: false
+  electron-winstaller: false # Squirrel installers, which we do not make

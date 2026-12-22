@@ -1,10 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { describeConnection, documentTitle, filterId, NO_FILTER, type EmptyProgress, type MessageSummary } from '@mqx/mq-core';
+import { describeConnection, documentTitle, filterId, formatMqError, NO_FILTER, type EmptyProgress, type MessageSummary } from '@mqx/mq-core';
 import { formatDefinition, readDefinition } from '@mqx/parser';
 import iconPath from '../../build/icon.png?asset';
 import { Channels } from '../shared/channels.ts';
@@ -62,6 +63,7 @@ import type {
 } from '../shared/types.ts';
 import { csvHeader, csvRow } from './csv.ts';
 import { CsvExports } from './exports.ts';
+import { LogFiles, logConsole } from './log.ts';
 import { installMenu } from './menu.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
@@ -110,7 +112,9 @@ function handle<S extends z.ZodType, T>(
     const parsed = schema.safeParse(raw);
     if (!parsed.success) return fail('Invalid request');
     try {
-      return await fn(parsed.data);
+      const result = await fn(parsed.data);
+      if (!result.ok) console.error(`${channel}: ${formatMqError(result.error)} ${JSON.stringify(result.error.details)}`); // NFR-031
+      return result;
     } catch (e) {
       console.error(`IPC ${channel} failed`, e instanceof Error ? e.message : e);
       return fail('Unexpected error');
@@ -180,6 +184,8 @@ function settingsChanged(): void {
     canRemote: clients.remote !== undefined,
     send: (command) => mainWindow?.webContents.send(Channels.menuCommand, command),
     clearRecent: () => void clearRecentConnections(),
+    openGuide: () => void shell.openExternal(USER_GUIDE),
+    openLogs: () => void shell.openPath(logs.folder),
   });
   try {
     secrets.keepOnly(store.recentConnections.map((r) => secretKey(recentParams(r)) ?? ''));
@@ -386,7 +392,7 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
 
   console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
   const { connectTimeout } = store.settings;
-  const result = await worker.request({ type: 'connect', params }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
+  const result = await worker.request({ type: 'connect', params, avoidPcf: store.settings.avoidPcf }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
   if (!result.ok) {
     worker.kill();
     return result;
@@ -613,6 +619,38 @@ async function closeQueueManager(connectionId: string): Promise<Result<null>> {
   return { ok: true, value: null };
 }
 
+const USER_GUIDE = 'https://github.com/bgiot/mqexplorerplus2/blob/main/docs/user-guide/README.md';
+const logs = new LogFiles(join(app.getPath('userData'), 'logs'), userInfo().username);
+
+/** A parser definition has changes that are not in a file. */
+let unsaved = false;
+/** The user agreed to leave, or there was nothing to ask. */
+let leaving = false;
+let asking = false;
+
+const wouldLose = (): boolean => documents.size > 0 || unsaved;
+
+/** CON-062 */
+async function mayLeave(): Promise<boolean> {
+  if (asking || !mainWindow) return !asking;
+  asking = true;
+  const detail = [
+    ...([...documents.values()].some((d) => d.worker.busy) ? ['An action is still running and will be stopped.'] : []),
+    ...(unsaved ? ['Changes in the parser editor are not saved and will be lost.'] : []),
+    ...(documents.size > 0 ? ['Open connections will be closed.'] : []),
+  ].join('\n');
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    message: 'You are exiting the application. Are you sure?',
+    detail,
+    buttons: ['Yes', 'No'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  asking = false;
+  return response === 0;
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
@@ -637,7 +675,16 @@ function createMainWindow(): BrowserWindow {
     win.setIgnoreMouseEvents(true);
   }
   win.once('ready-to-show', () => (inBackground ? win.showInactive() : win.show()));
+  win.on('close', (event) => {
+    if (leaving || !wouldLose()) return;
+    event.preventDefault();
+    void mayLeave().then((yes) => {
+      if (!yes || win.isDestroyed()) return;
+      win.destroy(); // 'closed' disconnects
+    });
+  });
   win.on('closed', () => {
+    unsaved = false;
     // On macOS the app outlives its window; the documents went with the page, so their connections go too.
     mainWindow = undefined;
     for (const { worker } of documents.values()) void worker.stop();
@@ -655,10 +702,12 @@ function createMainWindow(): BrowserWindow {
  * For the end-to-end tests: the window is there, and can be captured, but nobody sees it and it never takes the
  * focus, so the person running the tests can go on working.
  */
-const inBackground = !app.isPackaged && process.env['MQX_BACKGROUND'] === '1';
+const inBackground = process.env['MQX_BACKGROUND'] === '1';
 if (inBackground && process.platform === 'darwin') app.setActivationPolicy('accessory'); // no Dock icon
 
 app.whenReady().then(() => {
+  logConsole(logs);
+  console.info(`${app.name} ${app.getVersion()} on ${process.platform}-${process.arch}`);
   hardenSessions();
   store = new SettingsStore(app.getPath('userData'));
   secrets = new SecretStore(app.getPath('userData'), safeStorage);
@@ -675,6 +724,10 @@ app.whenReady().then(() => {
   });
   handle(Channels.openQueueManager, ConnectRequestSchema, openQueueManager);
   handle(Channels.chooseConnectionFile, ConnectionFileSchema, chooseConnectionFile);
+  handle(Channels.setUnsaved, z.boolean(), (value) => {
+    unsaved = value;
+    return Promise.resolve({ ok: true, value: null });
+  });
   handle(Channels.importV1, z.boolean(), importV1);
   handle(Channels.declineV1, z.undefined(), declineV1);
   handle(Channels.listObjects, ListObjectsRequestSchema, (r) => listObjects(r.connectionId, r.kind));
@@ -730,12 +783,18 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-let quitting = false;
 app.on('before-quit', (event) => {
-  if (quitting || documents.size === 0) return;
-  // CON-062: disconnect everything before leaving.
+  if (leaving) return;
+  if (!wouldLose()) {
+    leaving = true;
+    return;
+  }
   event.preventDefault();
-  quitting = true;
-  void Promise.all([...documents.values()].map((d) => d.worker.stop())).finally(() => app.quit());
+  void mayLeave().then(async (yes) => {
+    if (!yes) return;
+    leaving = true;
+    // CON-062: disconnect everything before leaving.
+    await Promise.all([...documents.values()].map((d) => d.worker.stop()));
+    app.quit();
+  });
 });
-

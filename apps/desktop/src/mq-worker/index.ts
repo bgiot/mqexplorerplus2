@@ -71,7 +71,7 @@ async function handle(request: WorkerRequest): Promise<unknown> {
     case 'connect': {
       const mq = await loadMq();
       if (connection) throw plainError('This worker is already connected');
-      connection = await mq.IbmQueueManagerConnection.connect(request.params);
+      connection = await mq.IbmQueueManagerConnection.connect(request.params, { avoidPcf: request.avoidPcf });
       return connection.info;
     }
     case 'list': {

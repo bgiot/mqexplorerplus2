@@ -1,0 +1,122 @@
+# Installers of the three platforms, tried out after installation (NFR-040, NFR-041). Called by CI (unsigned) and by the release.
+name: Package
+
+on:
+  workflow_call:
+    secrets:
+      WIN_CSC_LINK: { required: false }
+      WIN_CSC_KEY_PASSWORD: { required: false }
+      AZURE_TENANT_ID: { required: false }
+      AZURE_CLIENT_ID: { required: false }
+      AZURE_CLIENT_SECRET: { required: false }
+      AZURE_SIGN_ENDPOINT: { required: false }
+      AZURE_SIGN_ACCOUNT: { required: false }
+      AZURE_SIGN_PROFILE: { required: false }
+      AZURE_SIGN_PUBLISHER: { required: false }
+      MAC_CSC_LINK: { required: false }
+      MAC_CSC_KEY_PASSWORD: { required: false }
+      APPLE_ID: { required: false }
+      APPLE_APP_SPECIFIC_PASSWORD: { required: false }
+      APPLE_TEAM_ID: { required: false }
+
+permissions:
+  contents: read
+
+env:
+  MQIJS_NOREDIST: '1'
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  package:
+    name: Installers (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, platform: win32 }
+          - { os: ubuntu-latest, platform: linux }
+          - { os: macos-latest, platform: darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - uses: actions/cache@v4
+        if: matrix.platform != 'darwin'
+        with:
+          path: apps/desktop/resources/mq-client
+          key: mq-client-${{ matrix.platform }}-${{ hashFiles('mq-client.json', 'scripts/fetch-mq-client.mjs') }}
+      - name: Install rpm
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
+
+      - name: Make the installers (Windows)
+        if: matrix.platform == 'win32'
+        working-directory: apps/desktop
+        run: node scripts/package.mjs win32
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGN_ENDPOINT: ${{ secrets.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ secrets.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ secrets.AZURE_SIGN_PROFILE }}
+          AZURE_SIGN_PUBLISHER: ${{ secrets.AZURE_SIGN_PUBLISHER }}
+      - name: Make the installers (macOS)
+        if: matrix.platform == 'darwin'
+        working-directory: apps/desktop
+        run: node scripts/package.mjs darwin
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Make the installers (Linux)
+        if: matrix.platform == 'linux'
+        working-directory: apps/desktop
+        run: node scripts/package.mjs linux
+
+      - name: Install and start it (Windows)
+        if: matrix.platform == 'win32'
+        working-directory: apps/desktop
+        run: |
+          $installer = Get-ChildItem release/win32/dist/*.exe | Select-Object -First 1
+          $folder = "$env:RUNNER_TEMP\MQ Explorer Plus"
+          Start-Process $installer.FullName -ArgumentList "/S", "/currentuser", "/D=$folder" -Wait
+          node scripts/smoke.mjs "$folder\MQ Explorer Plus.exe"
+          exit $LASTEXITCODE
+      - name: Start it (macOS)
+        if: matrix.platform == 'darwin'
+        working-directory: apps/desktop
+        run: |
+          hdiutil attach release/darwin/dist/*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
+          cp -R "$RUNNER_TEMP/dmg/MQ Explorer Plus.app" "$RUNNER_TEMP/"
+          node scripts/smoke.mjs "$RUNNER_TEMP/MQ Explorer Plus.app/Contents/MacOS/MQ Explorer Plus"
+      - name: Install it, start it and connect to IBM MQ (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          docker compose -f docker/integration/compose.yaml up --build --detach --wait mq
+          sudo apt-get install -y ./apps/desktop/release/linux/dist/*.deb
+          cd apps/desktop
+          MQX_E2E_HOST=localhost MQX_E2E_ADMIN_PASSWORD=passw0rd-admin \
+            xvfb-run --auto-servernum node scripts/smoke.mjs /opt/mq-explorer-plus/mq-explorer-plus
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: |
+            apps/desktop/release/*/dist/*.exe
+            apps/desktop/release/*/dist/*.dmg
+            apps/desktop/release/*/dist/*.deb
+            apps/desktop/release/*/dist/*.rpm
+            apps/desktop/release/*/dist/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

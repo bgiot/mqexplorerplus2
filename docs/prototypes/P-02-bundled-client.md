@@ -1,6 +1,6 @@
 # Prototype P-02: bundled MQ client on Windows (identity, SSPI, TLS)
 
-Status: **partly done** (2026-12-21): identity and local bindings confirmed; SSPI, TLS and the `genmqpkg` question still open. Spec: 02 §ARC-041, CON-040, CON-052, Q-16, Q-18.
+Status: **partly done** (2026-12-21): identity and local bindings confirmed; SSPI and TLS still open. Spec: 02 §ARC-041, CON-040, CON-052, Q-16, Q-18.
 
 Linux part already shown: the integration and e2e suites connect to IBM MQ 9.x with the bundled Linux redistributable
 client 10.0.1.0 (MQCSP user/password, PCF, error reasons). TLS on Linux is still to do (step 4).
@@ -29,7 +29,7 @@ SSPI and TLS still need the app running on Windows (steps 1 to 4).
    `bin64` / `exits64` folder using a small `ibmmq` script that sets `MQCD.SecurityExit = "amqrspin(SCY_NTLM)"`, and then
    `SCY_KERBEROS`.
 4. **TLS:** a channel with `SSLCIPH(ANY_TLS12_OR_HIGHER)` and a key repository; on Windows and on Linux.
-5. **Trimming:** check whether IBM supports `genmqpkg` output for redistribution; if not, ship the full package.
+5. **Trimming:** check whether IBM supports `genmqpkg` output for redistribution; if not, ship the full package. **Done:** the script says that only the unmodified set is supported, so the full package ships.
 
 ## Record
 

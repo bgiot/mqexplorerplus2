@@ -3,13 +3,14 @@
   "productName": "MQ Explorer Plus",
   "version": "2.0.0-dev",
   "private": true,
-  "description": "MQ Explorer Plus 2 desktop app",
+  "description": "Browse and manage IBM MQ queue managers",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "node scripts/run.mjs dev",
     "build": "electron-vite build",
     "preview": "node scripts/run.mjs preview",
     "icons": "electron scripts/make-icons.mjs",
+    "package": "node scripts/package.mjs",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "test:e2e": "playwright test"
   },
@@ -37,6 +38,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.0",
     "electron": "^45.0.0",
+    "electron-builder": "26.18.0",
     "electron-vite": "^6.0.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

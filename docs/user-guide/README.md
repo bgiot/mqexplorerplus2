@@ -1,0 +1,170 @@
+# MQ Explorer Plus user guide
+
+MQ Explorer Plus shows and manages the queues, messages, channels and listeners of IBM MQ queue managers.
+
+- [Install](#install)
+- [Connect](#connect)
+- [Queues, channels and listeners](#queues-channels-and-listeners)
+- [Messages](#messages)
+- [Queue dumps](#queue-dumps)
+- [Message parser](#message-parser)
+- [Settings, logs and files](#settings-logs-and-files)
+- [Coming from version 1](#coming-from-version-1)
+- [Connecting to z/OS](zos.md)
+
+## Install
+
+Get the file for your computer from the [releases page](https://github.com/bgiot/mqexplorerplus2/releases).
+
+| System | File | IBM MQ client |
+|---|---|---|
+| Windows 10 or 11, x64 (also runs on ARM64) | `…-win-x64.exe` | In the package |
+| Linux x64 | `.deb`, `.rpm` or `.AppImage` | In the package |
+| macOS, Apple silicon (**preview**) | `…-mac-arm64.dmg` | You install it, see below |
+
+A local queue manager is reached through the IBM MQ server installed on the same computer. The client in the package is
+for remote connections only.
+
+### If your system warns about the file
+
+Files of a release that is not signed (its release notes say so) give a warning. Go on only if you downloaded the file
+from the releases page above; `SHA256SUMS.txt` there lets you check it.
+
+- **Windows:** in "Windows protected your PC", choose *More info*, then *Run anyway*.
+- **macOS:** open the app once, then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
+
+### macOS
+
+macOS is a preview: IBM has no MQ client for Mac that we may ship, and supports its own MQ toolkit for Mac for
+development only. Install IBM's *MQ toolkit for macOS* in `/opt/mqm`, then start the app. If it is in another folder,
+choose that folder in *Settings > MQ client*.
+
+### Linux
+
+"Remember password" needs a keyring, such as GNOME Keyring or KWallet. Without one the option is off, and everything
+else works.
+
+The footer shows which MQ client the app uses and its version.
+
+## Connect
+
+Use the form on the Welcome page or the File menu.
+
+- **Remote:** queue manager name, host, port, server-connection channel and, if the queue manager checks them, user ID and
+  password. Without a user ID, the MQ client sends the name of the user you are logged on as.
+- **Local:** the name of a queue manager on this computer. You need the authority to use it.
+- **Object filter:** show only names that start with a prefix, or a fixed list of queues. A list also helps users who may
+  not list the objects of the queue manager.
+- **Remember password** keeps it encrypted, with a key from your system: Windows data protection, the macOS Keychain or
+  the Linux keyring.
+
+**TLS and advanced options** has:
+
+- **Use TLS:** the cipher of the channel (or `ANY_TLS12_OR_HIGHER`), and a key repository that trusts the queue manager's
+  certificate: `.kdb` with its stash file or password, or PKCS#12 with its password. PEM files do not work.
+- **Connect with a CCDT:** a client channel definition table instead of host, port and channel.
+- **Use a security exit:** for example `amqrspin(SCY_NTLM)` or `amqrspin(SCY_KERBEROS)` for Windows logon.
+- **Reconnect automatically:** lets the MQ client restore a broken connection.
+
+| Reason | Usual cause |
+|---|---|
+| 2035 not authorised | Wrong or missing password, or a channel authentication rule. For z/OS, see [Connecting to z/OS](zos.md) |
+| 2059 not available | Wrong host or port, or the listener is not running |
+| 2058 name error | The queue manager has another name |
+| 2393, 2397 TLS errors | Another cipher than the channel, or a certificate that is not trusted |
+
+If you may use queues but not the command queue of the queue manager (`SYSTEM.ADMIN.COMMAND.QUEUE`), connect with a fixed
+list of queues and turn on *Avoid PCF commands for queues* in Settings.
+
+## Queues, channels and listeners
+
+An open queue manager has one tab for each. In every tab you can filter, sort by clicking a column, and select rows with
+the checkboxes. Actions work on the selected rows; a right-click works on that row only.
+
+- **Reload** reads the names again; **Refresh** (F5) reads the details of the rows shown. The footer can refresh automatically.
+- **Queues:** browse, put a message, allow or inhibit get and put, and clear. Clear can *delete* message by message, or
+  *truncate*, which is faster but refused by MQ while a program has the queue open.
+- **Channels:** start, stop, reset and resolve. **Listeners:** start and stop.
+- For queues named `SYSTEM.…`, actions that destroy messages ask you to type the name.
+
+Long actions show their progress and can be cancelled. Right-click a tab to close it or the others.
+
+## Messages
+
+Browsing never removes messages.
+
+- **Search from top** (F5) reads up to the *browse limit*. **Continue** goes on after the last message read.
+- Criteria are a text (a regular expression), a priority and the put dates. The limit counts every message read, matching
+  or not. Messages that are not text always pass the text criterion.
+- Below the list, the message shows as Raw, Hex, XML, Json or Parser. In the footer, choose Windows or EBCDIC for hex data and IDs.
+- **Messages** menu: delete, forward to another queue of the same queue manager, export to CSV.
+- **Queue** menu: put, clear, allow or inhibit, unload and load.
+- **Put message:** one message, or a text file with one message per line.
+
+Forwarding *moves* messages, in groups of 100. After an error, the current group stays in the original queue.
+
+## Queue dumps
+
+A dump (`.qdump`) holds messages with their descriptors, as version 1 and IBM's `qload` write them.
+
+- **Unload** copies messages to a file. It leaves them in the queue unless you turn off *Leave messages in the queue*.
+- **Load** checks the file, then puts its messages in a queue. *Set all* keeps the original user and time, and needs that
+  authority on the queue.
+
+Between Windows or Linux and z/OS:
+
+- *Use conversion* in Unload turns the text into the CCSID you give, such as 500 for EBCDIC or 1208 for UTF-8.
+- *Convert IDs* turns message, correlation and group IDs from EBCDIC to ASCII in Unload, and back in Load. Use it only for
+  IDs that are readable text: other IDs are damaged for good.
+
+## Message parser
+
+A parser definition is an XML file that names the fixed-length fields of a message. Load one in the Parser tab of a
+message, or write one with *Tools > Parser Editor…*, which shows mistakes and tries the definition on sample text.
+
+```xml
+<parser>
+   <parts>
+      <part id="address">
+         <field label="Street" length="30" />
+      </part>
+   </parts>
+   <message>
+      <const label="Record type" value="ORD" />
+      <field label="Count" length="2" id="N" />
+      <loop label="Lines" from="1" to="{N}">
+         <field label="Item" length="10" />
+      </loop>
+      <field label="Kind" length="1" id="K" />
+      <switch label="Details" on="{K}">
+         <case label="Person" when="P"><partRef label="Home" partId="address" /></case>
+         <else label="Other"><field label="Raw" length="20" /></else>
+      </switch>
+   </message>
+</parser>
+```
+
+`{N}` is the value read earlier by the field with that `id`. `group` puts fields together. Definitions of version 1 work
+unchanged.
+
+## Settings, logs and files
+
+Settings are in the File menu (on macOS, in the application menu).
+
+| | Settings and logs |
+|---|---|
+| Windows | `%APPDATA%\MQ Explorer Plus` |
+| macOS | `~/Library/Application Support/MQ Explorer Plus` |
+| Linux | `~/.config/MQ Explorer Plus` |
+
+*Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
+queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.
+
+## Coming from version 1
+
+- The first start offers to import the settings and recent connections of version 1. *File > Import Settings of Version 1…*
+  does it later.
+- **Logging in with a user ID but no password no longer works.** Version 1 told the queue manager a user ID without
+  proving it, mostly for z/OS. See [Connecting to z/OS](zos.md) for what replaces it.
+- Dumps and parser definitions of version 1 work as they are.
+- Both versions can be installed side by side.

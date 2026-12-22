@@ -1,0 +1,45 @@
+# A tag v<version> makes a draft release with the installers; see docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, the app version and the release notes must agree
+        run: |
+          version=$(jq -r .version apps/desktop/package.json)
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "The tag is $GITHUB_REF_NAME, the app version $version"; exit 1; }
+          test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }
+
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
+    secrets: inherit
+
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installers-*
+          path: installers
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir files && find installers -type f -exec mv {} files/ \;
+          (cd files && sha256sum -- * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \
+            --title "MQ Explorer Plus ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"

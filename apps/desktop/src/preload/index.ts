@@ -52,6 +52,7 @@ const api: MqxApi = {
   saveSettings: (settings) => ipcRenderer.invoke(Channels.saveSettings, settings),
   clearRecentConnections: () => ipcRenderer.invoke(Channels.clearRecentConnections),
   chooseMqClientFolder: () => ipcRenderer.invoke(Channels.chooseMqClientFolder),
+  setUnsaved: (unsaved) => ipcRenderer.invoke(Channels.setUnsaved, unsaved),
   importV1: (choose) => ipcRenderer.invoke(Channels.importV1, choose),
   declineV1: () => ipcRenderer.invoke(Channels.declineV1),
   onConnectionLost: (listener) => subscribe(Channels.connectionLost, listener),
