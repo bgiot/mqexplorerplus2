@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canDecode, ccsidToCodePage, decode, UnsupportedCcsidError } from './index.ts';
+import { canDecode, ccsidToCodePage, decode, decodeForDisplay, decodeMessageText, EBCDIC_CCSIDS, UnsupportedCcsidError } from './index.ts';
 
 describe('ccsidToCodePage (MQO-060)', () => {
   it.each([
@@ -33,8 +33,58 @@ describe('decode', () => {
     expect(decode(new Uint8Array([0x80]), 1252)).toBe('€');
   });
 
-  it('rejects EBCDIC until its tables exist', () => {
-    expect(canDecode(37)).toBe(false);
-    expect(() => decode(new Uint8Array([0xc1]), 37)).toThrow(UnsupportedCcsidError);
+  it.each([
+    [37, [0xc1, 0x81, 0xf0, 0x5b, 0x4a], 'Aa0$¢'],
+    [500, [0xc1, 0x81, 0xf0, 0x5b, 0x4a], 'Aa0$['],
+    [1047, [0xad, 0xbd, 0x15, 0x25], '[]\u0085\n'],
+    [297, [0xc0, 0xd0, 0x7c], 'éèà'],
+    [1148, [0x9f], '€'],
+  ] as [number, number[], string][])('decodes EBCDIC %i', (ccsid, bytes, text) => {
+    expect(decode(new Uint8Array(bytes), ccsid)).toBe(text);
+  });
+
+  it.each([
+    [437, [0x82, 0x9b], 'é¢'],
+    [850, [0x82, 0x85, 0x87, 0xd5], 'éàçı'],
+    [858, [0x82, 0xd5], 'é€'],
+    [866, [0x80, 0xe0], 'Ар'],
+    [5348, [0x80, 0xe9], '€é'],
+    [5346, [0xb9], 'ą'],
+    [874, [0xa1], 'ก'],
+    [936, [0xd6, 0xd0], '中'],
+    [950, [0xa4, 0xa4], '中'],
+    [1370, [0xa3, 0xe1], '€'],
+    [1363, [0xb0, 0xa1], '가'],
+  ] as [number, number[], string][])('decodes DOS and Windows CCSID %i', (ccsid, bytes, text) => {
+    expect(canDecode(ccsid)).toBe(true);
+    expect(decode(new Uint8Array(bytes), ccsid)).toBe(text);
+  });
+
+  it('has a full table for every offered EBCDIC code page (MSG-052)', () => {
+    expect(EBCDIC_CCSIDS).toEqual(expect.arrayContaining([37, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1047, 1140, 1149]));
+    const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+    for (const ccsid of EBCDIC_CCSIDS) expect(decode(all, ccsid)).toHaveLength(256);
+  });
+
+  it('rejects a CCSID without decoder', () => {
+    expect(canDecode(838)).toBe(false);
+    expect(() => decode(new Uint8Array([0xc1]), 838)).toThrow(UnsupportedCcsidError);
+  });
+});
+
+describe('decodeMessageText (MSG-050)', () => {
+  it('takes the byte order of UTF-16 from the encoding', () => {
+    expect(decodeMessageText(new Uint8Array([0, 0x41]), 1200, 273)).toBe('A');
+    expect(decodeMessageText(new Uint8Array([0x41, 0]), 1200, 546)).toBe('A');
+  });
+  it('falls back to Latin-1 for an unknown CCSID', () => {
+    expect(decodeMessageText(new Uint8Array([0x41, 0xe9]), 9999, 273)).toBe('Aé');
+  });
+});
+
+describe('decodeForDisplay (MSG-031)', () => {
+  it('keeps one character per byte', () => {
+    expect(decodeForDisplay(new Uint8Array([0x41, 0, 0x0a, 0x81, 0xe9]), 1252)).toBe('A...é');
+    expect(decodeForDisplay(new Uint8Array([0xc1, 0x15, 0xc2]), 500)).toBe('A.B');
   });
 });

@@ -1,6 +1,7 @@
 /** zod schemas for everything that crosses a process boundary (ARC-030, ARC-014: validate on receipt). */
+import { compileTextCriterion } from '@mqx/mq-core';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, validateSettings } from './settings.ts';
+import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
 import type { RecentConnection, Settings } from './types.ts';
 
 const mqName = z.string().max(48);
@@ -23,7 +24,11 @@ export const ObjectNameFilterSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('static'), names: z.array(mqName.min(1)).min(1).max(10_000).readonly() }),
 ]);
 
-export const ConnectRequestSchema = z.object({ params: ConnectionParamsSchema, filter: ObjectNameFilterSchema });
+export const ConnectRequestSchema = z.object({
+  params: ConnectionParamsSchema,
+  filter: ObjectNameFilterSchema,
+  target: z.enum(['queueManager', 'queue']),
+});
 export const ConnectionIdSchema = z.string().uuid();
 export const ObjectKindSchema = z.enum(['queues', 'channels', 'listeners']);
 export const ThemeSchema = z.enum(['system', 'light', 'dark']);
@@ -37,6 +42,85 @@ export const DescribeObjectsRequestSchema = z.object({
   kind: ObjectKindSchema,
   names: ObjectNamesSchema,
 });
+
+// Messages (spec 05)
+const messageId = z.string().regex(/^[\da-f]{48}$/u);
+const queueName = mqName.min(1);
+const messageKey = { msgId: messageId, correlId: messageId };
+const browseId = z.number().int().positive();
+const chunkSize = z.number().int().min(1).max(1000);
+/** The longest message IBM MQ allows. */
+export const MAX_MESSAGE_BYTES = 104_857_600;
+const maxBytes = z.number().int().min(1).max(MAX_MESSAGE_BYTES);
+const validExpression = (text: string): boolean => {
+  try {
+    compileTextCriterion(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const BrowseRequestSchema = z.object({
+  queue: queueName,
+  criteria: z.object({
+    text: z.string().max(1000).refine(validExpression, 'Invalid regular expression').optional(),
+    priority: z.number().int().min(0).max(9).optional(),
+    from: z.number().optional(),
+    before: z.number().optional(),
+  }),
+  after: z.object({ ...messageKey, index: z.number().int().positive() }).optional(),
+});
+export const StartBrowseSchema = z.object({ connectionId: ConnectionIdSchema, request: BrowseRequestSchema });
+export const BrowseNextSchema = z.object({ connectionId: ConnectionIdSchema, browseId, max: chunkSize });
+export const StopBrowseSchema = z.object({ connectionId: ConnectionIdSchema, browseId });
+export const ReadMessageSchema = z.object({ connectionId: ConnectionIdSchema, queue: queueName, key: z.object(messageKey), maxBytes });
+
+/** Larger lists are sent in chunks, so the page can show progress and stop. */
+export const MAX_KEYS = 200;
+const messageKeys = z.array(z.object(messageKey)).min(1);
+const someKeys = messageKeys.max(MAX_KEYS);
+/** Forwarding is one unit of work, so it takes all messages at once. */
+const allKeys = messageKeys.max(MAX_BROWSE_LIMIT * 10);
+const expression = z.string().min(1).max(1000).refine(validExpression, 'Invalid regular expression');
+const PutRequestSchema = z.object({
+  queue: queueName,
+  texts: z.array(z.string().max(MAX_MESSAGE_BYTES)).min(1).max(MAX_KEYS),
+  priority: z.number().int().min(0).max(9),
+  ccsid: z.number().int().positive(),
+  correlId: messageId.optional(),
+});
+const onConnection = { connectionId: ConnectionIdSchema };
+export const OpenedQueueSchema = z.object({ ...onConnection, queue: queueName });
+export const MatchTextsSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, text: expression });
+export const PutMessagesSchema = z.object({ ...onConnection, request: PutRequestSchema });
+export const DeleteMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys });
+export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: allKeys, destination: queueName });
+
+const exportId = z.string().uuid();
+export const StartExportSchema = z.object({ suggestedName: z.string().max(200), includeHex: z.boolean() });
+export const ExportMessagesSchema = z.object({
+  ...onConnection,
+  exportId,
+  queue: queueName,
+  messages: z
+    .array(
+      z.object({
+        ...messageKey,
+        index: z.number().int().positive(),
+        groupId: messageId,
+        putTime: z.number().optional(),
+        length: z.number().int().min(0),
+        format: z.string().max(8),
+        priority: z.number().int(),
+        ccsid: z.number().int(),
+        encoding: z.number().int(),
+        sequence: z.number().int(),
+      }),
+    )
+    .min(1)
+    .max(MAX_KEYS),
+});
+export const FinishExportSchema = z.object({ exportId, save: z.boolean() });
 
 const ClientChoiceSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('auto') }),
@@ -52,6 +136,9 @@ export const SettingsSchema: z.ZodType<Settings> = z
     defaultChannel: z.string().default(DEFAULT_SETTINGS.defaultChannel),
     depthWarningThreshold: z.string().default(DEFAULT_SETTINGS.depthWarningThreshold),
     maxRecentConnections: z.number().default(DEFAULT_SETTINGS.maxRecentConnections),
+    browseLimit: z.number().default(DEFAULT_SETTINGS.browseLimit),
+    ebcdicCodePage: z.string().default(DEFAULT_SETTINGS.ebcdicCodePage),
+    putPriority: z.number().default(DEFAULT_SETTINGS.putPriority),
     mqClient: ClientChoiceSchema.default(DEFAULT_SETTINGS.mqClient),
     theme: ThemeSchema.default(DEFAULT_SETTINGS.theme),
   })
@@ -63,16 +150,17 @@ const recentBase = {
   filter: z.union([z.strictObject({ prefix: mqName }), z.strictObject({ queues: z.array(mqName.min(1)).min(1) })]),
   lastUsed: z.string(),
 };
+const remoteAddress = {
+  host: z.string().min(1),
+  port: z.number().int(),
+  channel: z.string().min(1),
+  userId: z.string().optional(),
+};
 const RecentConnectionSchema: z.ZodType<RecentConnection> = z.discriminatedUnion('kind', [
   z.object({ ...recentBase, kind: z.literal('localManager') }),
-  z.object({
-    ...recentBase,
-    kind: z.literal('remoteManager'),
-    host: z.string().min(1),
-    port: z.number().int(),
-    channel: z.string().min(1),
-    userId: z.string().optional(),
-  }),
+  z.object({ ...recentBase, kind: z.literal('localQueue'), queue: queueName }),
+  z.object({ ...recentBase, ...remoteAddress, kind: z.literal('remoteManager') }),
+  z.object({ ...recentBase, ...remoteAddress, kind: z.literal('remoteQueue'), queue: queueName }),
 ]);
 
 /** settings.json (SET-010). */
@@ -95,6 +183,15 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('connect'), params: ConnectionParamsSchema }),
   z.object({ id: z.number(), type: z.literal('list'), kind: ObjectKindSchema, filter: ObjectNameFilterSchema }),
   z.object({ id: z.number(), type: z.literal('describe'), kind: ObjectKindSchema, names: ObjectNamesSchema }),
+  z.object({ id: z.number(), type: z.literal('startBrowse'), request: BrowseRequestSchema }),
+  z.object({ id: z.number(), type: z.literal('browseNext'), browseId, max: chunkSize }),
+  z.object({ id: z.number(), type: z.literal('stopBrowse'), browseId }),
+  z.object({ id: z.number(), type: z.literal('readMessage'), queue: queueName, key: z.object(messageKey), maxBytes }),
+  z.object({ id: z.number(), type: z.literal('readBodies'), queue: queueName, keys: someKeys }),
+  z.object({ id: z.number(), type: z.literal('matchTexts'), queue: queueName, keys: someKeys, text: expression }),
+  z.object({ id: z.number(), type: z.literal('putMessages'), request: PutRequestSchema }),
+  z.object({ id: z.number(), type: z.literal('deleteMessages'), queue: queueName, keys: someKeys }),
+  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: allKeys, destination: queueName }),
   z.object({ id: z.number(), type: z.literal('disconnect') }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>;

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { SortValue } from '@mqx/mq-core';
 
 export interface Column<R> {
@@ -20,6 +20,7 @@ export interface Sort {
 }
 
 const ROW_HEIGHT = 28;
+const HEADER_HEIGHT = 30;
 const CHECKBOX_WIDTH = 34;
 const OVERSCAN = 10;
 
@@ -27,15 +28,24 @@ const OVERSCAN = 10;
  * Sortable list (UI-050) that renders only the rows in view, so thousands of objects scroll smoothly
  * (NFR-002). Row height is fixed, which makes the visible range simple arithmetic.
  */
-export function DataGrid<R extends { name: string }>(props: {
+export function DataGrid<R>(props: {
   label: string;
   columns: Column<R>[];
   rows: readonly R[];
+  /** Unique per row; the selection holds these keys. */
+  rowKey: (row: R) => string;
+  /** Names the row for screen readers. */
+  rowLabel: (row: R) => string;
   sort: Sort;
   onSort: (sort: Sort) => void;
   selected: ReadonlySet<string>;
-  onToggle: (name: string) => void;
+  onToggle: (key: string) => void;
   onSelectAll: (all: boolean) => void;
+  /** Key of the highlighted row. With `onCurrent`, a click or the arrow keys move it. */
+  current?: string | undefined;
+  onCurrent?: (row: R) => void;
+  /** Double click. */
+  onOpen?: (row: R) => void;
   rowClass?: (row: R) => string;
   rowTitle?: (row: R) => string | undefined;
   empty: string;
@@ -63,6 +73,22 @@ export function DataGrid<R extends { name: string }>(props: {
 
   const allSelected = rows.length > 0 && props.selected.size === rows.length;
 
+  function moveCurrent(e: KeyboardEvent) {
+    const el = scroller.current;
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!props.onCurrent || !el || step === 0) return;
+    e.preventDefault();
+    const from = props.current === undefined ? -1 : rows.findIndex((r) => props.rowKey(r) === props.current);
+    const to = Math.max(0, Math.min(rows.length - 1, from + step));
+    const row = rows[to];
+    if (!row) return;
+    props.onCurrent(row);
+    const top = to * ROW_HEIGHT;
+    const room = el.clientHeight - HEADER_HEIGHT - ROW_HEIGHT;
+    if (top < el.scrollTop) el.scrollTop = top;
+    else if (top > el.scrollTop + room) el.scrollTop = top - room;
+  }
+
   return (
     <div
       className="grid"
@@ -71,6 +97,7 @@ export function DataGrid<R extends { name: string }>(props: {
       aria-rowcount={rows.length + 1}
       ref={scroller}
       tabIndex={0}
+      onKeyDown={moveCurrent}
       onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
     >
       <div className="grid-row grid-header" role="row" aria-rowindex={1} style={template}>
@@ -106,21 +133,26 @@ export function DataGrid<R extends { name: string }>(props: {
       <div role="rowgroup" className="grid-body" style={{ height: rows.length * ROW_HEIGHT }}>
         {rows.slice(first, last).map((row, i) => {
           const title = props.rowTitle?.(row);
+          const key = props.rowKey(row);
+          const isCurrent = props.current !== undefined && key === props.current;
           return (
           <div
-            key={row.name}
+            key={key}
             role="row"
             aria-rowindex={first + i + 2}
+            aria-current={isCurrent || undefined}
             className={`grid-row ${props.rowClass?.(row) ?? ''}`}
+            onClick={() => props.onCurrent?.(row)}
+            onDoubleClick={() => props.onOpen?.(row)}
             title={title}
             style={{ ...template, top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT }}
           >
             <div role="cell">
-              <input type="checkbox" aria-label={`Select ${row.name}`} checked={props.selected.has(row.name)} onChange={() => props.onToggle(row.name)} />
+              <input type="checkbox" aria-label={`Select ${props.rowLabel(row)}`} checked={props.selected.has(key)} onChange={() => props.onToggle(key)} />
             </div>
             {columns.map((c) => (
               // Long names are cut off: show them in full on hover, unless the row has something to say.
-              <div key={c.key} role="cell" className={c.numeric ? 'numeric' : undefined} title={title ? undefined : c.value(row)?.toString()}>
+              <div key={c.key} role="cell" className={c.numeric ? 'numeric' : undefined} title={title || c.render ? undefined : c.value(row)?.toString()}>
                 {c.render ? c.render(row) : c.value(row)}
               </div>
             ))}

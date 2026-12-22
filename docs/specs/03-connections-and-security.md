@@ -41,13 +41,13 @@ Fields:
 
 - **CON-020 [P]** Fields: queue manager name (for remote: the remote connection fields of §2), queue name, "include system queues" checkbox.
 - **CON-021 [P]** Local mode validates the queue manager name live by trying to connect; message "Invalid queue manager name" when it fails.
-- **CON-022 [P]** As the user types a queue name, a suggestion list shows matching queue names (prefix inquiry on the connected queue manager). `SYSTEM.*` queues are hidden unless "include system queues" is checked. Selecting a suggestion fills the name.
+- **CON-022 [P]** As the user types a queue name, a suggestion list shows matching queue names (prefix inquiry on the connected queue manager). `SYSTEM.*` queues are hidden unless "include system queues" is checked. Selecting a suggestion fills the name. v2 opens a queue with the connect form, set to "One queue": with a name it opens at once; without one it connects and then shows this list. The names are read once and matched anywhere in the name, ignoring case; any name can be typed **[C]**.
 - **CON-023 [P]** OK opens the message list document titled `QUEUE@QMNAME`; if that queue is already open, it is activated.
 - **CON-024 [P]** The same dialog (without the queue manager part) is reused to pick a destination queue for "Forward" (spec 05).
 
 ## 4. Recent connections
 
-- **CON-030 [P]** Every successful open (queue manager or queue, local or remote) is recorded as a recent connection: kind, queue manager name, filter (prefix or static list), host, port, channel, user ID, queue name (queue kinds).
+- **CON-030 [P]** Every successful open (queue manager or queue, local or remote) is recorded as a recent connection: kind, queue manager name, filter (prefix or static list), host, port, channel, user ID, queue name (queue kinds). Queues opened from the explorer with Browse are not recorded.
 - **CON-031 [P]** The list is most-recent-first, de-duplicated (same kind and same fields → moved to top), capped at the "max recent connections" setting (default 10), persisted (spec 09).
 - **CON-032 [P]** Selecting a recent connection first tries to open it silently. It falls back to the pre-filled dialog when:
   - the silent open fails, or

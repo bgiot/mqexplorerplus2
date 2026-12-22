@@ -10,6 +10,7 @@ export function QueueManagerView({
   visible,
   blocked,
   settings,
+  onBrowse,
 }: {
   doc: QueueManagerDocument;
   lost: boolean;
@@ -17,6 +18,7 @@ export function QueueManagerView({
   /** A modal dialog is open: no refresh by key or timer (EXP-011). */
   blocked: boolean;
   settings: Settings;
+  onBrowse: (queue: string) => void;
 }) {
   // CON-013: a static queue list hides the Channels and Listeners tabs.
   const kinds = doc.filter.kind === 'static' ? OBJECT_KINDS.filter((k) => k.kind === 'queues') : OBJECT_KINDS;
@@ -55,7 +57,7 @@ export function QueueManagerView({
       {kinds
         .filter((k) => visited.has(k.kind))
         .map((k) => (
-          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost} blocked={blocked} settings={settings} autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} />
+          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost} blocked={blocked} settings={settings} onBrowse={onBrowse} autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} />
         ))}
     </section>
   );

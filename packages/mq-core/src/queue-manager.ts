@@ -1,10 +1,11 @@
 import type { ObjectNameFilter } from './filter.ts';
 import type { QueueManagerInfo } from './connection.ts';
+import type { BrowseChunk, BrowseRequest, MessageBody, MessageKey, PutRequest } from './messages.ts';
 import type { ChannelRow, ListenerRow, QueueRow } from './objects.ts';
 
 /**
  * One open connection to a queue manager, owned by an MQ worker (ARC-010).
- * Grows milestone by milestone towards the interface in spec 02 §4.2; so far connect, name lists and object details.
+ * Grows milestone by milestone towards the interface in spec 02 §4.2; so far connect, name lists, object details and messages.
  */
 export interface QueueManagerConnection {
   readonly info: QueueManagerInfo;
@@ -18,5 +19,28 @@ export interface QueueManagerConnection {
   describeQueues(names: readonly string[]): Promise<QueueRow[]>;
   describeChannels(names: readonly string[]): Promise<ChannelRow[]>;
   describeListeners(names: readonly string[]): Promise<ListenerRow[]>;
+  /** Opens a queue for browsing and returns the id of the browse (MSG-020). Never removes messages. */
+  startBrowse(request: BrowseRequest): Promise<number>;
+  /** Reads on, over at most `max` messages. The browse ends by itself at the end of the queue. */
+  browseNext(browseId: number, max: number): Promise<BrowseChunk>;
+  stopBrowse(browseId: number): Promise<void>;
+  /** One message with at most `maxBytes` of its body (MSG-035); null when it is no longer on the queue. */
+  readMessage(queue: string, key: MessageKey, maxBytes: number): Promise<MessageBody | null>;
+  /**
+   * Whole bodies of the first of these messages, as many as fit in one answer but at least one (MSG-045);
+   * null for a message that is no longer on the queue.
+   */
+  readBodies(queue: string, keys: readonly MessageKey[]): Promise<(MessageBody | null)[]>;
+  /** Which of these messages have a text that matches (MSG-023). Messages without text always match. */
+  matchTexts(queue: string, keys: readonly MessageKey[], text: string): Promise<(boolean | null)[]>;
+  /**
+   * Puts the messages one by one, without a unit of work. An error tells in its details, as `Put`, how many are
+   * on the queue already.
+   */
+  putMessages(request: PutRequest): Promise<number>;
+  /** Removes messages and returns how many; those already gone are skipped. */
+  deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number>;
+  /** Moves messages in one unit of work: all or none. Returns how many; those already gone are skipped. */
+  forwardMessages(queue: string, keys: readonly MessageKey[], destination: string): Promise<number>;
   disconnect(): Promise<void>;
 }

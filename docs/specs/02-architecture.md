@@ -117,7 +117,7 @@ Exact MQI options and PCF commands per call are in spec 08.
 ## 5. IPC contract
 
 - **ARC-030 [N]** One shared TypeScript module defines every IPC channel: name, request schema, response schema. Main, preload and worker import it; no stringly-typed channels elsewhere.
-- **ARC-031 [N]** Request/response calls use `ipcRenderer.invoke`. Streaming operations (browse, dump, bulk actions) use a `MessagePort` carrying `progress`, `item`, `done`, `error` events; the renderer can send `cancel`.
+- **ARC-031 [N]** Request/response calls use `ipcRenderer.invoke`. Browsing uses calls too: the page starts a browse and pulls chunks of at most 1 000 messages, each ending after about 250 ms, so the page sets the pace and cancelling is just not asking for more. Put, delete and CSV export work the same way, in chunks of at most 200 messages; forwarding is one call, because it is one unit of work. Requests that change messages have no timeout, so their outcome is never guessed. Dumps use a `MessagePort` carrying `progress`, `item`, `done`, `error` events; the renderer can send `cancel`.
 - **ARC-032 [N]** Errors cross IPC as a serialisable `MqError { message, reasonCode?, reasonName?, completionCode?, details: Record<string,string> }`. `details` carries context like v1 `Exception.Data` (Queue, Connection, PCFError). See spec 08 §6.
 - **ARC-033 [C]** Message lists transfer **summaries** (MQMD fields + first N bytes for preview, default 1 KiB). The full body is fetched on demand when a message is selected or exported. v1 kept every full message in memory.
 

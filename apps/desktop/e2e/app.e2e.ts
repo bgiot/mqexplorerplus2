@@ -1,5 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,6 +41,23 @@ const menu = (...path: string[]) =>
     item.click();
   }, path);
 
+interface TestMessage {
+  text?: string;
+  base64?: string;
+  format?: string;
+  ccsid?: number;
+  priority?: number;
+}
+
+function putMessages(queue: string, messages: TestMessage[]) {
+  const bundled = join(appDir, 'resources/mq-client/linux-x64/lib64');
+  const lib = existsSync(bundled) && process.platform === 'linux' ? bundled : '/opt/mqm/lib64';
+  execFileSync(process.execPath, [join(__dirname, 'put-messages.mjs')], {
+    input: JSON.stringify({ queue, messages }),
+    env: { ...process.env, MQIJS_PREFER_INSTALLED_LIBRARY: '1', LD_LIBRARY_PATH: lib, DYLD_LIBRARY_PATH: lib },
+  });
+}
+
 test.beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'mqx-e2e-'));
   await start();
@@ -61,18 +80,32 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
   expect(probe.require).toBe('undefined');
   expect(probe.process).toBe('undefined');
   expect(probe.api).toEqual([
+    'browseNext',
     'chooseMqClientFolder',
+    'chooseTextFile',
     'clearRecentConnections',
     'closeQueueManager',
+    'deleteMessages',
     'describeObjects',
+    'exportMessages',
+    'findQueues',
+    'finishExport',
+    'forwardMessages',
     'getSettings',
     'getStatus',
     'listObjects',
+    'matchTexts',
     'onConnectionLost',
     'onMenuCommand',
     'onSettingsChanged',
     'openQueueManager',
+    'putMessages',
+    'readMessage',
+    'rememberQueue',
     'saveSettings',
+    'startBrowse',
+    'startExport',
+    'stopBrowse',
   ]);
   await page.screenshot({ path: 'test-results/welcome.png' });
 });
@@ -146,12 +179,12 @@ test('opens a recent connection from the list and the menu (CON-032)', async () 
   await start();
   // With a user ID a password is needed: the form is filled in and nothing connects yet.
   await page.getByRole('button', { name: /QMA/u }).click();
-  await expect(page.getByLabel('Queue manager')).toHaveValue('QMA');
+  await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMA');
   await expect(page.getByRole('textbox', { name: 'Name prefix' })).toHaveValue('APP.');
   await expect(page.getByLabel('Password')).toBeFocused();
   // Without one it connects at once; port 1 refuses, so the form opens with the reason (or no MQ client is there).
   await menu('File', 'Recent Connections', 'QMB');
-  await expect(page.getByLabel('Queue manager')).toHaveValue('QMB', { timeout: 60_000 });
+  await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMB', { timeout: 60_000 });
   await expect(page.locator('form').getByRole('alert')).toBeVisible();
   await menu('File', 'Recent Connections', 'Clear History');
   await expect(page.getByText('Recent connections')).toHaveCount(0);
@@ -159,7 +192,7 @@ test('opens a recent connection from the list and the menu (CON-032)', async () 
 
 test('rejects invalid input in main, whatever the page sends (ARC-030)', async () => {
   const result = await page.evaluate(() =>
-    window.mqx.openQueueManager({ params: { kind: 'remote', queueManager: 'QM1', host: '', port: 0, channel: '' }, filter: { kind: 'prefix', prefix: '' } }),
+    window.mqx.openQueueManager({ params: { kind: 'remote', queueManager: 'QM1', host: '', port: 0, channel: '' }, filter: { kind: 'prefix', prefix: '' }, target: 'queueManager' }),
   );
   expect(result).toMatchObject({ ok: false, error: { message: 'Invalid request' } });
 });
@@ -168,7 +201,7 @@ test.describe('against the developer queue manager', () => {
   test.skip(!host, 'MQX_E2E_HOST not set');
 
   async function connect(password: string) {
-    await page.getByLabel('Queue manager').fill('QM1');
+    await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
     await page.getByLabel('Host').fill(host ?? '');
     await page.getByLabel('Channel').fill('DEV.ADMIN.SVRCONN');
     await page.getByLabel('User ID (optional)').fill('admin');
@@ -255,6 +288,203 @@ test.describe('against the developer queue manager', () => {
     await expect(page.getByRole('button', { name: /^QM1/u })).toContainText(`admin@${host}:1414/DEV.ADMIN.SVRCONN`);
     await page.screenshot({ path: 'test-results/recent.png' });
     expect(readFileSync(join(userData, 'settings.json'), 'utf8')).not.toContain(adminPassword);
+  });
+
+  test('browses, searches and shows messages (spec 05 §3-4)', async () => {
+    const marker = randomUUID();
+    putMessages('DEV.QUEUE.1', [
+      { text: `<order id="7"><!-- ${marker} --><item>Chair &amp; table</item></order>`, priority: 6 },
+      { text: JSON.stringify({ marker, lines: [1, 2, 3], ok: true }) },
+      { base64: Buffer.from([0xc8, 0x89, 0x40, ...Buffer.from(marker).map((b) => (b === 45 ? 0x60 : b <= 57 ? b - 48 + 0xf0 : b - 97 + 0x81))]).toString('base64'), ccsid: 500 },
+    ]);
+    await connect(adminPassword);
+    await page.getByRole('table', { name: 'Queues' }).getByText('DEV.QUEUE.1', { exact: true }).dblclick();
+    await expect(page.getByRole('tab', { name: 'DEV.QUEUE.1@QM1' })).toHaveAttribute('aria-selected', 'true');
+
+    const list = page.locator('section.messages');
+    const grid = list.getByRole('table', { name: 'Messages' });
+    const status = list.locator('.list-status');
+    await expect(status).toContainText('Updated');
+    await list.getByLabel('Text', { exact: true }).fill(marker.toUpperCase());
+    await list.getByLabel('Text', { exact: true }).press('Enter');
+    await expect(status).toContainText('3 listed'); // EBCDIC text is found as well
+    await grid.getByText('<order', { exact: false }).click();
+
+    const details = list.locator('section.details');
+    await expect(details.locator('pre mark')).toHaveText(marker); // the search text is highlighted
+    await details.getByRole('button', { name: 'Copy raw data' }).click();
+    await expect(details.getByText('Copied')).toBeVisible();
+    await page.screenshot({ path: 'test-results/messages.png' });
+    await details.getByRole('tab', { name: 'XML' }).click();
+    await expect(details.locator('.structure')).toContainText('<item>Chair & table</item>');
+    await details.getByRole('tab', { name: 'JSON' }).click();
+    await expect(details).toContainText('not valid JSON');
+
+    // The arrow keys move through the list; the viewer stays the same.
+    await grid.press('ArrowDown');
+    await expect(details.locator('.structure')).toContainText('lines: [3]');
+    await page.screenshot({ path: 'test-results/messages-json.png' });
+    await grid.press('ArrowDown');
+    await details.getByRole('tab', { name: 'Hex' }).click();
+    await expect(details.locator('.hex')).toContainText('C8 89 40');
+    await expect(details.locator('.hex')).not.toContainText('Hi ');
+    await list.getByLabel('Show bytes as').selectOption('ebcdic');
+    await expect(details.locator('.hex')).toContainText('Hi ');
+    await page.screenshot({ path: 'test-results/messages-hex.png' });
+
+    // The limit counts messages read; Continue goes on (MSG-021, MSG-022).
+    await list.getByLabel('Text', { exact: true }).fill('');
+    await list.getByLabel('Limit').fill('1');
+    await list.getByRole('button', { name: 'Search from top' }).click();
+    await expect(status).toContainText('Stopped at the limit');
+    await expect(status).toContainText('1 listed');
+    await list.getByRole('button', { name: 'Continue' }).click();
+    await expect(status).toContainText('2 listed');
+    await list.getByLabel('Text', { exact: true }).fill('(');
+    await expect(list.getByText('not a valid regular expression')).toBeVisible();
+
+    // The message list keeps the connection when the queue manager tab closes.
+    await page.getByRole('button', { name: 'Close QM1', exact: true }).click();
+    await list.getByLabel('Text', { exact: true }).fill(marker);
+    await list.getByLabel('Limit').fill('500');
+    await page.keyboard.press('F5');
+    await expect(status).toContainText('3 listed');
+  });
+
+  test('puts, searches, exports, forwards and deletes messages (spec 05 §5, §7)', async () => {
+    const marker = randomUUID();
+    const textFile = join(userData, 'lines.txt');
+    const csvFile = join(userData, 'out.csv');
+    writeFileSync(textFile, `${marker} one\r\n\r\n${marker} "two" é\r\n`);
+    // Native dialogs cannot be driven from a test: answer for them.
+    await app.evaluate(
+      ({ dialog }, [open, save]) => {
+        dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [open ?? ''] });
+        dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: save ?? '' });
+      },
+      [textFile, csvFile],
+    );
+
+    // Open one queue without the explorer: connect, then choose it from the list (CON-020, CON-022).
+    await menu('File', 'Open Remote Queue…');
+    await connect(adminPassword);
+    const picker = page.getByRole('dialog', { name: 'Open queue on QM1' });
+    await picker.getByLabel('Queue', { exact: true }).fill('dev.queue');
+    await expect(picker.locator('datalist option')).toHaveCount(3);
+    await picker.getByLabel('Queue', { exact: true }).fill('NO.SUCH');
+    await picker.getByRole('button', { name: 'Open' }).click();
+    await expect(picker.getByRole('alert')).toContainText('NO.SUCH does not exist');
+    await page.screenshot({ path: 'test-results/open-queue.png' });
+    await picker.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.1');
+    await picker.getByRole('button', { name: 'Open' }).click();
+    await expect(page.getByRole('tab', { name: 'DEV.QUEUE.1@QM1' })).toHaveAttribute('aria-selected', 'true');
+    await expect.poll(() => page.evaluate(() => window.mqx.getSettings().then((s) => s.recentConnections[0]?.kind))).toBe('remoteQueue');
+
+    const list = page.locator('section.messages');
+    const grid = list.getByRole('table', { name: 'Messages' });
+    const status = list.locator('.list-status');
+    const search = async (text: string, button: string) => {
+      await list.getByLabel('Text', { exact: true }).fill(text);
+      await list.getByRole('button', { name: button }).click();
+    };
+    await expect(status).toContainText('Updated');
+    await search(marker, 'Search from top');
+    await expect(status).toContainText('0 listed');
+
+    // Put one message, refused first: the text does not fit in the code page.
+    await list.getByRole('button', { name: 'Put message…' }).click();
+    const put = page.getByRole('dialog', { name: 'Put message to DEV.QUEUE.1' });
+    await expect(put.getByLabel('Priority')).toHaveValue('5');
+    await expect(put.getByLabel('CCSID')).toHaveValue(/^\d+$/u);
+    await put.getByLabel('Content').fill(`${marker} 10 €\nsecond line`);
+    await put.getByLabel('CCSID').fill('850');
+    await put.getByRole('button', { name: 'Put', exact: true }).click();
+    await expect(put.getByRole('alert')).toContainText('CCSID 850 has no character for €');
+    await put.getByLabel('CCSID').fill('5348');
+    await put.getByLabel('Set correlation ID').check();
+    await put.getByRole('button', { name: 'Put', exact: true }).click();
+    await expect(put.getByRole('status')).toContainText('1 message put @');
+    await expect(put.getByLabel('Correlation ID', { exact: true })).toHaveValue(/^[0-9A-F]{48}$/u);
+    await page.screenshot({ path: 'test-results/put.png' });
+
+    // Then a file: one message per line, blank lines skipped.
+    await put.getByLabel('From text file').check();
+    await put.getByRole('button', { name: 'Choose file…' }).click();
+    await expect(put).toContainText('lines.txt: 3 lines, 2 messages to put');
+    await put.getByLabel('Close after put').check();
+    await put.getByRole('button', { name: 'Put', exact: true }).click();
+    await expect(put).toHaveCount(0);
+    await expect(status).toContainText('3 listed'); // the list refreshes by itself
+
+    // Search in what is loaded, and back (MSG-023).
+    await search(`${marker} ("two"|10)`, 'Search loaded');
+    await expect(status).toContainText('2 of 3 loaded messages');
+    await status.getByRole('button', { name: 'Show all' }).click();
+    await expect(status).toContainText('3 listed');
+
+    // Export without a selection takes the whole list.
+    await list.getByRole('button', { name: 'Export…' }).click();
+    const csv = page.getByRole('dialog', { name: 'CSV export' });
+    await csv.getByLabel('Include hex data').check();
+    await csv.getByRole('button', { name: 'Choose file and export…' }).click();
+    await expect(csv.getByRole('status')).toHaveText("File 'out.csv' generated.");
+    await page.screenshot({ path: 'test-results/export.png' });
+    await csv.getByRole('button', { name: 'Close' }).click();
+    const written = readFileSync(csvFile, 'utf8');
+    expect(written.startsWith('\ufeff"PutTimestamp","Format","Priority","Length","Data","CCSID","Encoding","Hex"\r\n')).toBe(true);
+    expect(written).toContain(`"${marker} ""two"" é"`);
+    expect(written).toContain(`"${marker} 10 €\nsecond line","5348","546","`);
+    expect(readdirSync(userData).filter((f) => f.endsWith('.part'))).toEqual([]);
+
+    // Forward one message, then delete it there.
+    await grid.getByRole('row').filter({ hasText: 'two' }).getByRole('checkbox').check();
+    await list.getByRole('button', { name: 'Forward…' }).click();
+    const forward = page.getByRole('dialog', { name: 'Forward messages' });
+    await forward.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.1');
+    await expect(forward.getByRole('button', { name: 'Forward' })).toBeDisabled();
+    await forward.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.3');
+    await forward.getByRole('button', { name: 'Forward' }).click();
+    await expect(forward).toHaveCount(0);
+    await search(marker, 'Search from top');
+    await expect(status).toContainText('2 listed');
+
+    const removeAll = async (count: number) => {
+      const view = page.locator('section.messages').locator('visible=true');
+      await view.getByLabel('Text', { exact: true }).fill(marker);
+      await view.getByRole('button', { name: 'Search from top' }).click();
+      await expect(view.locator('.list-status')).toContainText(`${count} listed`);
+      // Only this test's messages: others may use the queue.
+      for (const row of await view.getByRole('row').filter({ hasText: marker }).all()) await row.getByRole('checkbox').check();
+      await view.getByRole('button', { name: 'Delete…' }).click();
+      const confirm = page.getByRole('dialog', { name: 'Delete messages' });
+      await expect(confirm).toContainText(`You are going to delete ${count} message(s)`);
+      await expect(confirm.getByRole('button', { name: 'No' })).toBeFocused();
+      await page.screenshot({ path: 'test-results/delete.png' });
+      await confirm.getByRole('button', { name: 'Yes' }).click();
+      await expect(confirm).toHaveCount(0);
+      await expect(view.locator('.list-status')).toContainText('0 listed');
+    };
+    await removeAll(2);
+
+    // The connection form opens the other queue by name.
+    await menu('File', 'Open Remote Queue…');
+    await page.getByLabel('Queue (empty: choose from a list)').fill('DEV.QUEUE.3');
+    await connect(adminPassword);
+    await expect(page.getByRole('tab', { name: 'DEV.QUEUE.3@QM1' })).toHaveAttribute('aria-selected', 'true');
+    await removeAll(1);
+  });
+
+  test('puts a message from the queue list (EXP actions)', async () => {
+    await connect(adminPassword);
+    const grid = page.getByRole('table', { name: 'Queues' });
+    const put = page.getByRole('button', { name: 'Put message…' });
+    await expect(put).toBeDisabled();
+    await grid.getByLabel('Select DEV.QUEUE.1').check();
+    await put.click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await grid.getByLabel('Select DEV.QUEUE.2').check();
+    await expect(put).toBeDisabled(); // one queue at a time
   });
 
   test('shows the MQ reason when the password is wrong (CON-010)', async () => {

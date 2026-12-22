@@ -1,0 +1,185 @@
+/** Browsing with a cursor (spec 05 §3). Messages are never removed: the queue is opened with MQOO_BROWSE only. */
+import { decodeMessageText } from '@mqx/codepages';
+import {
+  compileTextCriterion,
+  matchesMqmd,
+  MQFMT_STRING,
+  parsePutTime,
+  previewText,
+  type BrowseChunk,
+  type BrowseRequest,
+  type MessageBody,
+  type MessageKey,
+  type MessagePosition,
+  type MessageSummary,
+} from '@mqx/mq-core';
+import { close, get, isIbmMqError, MQC, mq, open, type HConn, type HObj } from './mqi.ts';
+
+/** Enough for the preview. Longer messages come truncated, with their full length. */
+const SUMMARY_BYTES = 1024;
+/** First read when the whole text is needed: most messages fit, so one call is enough. */
+const TEXT_BYTES = 64 * 1024;
+/** A chunk also ends after this time, so cancelling stays quick with large messages (NFR-010). */
+const CHUNK_MS = 250;
+
+// Properties are left out, so the body and format are what the application put, whatever the queue's PROPCTL.
+const BASE_OPTIONS = MQC.MQGMO_NO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_NO_PROPERTIES | MQC.MQGMO_ACCEPT_TRUNCATED_MSG;
+
+export function openForBrowse(hConn: HConn, queue: string): HObj {
+  const od = new mq.MQOD();
+  od.ObjectName = queue;
+  return open(hConn, od, MQC.MQOO_BROWSE | MQC.MQOO_FAIL_IF_QUIESCING);
+}
+
+const NO_MESSAGE = new Set<number>([MQC.MQRC_NO_MSG_AVAILABLE, MQC.MQRC_NO_MSG_UNDER_CURSOR]);
+
+interface Read {
+  md: mq.MQMD;
+  /** Full length of the message; the buffer may hold less. */
+  length: number;
+}
+
+/** One browse call; undefined when there is no such message. */
+function browse(hObj: HObj, position: number, buffer: Buffer, key?: MessageKey): Read | undefined {
+  const md = new mq.MQMD();
+  const gmo = new mq.MQGMO();
+  gmo.Options = BASE_OPTIONS | position;
+  gmo.MatchOptions = MQC.MQMO_NONE;
+  if (key) {
+    md.MsgId = Buffer.from(key.msgId, 'hex');
+    md.CorrelId = Buffer.from(key.correlId, 'hex');
+    gmo.MatchOptions = MQC.MQMO_MATCH_MSG_ID | MQC.MQMO_MATCH_CORREL_ID;
+  }
+  try {
+    return { md, length: get(hObj, md, gmo, buffer).length };
+  } catch (e) {
+    if (isIbmMqError(e) && NO_MESSAGE.has(e.mqrc)) return undefined;
+    throw e;
+  }
+}
+
+const formatOf = (md: mq.MQMD): string => String(md.Format).trim();
+const isText = (md: mq.MQMD): boolean => formatOf(md) === MQFMT_STRING;
+
+function textOf(md: mq.MQMD, data: Uint8Array, defaultCcsid: number): string {
+  // MQCCSI_Q_MGR (0) and the negative special values stand for the queue manager's CCSID.
+  return decodeMessageText(data, md.CodedCharSetId > 0 ? md.CodedCharSetId : defaultCcsid, md.Encoding);
+}
+
+export class BrowseCursor {
+  readonly queue: string;
+  private readonly text: RegExp | undefined;
+  private readonly buffer: Buffer;
+  private last: MessagePosition | undefined;
+  private handle: { hConn: HConn; hObj: HObj } | undefined;
+  private fromTop = true;
+  private restarted = false;
+
+  constructor(private readonly request: BrowseRequest) {
+    this.queue = request.queue;
+    this.last = request.after;
+    this.text = compileTextCriterion(request.criteria.text);
+    this.buffer = Buffer.alloc(this.text ? TEXT_BYTES : SUMMARY_BYTES);
+  }
+
+  /** Opens the queue and goes to the last message read, if any. */
+  open(hConn: HConn): HObj {
+    const hObj = openForBrowse(hConn, this.queue);
+    this.handle = { hConn, hObj };
+    this.fromTop = true;
+    if (this.last) {
+      if (browse(hObj, MQC.MQGMO_BROWSE_FIRST, Buffer.alloc(0), this.last)) {
+        this.fromTop = false;
+      } else {
+        this.last = undefined;
+        this.restarted = true;
+      }
+    }
+    return hObj;
+  }
+
+  next(hConn: HConn, defaultCcsid: number, max: number): BrowseChunk {
+    // Another connection handle means the worker reconnected: the old queue handle is gone with it.
+    const hObj = this.handle?.hConn === hConn ? this.handle.hObj : this.open(hConn);
+    const chunk: BrowseChunk = { messages: [], browsed: 0, end: false, restarted: this.restarted };
+    const stopAt = Date.now() + CHUNK_MS;
+    while (chunk.browsed < max && Date.now() < stopAt) {
+      const read = browse(hObj, this.fromTop ? MQC.MQGMO_BROWSE_FIRST : MQC.MQGMO_BROWSE_NEXT, this.buffer);
+      if (!read) {
+        chunk.end = true;
+        break;
+      }
+      this.fromTop = false;
+      chunk.browsed++;
+      const summary = this.summarise(read, defaultCcsid);
+      this.last = { index: summary.index, msgId: summary.msgId, correlId: summary.correlId };
+      if (matchesMqmd(summary, this.request.criteria) && this.matchesText(hObj, read, defaultCcsid)) chunk.messages.push(summary);
+    }
+    this.restarted = false;
+    if (this.last) chunk.last = this.last;
+    return chunk;
+  }
+
+  private summarise({ md, length }: Read, defaultCcsid: number): MessageSummary {
+    const putTime = parsePutTime(md.PutDate, md.PutTime);
+    return {
+      index: (this.last?.index ?? 0) + 1,
+      msgId: md.MsgId.toString('hex'),
+      correlId: md.CorrelId.toString('hex'),
+      groupId: md.GroupId.toString('hex'),
+      ...(putTime === undefined ? {} : { putTime }),
+      length,
+      format: formatOf(md),
+      priority: md.Priority,
+      ccsid: md.CodedCharSetId,
+      encoding: md.Encoding,
+      sequence: md.MsgSeqNumber,
+      ...(isText(md) ? { preview: previewText(textOf(md, this.buffer.subarray(0, Math.min(length, SUMMARY_BYTES)), defaultCcsid)) } : {}),
+    };
+  }
+
+  private matchesText(hObj: HObj, { md, length }: Read, defaultCcsid: number): boolean {
+    if (!this.text || !isText(md)) return true;
+    let data: Buffer = this.buffer;
+    if (length > data.length) {
+      data = Buffer.alloc(length);
+      if (!browse(hObj, MQC.MQGMO_BROWSE_MSG_UNDER_CURSOR, data)) return false; // consumed meanwhile
+    }
+    return this.text.test(textOf(md, data.subarray(0, length), defaultCcsid));
+  }
+
+  close(): void {
+    if (!this.handle) return;
+    try {
+      close(this.handle.hObj);
+    } catch {
+      // The connection is already gone, and the handle with it.
+    }
+    this.handle = undefined;
+  }
+}
+
+/** Body of one message, at most `maxBytes` of it; null when it is no longer on the queue. */
+export function readMessage(hConn: HConn, defaultCcsid: number, queue: string, key: MessageKey, maxBytes: number): MessageBody | null {
+  const hObj = openForBrowse(hConn, queue);
+  try {
+    return readBody(hObj, defaultCcsid, key, maxBytes);
+  } finally {
+    close(hObj);
+  }
+}
+
+/** The same on a queue that is already open for browsing. */
+export function readBody(hObj: HObj, defaultCcsid: number, key: MessageKey, maxBytes: number): MessageBody | null {
+  let buffer = Buffer.alloc(Math.min(TEXT_BYTES, maxBytes));
+  const read = browse(hObj, MQC.MQGMO_BROWSE_FIRST, buffer, key);
+  if (!read) return null;
+  const wanted = Math.min(read.length, maxBytes);
+  if (wanted > buffer.length) {
+    buffer = Buffer.alloc(wanted);
+    if (!browse(hObj, MQC.MQGMO_BROWSE_MSG_UNDER_CURSOR, buffer)) return null;
+  }
+  // A copy of exactly these bytes: sending a view across processes would copy its whole buffer.
+  const data = new Uint8Array(buffer.subarray(0, wanted));
+  return { data, length: read.length, ...(isText(read.md) ? { text: textOf(read.md, data, defaultCcsid) } : {}) };
+}

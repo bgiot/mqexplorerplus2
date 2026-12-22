@@ -27,9 +27,10 @@ export function assertTrustedSender(event: IpcMainInvokeEvent, origin: string): 
 }
 
 export function hardenSessions(): void {
-  // The app needs no camera, microphone, notifications, geolocation or clipboard-read permission.
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  // Copying text is all the app needs: no camera, microphone, notifications, geolocation or reading the clipboard.
+  const allowed = (permission: string): boolean => permission === 'clipboard-sanitized-write';
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed(permission));
 
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-attach-webview', (e) => e.preventDefault());

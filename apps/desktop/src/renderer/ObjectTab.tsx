@@ -4,7 +4,9 @@ import type { ObjectKind, ObjectRows, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { Countdown } from './Countdown.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
+import { isDialogOpen } from './form.tsx';
 import { ObjectList } from './object-list.ts';
+import { useSelection } from './selection.ts';
 
 /** What every tab's filter has in common (EXP-007). */
 export interface BaseCriteria {
@@ -33,13 +35,16 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   initialCriteria: C;
   matches: (row: ObjectRows[K], criteria: C) => boolean;
   columns: Column<ObjectRows[K]>[];
+  /** Buttons that act on the selected rows. */
+  actions?: (selected: ObjectRows[K][], refresh: (names: string[]) => void) => ReactNode;
+  /** Double click on a row. */
+  onOpen?: (row: ObjectRows[K]) => void;
   filters: (criteria: C, change: (patch: Partial<C>) => void) => ReactNode;
 }) {
   const { connectionId, kind, columns, matches, visible, lost } = props;
   const [list] = useState(() => new ObjectList(window.mqx, connectionId, kind));
   const state = useSyncExternalStore(list.subscribe, list.getState);
   const [criteria, setCriteria] = useState(props.initialCriteria);
-  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
   const [sort, setSort] = useState<Sort>({ key: 'name', direction: 'asc' });
 
   useEffect(() => {
@@ -50,28 +55,22 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   const shown = useMemo(() => {
     const column = columns.find((c) => c.key === sort.key);
     const rows = state.rows.filter((r) => matches(r, criteria));
-    return column ? sortRows(rows, column.value, sort.direction) : rows;
+    return column ? sortRows(rows, column.value, sort.direction, (r) => r.name) : rows;
   }, [state.rows, criteria, sort, columns, matches]);
 
-  // EXP-004: only rows in view count as selected, so an action never touches a row the filters hide.
-  const selected = useMemo(() => new Set(shown.filter((r) => checked.has(r.name)).map((r) => r.name)), [shown, checked]);
-  const toggle = (name: string) =>
-    setChecked((old) => {
-      const next = new Set(old);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
+  const names = useMemo(() => shown.map((r) => r.name), [shown]);
+  const { selected, toggle, selectAll, invert } = useSelection(names);
 
   const busy = state.loadingNames || state.progress !== undefined;
   const refresh = () => {
-    if (!busy && !lost && !props.blocked) void list.refresh(shown.map((r) => r.name));
+    if (!busy && !lost && !props.blocked) void list.refresh(names);
   };
 
   // UI-024: F5 refreshes the visible tab.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'F5' || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
-    refresh();
+    if (!isDialogOpen()) refresh();
   });
   useEffect(() => {
     if (!visible) return;
@@ -92,6 +91,10 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         <button onClick={refresh} disabled={busy || lost || shown.length === 0} title="Read the details of the objects shown (F5)">
           Refresh
         </button>
+        {props.actions?.(
+          shown.filter((r) => selected.has(r.name)),
+          (changed) => void (busy ? list.reload() : list.refresh(changed)), // never leave a running read unfinished
+        )}
         <input
           type="search"
           aria-label="Name contains"
@@ -113,7 +116,10 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         onSort={setSort}
         selected={selected}
         onToggle={toggle}
-        onSelectAll={(all) => setChecked(new Set(all ? shown.map((r) => r.name) : []))}
+        onSelectAll={selectAll}
+        rowKey={(r) => r.name}
+        rowLabel={(r) => r.name}
+        {...(props.onOpen ? { onOpen: props.onOpen } : {})}
         rowClass={(r) => (r.deleted ? 'deleted' : '')}
         rowTitle={(r) => (r.deleted ? 'This object no longer exists' : r.error && formatMqError(r.error))}
         empty={state.loadingNames ? 'Loading…' : state.rows.length === 0 ? 'Nothing to show' : 'No object matches the filters'}
@@ -124,11 +130,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         </span>
         <span>
           {selected.size} selected{' '}
-          <button
-            className="link"
-            disabled={shown.length === 0}
-            onClick={() => setChecked(new Set(shown.filter((r) => !selected.has(r.name)).map((r) => r.name)))}
-          >
+          <button className="link" disabled={shown.length === 0} onClick={invert}>
             Invert
           </button>
         </span>

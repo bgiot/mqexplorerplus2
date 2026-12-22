@@ -1,5 +1,5 @@
 /**
- * IBM CCSID → code page number, ported exactly from v1 `WsUtils.GetEncoding` (MQO-060).
+ * IBM CCSID → code page number, ported from v1 `WsUtils.GetEncoding` (MQO-060), with the euro versions added.
  * Unmapped CCSIDs are used as code page numbers directly, as in v1.
  */
 
@@ -33,6 +33,18 @@ const CCSID_TO_CODE_PAGE: ReadonlyMap<number, number> = new Map<number, number>(
   [5488, 54936],
   [2022, 50220],
   [5601, 949],
+  // Not in v1: IBM's numbers for the Windows code pages since they have the euro sign
+  [5346, 1250],
+  [5347, 1251],
+  [5348, 1252],
+  [5349, 1253],
+  [5350, 1254],
+  [5351, 1255],
+  [5352, 1256],
+  [5353, 1257],
+  [5354, 1258],
+  [1363, 949],
+  [1370, 950],
 ]);
 
 export function ccsidToCodePage(ccsid: number): number {

@@ -1,19 +1,35 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { readFile, stat } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { describeConnection, documentTitle, filterId } from '@mqx/mq-core';
+import { describeConnection, documentTitle, filterId, NO_FILTER, type MessageSummary } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
 import {
+  BrowseNextSchema,
   ConnectionIdSchema,
   ConnectRequestSchema,
+  DeleteMessagesSchema,
   DescribeObjectsRequestSchema,
+  ExportMessagesSchema,
+  FinishExportSchema,
+  ForwardMessagesSchema,
   ListObjectsRequestSchema,
+  MatchTextsSchema,
+  OpenedQueueSchema,
+  PutMessagesSchema,
+  ReadMessageSchema,
   SettingsSchema,
+  StartBrowseSchema,
+  StartExportSchema,
+  StopBrowseSchema,
 } from '../shared/schemas.ts';
 import { addRecent, toRecent } from '../shared/recent.ts';
 import type {
+  BrowseChunk,
   ConnectRequest,
+  ExportProgress,
+  MessageBody,
   ObjectKind,
   ObjectRows,
   QueueManagerDocument,
@@ -21,13 +37,17 @@ import type {
   Result,
   Settings,
   SettingsState,
+  TextFile,
 } from '../shared/types.ts';
+import { csvHeader, csvRow } from './csv.ts';
+import { CsvExports } from './exports.ts';
 import { installMenu } from './menu.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
 import { SettingsStore } from './settings-store.ts';
 import { detectClients, type ClientState } from './status.ts';
-import { MqWorker } from './workers.ts';
+import { decodeTextFile, splitLines } from './text-file.ts';
+import { MqWorker, type RequestBody } from './workers.ts';
 
 const rendererDir = join(__dirname, '../renderer');
 let clients: ClientState;
@@ -37,8 +57,11 @@ let mainWindow: BrowserWindow | undefined;
 interface OpenDocument {
   doc: QueueManagerDocument;
   worker: MqWorker;
+  /** How it was opened, for the recent connections. Without the password. */
+  origin: Pick<ConnectRequest, 'params' | 'filter'>;
 }
 const documents = new Map<string, OpenDocument>();
+const csvExports = new CsvExports();
 
 const fail = (message: string): Result<never> => ({ ok: false, error: { message, details: {} } });
 
@@ -129,14 +152,20 @@ async function chooseMqClientFolder(): Promise<Result<string | null>> {
 }
 
 /** CON-030. A problem with the settings file must not fail the connection that was just opened. */
-function rememberConnection(request: ConnectRequest): void {
+function rememberConnection(request: Pick<ConnectRequest, 'params' | 'filter'>, queue?: string): void {
   try {
-    const entry = toRecent(request, randomUUID(), new Date());
+    const entry = toRecent(request, randomUUID(), new Date(), queue);
     store.update({ recentConnections: addRecent(store.recentConnections, entry, store.settings.maxRecentConnections) });
     settingsChanged();
   } catch (e) {
     console.error('Saving the recent connection failed', e instanceof Error ? e.message : e);
   }
+}
+
+function withoutPassword(params: ConnectRequest['params']): ConnectRequest['params'] {
+  if (params.kind === 'local') return params;
+  const { password: _, ...rest } = params;
+  return rest;
 }
 
 async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
@@ -160,7 +189,7 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
     return result;
   }
   const info = result.value as QueueManagerInfo;
-  rememberConnection(request);
+  if (request.target === 'queueManager') rememberConnection(request);
 
   // CON-014: the same connection and filter activates the existing document.
   for (const open of documents.values()) {
@@ -171,22 +200,107 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
   }
 
   const doc: QueueManagerDocument = { connectionId, title: documentTitle(info.name, filter), info, filter };
-  documents.set(connectionId, { doc, worker });
+  documents.set(connectionId, { doc, worker, origin: { params: withoutPassword(params), filter: NO_FILTER } });
   return { ok: true, value: doc };
 }
 
 async function listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>> {
-  const open = documents.get(connectionId);
-  if (!open) return fail('This queue manager is not connected');
-  const result = await open.worker.request({ type: 'list', kind, filter: open.doc.filter });
-  return result.ok ? { ok: true, value: result.value as string[] } : result;
+  const filter = documents.get(connectionId)?.doc.filter;
+  if (!filter) return fail('This queue manager is not connected');
+  return askWorker(connectionId, { type: 'list', kind, filter });
 }
 
-async function describeObjects(connectionId: string, kind: ObjectKind, names: string[]): Promise<Result<ObjectRows[ObjectKind][]>> {
+/** Passes a request on to the worker of a connection. `T` is what the worker returns for it. */
+async function askWorker<T>(connectionId: string, body: RequestBody): Promise<Result<T>> {
   const open = documents.get(connectionId);
   if (!open) return fail('This queue manager is not connected');
-  const result = await open.worker.request({ type: 'describe', kind, names });
-  return result.ok ? { ok: true, value: result.value as ObjectRows[ObjectKind][] } : result;
+  return (await open.worker.request(body)) as Result<T>;
+}
+
+function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {
+  const open = documents.get(connectionId);
+  if (open) rememberConnection(open.origin, queue);
+  return Promise.resolve({ ok: true, value: null });
+}
+
+/** The file ends up in memory, in the page as well. */
+const MAX_TEXT_FILE_BYTES = 50 * 1024 * 1024;
+
+async function chooseTextFile(): Promise<Result<TextFile | null>> {
+  if (!mainWindow) return fail('No window');
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Text file to put',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Text files', extensions: ['txt'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  const path = filePaths[0];
+  if (path === undefined) return { ok: true, value: null };
+  try {
+    if ((await stat(path)).size > MAX_TEXT_FILE_BYTES) return fail('This file is larger than 50 MiB');
+    return { ok: true, value: { name: basename(path), lines: splitLines(decodeTextFile(await readFile(path))) } };
+  } catch (e) {
+    console.error('Reading a text file failed', e instanceof Error ? e.message : e);
+    return fail('We encountered an error reading the file!'); // MSG-062
+  }
+}
+
+async function startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>> {
+  if (!mainWindow) return fail('No window');
+  const { filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'CSV export',
+    defaultPath: join(app.getPath('documents'), `${suggestedName.replaceAll(/[^\w.%-]/gu, '_')}.csv`),
+    filters: [
+      { name: 'CSV files', extensions: ['csv'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (!filePath) return { ok: true, value: null };
+  try {
+    return { ok: true, value: await csvExports.start(filePath, includeHex, csvHeader(includeHex)) };
+  } catch (e) {
+    return fileError('The file could not be created', e);
+  }
+}
+
+function fileError(message: string, e: unknown): Result<never> {
+  console.error(message, e instanceof Error ? e.message : e);
+  const code = e instanceof Error && 'code' in e ? ` (${String(e.code)})` : '';
+  return fail(message + code);
+}
+
+async function exportMessages(exportId: string, connectionId: string, queue: string, messages: MessageSummary[]): Promise<Result<ExportProgress>> {
+  const includeHex = csvExports.includesHex(exportId);
+  if (includeHex === undefined) return fail('This export has ended');
+  let done = 0;
+  let gone = 0;
+  while (done < messages.length) {
+    // The worker answers with as many bodies as fit in one answer.
+    const keys = messages.slice(done).map(({ msgId, correlId }) => ({ msgId, correlId }));
+    const read = await askWorker<(MessageBody | null)[]>(connectionId, { type: 'readBodies', queue, keys });
+    if (!read.ok) return read;
+    try {
+      for (const body of read.value) {
+        const message = messages[done++];
+        if (body && message) await csvExports.append(exportId, csvRow(message, body, includeHex));
+        else gone++;
+      }
+    } catch (e) {
+      return fileError('The file could not be written', e);
+    }
+  }
+  return { ok: true, value: { written: done - gone, gone } };
+}
+
+async function finishExport(exportId: string, save: boolean): Promise<Result<null>> {
+  try {
+    await csvExports.finish(exportId, save);
+    return { ok: true, value: null };
+  } catch (e) {
+    return fileError('The file could not be saved', e);
+  }
 }
 
 async function closeQueueManager(connectionId: string): Promise<Result<null>> {
@@ -220,6 +334,7 @@ function createMainWindow(): BrowserWindow {
     mainWindow = undefined;
     for (const { worker } of documents.values()) void worker.stop();
     documents.clear();
+    void csvExports.abandonAll();
   });
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
@@ -243,7 +358,27 @@ app.whenReady().then(() => {
   });
   handle(Channels.openQueueManager, ConnectRequestSchema, openQueueManager);
   handle(Channels.listObjects, ListObjectsRequestSchema, (r) => listObjects(r.connectionId, r.kind));
-  handle(Channels.describeObjects, DescribeObjectsRequestSchema, (r) => describeObjects(r.connectionId, r.kind, r.names));
+  handle(Channels.describeObjects, DescribeObjectsRequestSchema, (r) =>
+    askWorker<ObjectRows[ObjectKind][]>(r.connectionId, { type: 'describe', kind: r.kind, names: r.names }),
+  );
+  handle(Channels.startBrowse, StartBrowseSchema, (r) => askWorker<number>(r.connectionId, { type: 'startBrowse', request: r.request }));
+  handle(Channels.browseNext, BrowseNextSchema, (r) =>
+    askWorker<BrowseChunk>(r.connectionId, { type: 'browseNext', browseId: r.browseId, max: r.max }),
+  );
+  handle(Channels.stopBrowse, StopBrowseSchema, (r) => askWorker<null>(r.connectionId, { type: 'stopBrowse', browseId: r.browseId }));
+  handle(Channels.readMessage, ReadMessageSchema, (r) =>
+    askWorker<MessageBody | null>(r.connectionId, { type: 'readMessage', queue: r.queue, key: r.key, maxBytes: r.maxBytes }),
+  );
+  handle(Channels.findQueues, ConnectionIdSchema, (id) => askWorker<string[]>(id, { type: 'list', kind: 'queues', filter: NO_FILTER }));
+  handle(Channels.rememberQueue, OpenedQueueSchema, (r) => rememberQueue(r.connectionId, r.queue));
+  handle(Channels.matchTexts, MatchTextsSchema, ({ connectionId, ...r }) => askWorker<(boolean | null)[]>(connectionId, { type: 'matchTexts', ...r }));
+  handle(Channels.putMessages, PutMessagesSchema, (r) => askWorker<number>(r.connectionId, { type: 'putMessages', request: r.request }));
+  handle(Channels.deleteMessages, DeleteMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'deleteMessages', ...r }));
+  handle(Channels.forwardMessages, ForwardMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'forwardMessages', ...r }));
+  handle(Channels.chooseTextFile, z.undefined(), chooseTextFile);
+  handle(Channels.startExport, StartExportSchema, (r) => startExport(r.suggestedName, r.includeHex));
+  handle(Channels.exportMessages, ExportMessagesSchema, (r) => exportMessages(r.exportId, r.connectionId, r.queue, r.messages));
+  handle(Channels.finishExport, FinishExportSchema, (r) => finishExport(r.exportId, r.save));
   handle(Channels.closeQueueManager, ConnectionIdSchema, closeQueueManager);
   ipcMain.handle(Channels.getSettings, (event) => {
     assertTrustedSender(event, appOrigin(rendererDir));

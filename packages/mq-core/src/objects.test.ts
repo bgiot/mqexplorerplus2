@@ -72,7 +72,7 @@ describe('channel and listener filters', () => {
 describe('sortRows (EXP-001)', () => {
   const rows: QueueRow[] = [{ name: 'B', depth: 10 }, { name: 'C' }, { name: 'A', depth: 9 }, { name: 'D', depth: 10 }];
   it('sorts numbers as numbers, unknown last in both directions, ties by name', () => {
-    expect(sortRows(rows, (r) => r.depth, 'asc').map((r) => r.name)).toEqual(['A', 'B', 'D', 'C']);
-    expect(sortRows(rows, (r) => r.depth, 'desc').map((r) => r.name)).toEqual(['B', 'D', 'A', 'C']);
+    expect(sortRows(rows, (r) => r.depth, 'asc', (r) => r.name).map((r) => r.name)).toEqual(['A', 'B', 'D', 'C']);
+    expect(sortRows(rows, (r) => r.depth, 'desc', (r) => r.name).map((r) => r.name)).toEqual(['B', 'D', 'A', 'C']);
   });
 });

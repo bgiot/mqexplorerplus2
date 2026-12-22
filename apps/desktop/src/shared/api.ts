@@ -1,13 +1,21 @@
 import type {
   AppStatus,
+  BrowseChunk,
+  BrowseRequest,
   ConnectRequest,
+  ExportProgress,
   MenuCommand,
+  MessageBody,
+  MessageKey,
+  MessageSummary,
   ObjectKind,
   ObjectRows,
+  PutRequest,
   QueueManagerDocument,
   Result,
   Settings,
   SettingsState,
+  TextFile,
 } from './types.ts';
 
 /** The only API the renderer sees: `window.mqx` (narrow, one function per use case). */
@@ -17,6 +25,32 @@ export interface MqxApi {
   listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>>;
   /** Details of up to MAX_DESCRIBE_NAMES objects, one row per name in the same order (EXP-001). */
   describeObjects<K extends ObjectKind>(connectionId: string, kind: K, names: string[]): Promise<Result<ObjectRows[K][]>>;
+  /** Starts reading a queue without removing messages; the page then pulls chunks, so it sets the pace and can stop. */
+  startBrowse(connectionId: string, request: BrowseRequest): Promise<Result<number>>;
+  browseNext(connectionId: string, browseId: number, max: number): Promise<Result<BrowseChunk>>;
+  stopBrowse(connectionId: string, browseId: number): Promise<Result<null>>;
+  /** Null when the message is no longer on the queue. */
+  readMessage(connectionId: string, queue: string, key: MessageKey, maxBytes: number): Promise<Result<MessageBody | null>>;
+  /** Names of all queues, whatever the filter of the document: to pick one (CON-022, CON-024). */
+  findQueues(connectionId: string): Promise<Result<string[]>>;
+  /** Adds a queue that was opened by name to the recent connections (CON-030). */
+  rememberQueue(connectionId: string, queue: string): Promise<Result<null>>;
+
+  // At most MAX_KEYS messages per call, except for forwarding.
+  /** Whether the text of each of the first messages matches; null when it is gone. May answer for fewer messages. */
+  matchTexts(connectionId: string, queue: string, keys: MessageKey[], text: string): Promise<Result<(boolean | null)[]>>;
+  /** On failure `details.Put` tells how many messages are on the queue already. */
+  putMessages(connectionId: string, request: PutRequest): Promise<Result<number>>;
+  deleteMessages(connectionId: string, queue: string, keys: MessageKey[]): Promise<Result<number>>;
+  /** Moves all of them, or none. */
+  forwardMessages(connectionId: string, queue: string, keys: MessageKey[], destination: string): Promise<Result<number>>;
+
+  /** Native file dialog; null when cancelled. */
+  chooseTextFile(): Promise<Result<TextFile | null>>;
+  /** Native save dialog, then an empty CSV file; null when cancelled. The file appears once finishExport saves it. */
+  startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>>;
+  exportMessages(exportId: string, connectionId: string, queue: string, messages: Omit<MessageSummary, 'preview'>[]): Promise<Result<ExportProgress>>;
+  finishExport(exportId: string, save: boolean): Promise<Result<null>>;
   closeQueueManager(connectionId: string): Promise<Result<null>>;
   getSettings(): Promise<SettingsState>;
   /** Saves and applies at once (SET-001); the new state also arrives through onSettingsChanged. */

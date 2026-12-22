@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addRecent, toRecent } from '../shared/recent.ts';
+import { addRecent, describeRecent, toRecent } from '../shared/recent.ts';
 import { DEFAULT_SETTINGS, validateSettings } from '../shared/settings.ts';
 import type { ConnectRequest } from '../shared/types.ts';
 import { SettingsStore } from './settings-store.ts';
@@ -16,6 +16,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const request = (host: string, prefix = ''): ConnectRequest => ({
   params: { kind: 'remote', queueManager: 'QM1', host, port: 1414, channel: 'C', userId: 'u', password: 'top-secret' },
   filter: { kind: 'prefix', prefix },
+  target: 'queueManager',
 });
 const at = (n: number) => new Date(2026, 0, n);
 
@@ -24,6 +25,18 @@ describe('SettingsStore', () => {
     const store = new SettingsStore(dir);
     expect(store.settings).toEqual(DEFAULT_SETTINGS);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('keeps queues apart from queue managers in the recent connections (CON-030)', () => {
+    const store = new SettingsStore(dir);
+    let list = addRecent([], toRecent(request('h1'), '1', at(1)), 10);
+    list = addRecent(list, toRecent(request('h1'), '2', at(2), 'Q.A'), 10);
+    list = addRecent(list, toRecent(request('h1'), '3', at(3), 'Q.B'), 10);
+    list = addRecent(list, toRecent(request('h1'), '4', at(4), 'Q.A'), 10);
+    store.update({ recentConnections: list });
+    const reread = new SettingsStore(dir).recentConnections;
+    expect(reread.map((r) => [r.id, r.kind])).toEqual([['4', 'remoteQueue'], ['3', 'remoteQueue'], ['1', 'remoteManager']]);
+    expect(reread[0] && describeRecent(reread[0])).toEqual({ title: 'Q.A@QM1', detail: 'u@h1:1414/C' });
   });
 
   it('keeps settings and recent connections, without any password (CON-034)', () => {
