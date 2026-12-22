@@ -1,8 +1,10 @@
-# Installers of the three platforms, tried out after installation (NFR-040, NFR-041). Called by CI (unsigned) and by the release.
+# Installers of one or more platforms, tried out after installation (NFR-040, NFR-041). Called by CI (unsigned) and by the release.
 name: Package
 
 on:
   workflow_call:
+    inputs:
+      platforms: { type: string, default: '["win32", "linux", "darwin"]' }
     secrets:
       WIN_CSC_LINK: { required: false }
       WIN_CSC_KEY_PASSWORD: { required: false }
@@ -32,11 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, platform: win32 }
-          - { os: ubuntu-latest, platform: linux }
-          - { os: macos-latest, platform: darwin }
-    runs-on: ${{ matrix.os }}
+        platform: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ fromJSON('{"win32":"windows-latest","linux":"ubuntu-latest","darwin":"macos-latest"}')[matrix.platform] }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

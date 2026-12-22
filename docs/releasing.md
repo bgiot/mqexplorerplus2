@@ -27,7 +27,8 @@ Check a packaged or installed app (`MQX_E2E_HOST` and `MQX_E2E_ADMIN_PASSWORD` m
 node apps/desktop/scripts/smoke.mjs "<path of the executable>"
 ```
 
-CI does this on every pull request, with the installers of all platforms as artifacts.
+CI does this on every pull request, with the installers of all platforms as artifacts. It makes the installers of a
+platform only when the checks on that platform and the tests against IBM MQ have passed.
 
 ## Sign
 
@@ -56,4 +57,4 @@ before buying one, or use a signing service. IBM's programs in the package are l
    ```bash
    git tag v<version> && git push origin v<version>
    ```
-5. The *Release* workflow makes a **draft** release with the installers and `SHA256SUMS.txt`. Look at it and publish it.
+5. The *Release* workflow runs all tests again. Only if they all pass, on every platform, it makes a **draft** release with the installers and `SHA256SUMS.txt`. Look at it and publish it.

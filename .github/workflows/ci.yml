@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # by the release, which makes the installers itself, signed
+    inputs:
+      tests-only: { type: boolean, default: false }
 
 permissions:
   contents: read
@@ -17,37 +20,18 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
 jobs:
-  check:
-    name: Lint, typecheck, unit tests, build (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      - name: Electron smoke tests (no MQ)
-        if: runner.os != 'Linux'
-        working-directory: apps/desktop
-        run: pnpm exec playwright test
-      - name: Electron smoke tests (no MQ, virtual display)
-        if: runner.os == 'Linux'
-        working-directory: apps/desktop
-        run: xvfb-run --auto-servernum pnpm exec playwright test
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-results-${{ matrix.os }}
-          path: apps/desktop/test-results
+  check-windows:
+    name: Check (Windows)
+    uses: ./.github/workflows/check.yml
+    with: { os: windows-latest }
+  check-linux:
+    name: Check (Linux)
+    uses: ./.github/workflows/check.yml
+    with: { os: ubuntu-latest }
+  check-macos:
+    name: Check (macOS)
+    uses: ./.github/workflows/check.yml
+    with: { os: macos-latest }
 
   integration:
     name: Integration and e2e against IBM MQ (Linux)
@@ -66,8 +50,25 @@ jobs:
           name: e2e-results
           path: apps/desktop/test-results
 
-  package:
+  # The installers of a platform are made only after its own checks and the tests against IBM MQ, which run only on Linux.
+  package-windows:
+    name: Package (Windows)
+    if: ${{ !inputs.tests-only }}
+    needs: [check-windows, integration]
     uses: ./.github/workflows/package.yml
+    with: { platforms: '["win32"]' }
+  package-linux:
+    name: Package (Linux)
+    if: ${{ !inputs.tests-only }}
+    needs: [check-linux, integration]
+    uses: ./.github/workflows/package.yml
+    with: { platforms: '["linux"]' }
+  package-macos:
+    name: Package (macOS)
+    if: ${{ !inputs.tests-only }}
+    needs: [check-macos, integration]
+    uses: ./.github/workflows/package.yml
+    with: { platforms: '["darwin"]' }
 
   audit:
     name: Dependency audit

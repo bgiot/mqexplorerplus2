@@ -1,4 +1,4 @@
-# A tag v<version> makes a draft release with the installers; see docs/releasing.md.
+# A tag v<version> runs all tests, then makes a draft release with the installers; see docs/releasing.md.
 name: Release
 
 on:
@@ -19,8 +19,13 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version" || { echo "The tag is $GITHUB_REF_NAME, the app version $version"; exit 1; }
           test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }
 
-  package:
+  tests:
     needs: version
+    uses: ./.github/workflows/ci.yml
+    with: { tests-only: true }
+
+  package:
+    needs: tests
     uses: ./.github/workflows/package.yml
     secrets: inherit
 
