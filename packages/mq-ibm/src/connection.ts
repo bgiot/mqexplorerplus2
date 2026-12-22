@@ -29,7 +29,8 @@ import {
 } from '@mqx/mq-core';
 import { UnencodableTextError, UnsupportedCcsidError } from '@mqx/codepages';
 import { getString, getStringListOrEmpty, MQ, PcfError, type PcfParameterInput } from '@mqx/pcf';
-import { changeChannel, changeListener, emptyQueue, setInhibit, setInhibitWithMqi, truncateQueue } from './admin-actions.ts';
+import { emptyQueue, setInhibitWithMqi } from './admin-actions.ts';
+import { changeChannel, changeListener, setInhibit, truncateQueue } from './admin-commands.ts';
 import { BrowseCursor, readMessage } from './browse.ts';
 import {
   channelDefinition,

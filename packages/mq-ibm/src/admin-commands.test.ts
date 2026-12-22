@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChannelChange } from '@mqx/mq-core';
 import { MQ, type PcfParameterInput } from '@mqx/pcf';
-import { changeChannel } from './admin-actions.ts';
+import { changeChannel } from './admin-commands.ts';
 
 function sent(change: ChannelChange) {
   const calls: [number, unknown[]][] = [];
