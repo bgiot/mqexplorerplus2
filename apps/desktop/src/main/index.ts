@@ -3,14 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
-import { describeConnection, documentTitle, filterId, NO_FILTER, type MessageSummary } from '@mqx/mq-core';
+import { describeConnection, documentTitle, filterId, NO_FILTER, type EmptyProgress, type MessageSummary } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
 import {
   BrowseNextSchema,
   ConnectionIdSchema,
+  ChangeChannelSchema,
+  ChangeListenerSchema,
+  ChangeQueueSchema,
   ConnectRequestSchema,
   DeleteMessagesSchema,
   DescribeObjectsRequestSchema,
+  EmptyQueueSchema,
   ExportMessagesSchema,
   FinishExportSchema,
   ForwardMessagesSchema,
@@ -328,7 +332,11 @@ function createMainWindow(): BrowserWindow {
       spellcheck: false,
     },
   });
-  win.once('ready-to-show', () => win.show());
+  if (inBackground) {
+    win.setOpacity(0);
+    win.setIgnoreMouseEvents(true);
+  }
+  win.once('ready-to-show', () => (inBackground ? win.showInactive() : win.show()));
   win.on('closed', () => {
     // On macOS the app outlives its window; the documents went with the page, so their connections go too.
     mainWindow = undefined;
@@ -341,6 +349,13 @@ function createMainWindow(): BrowserWindow {
   else void win.loadFile(join(rendererDir, 'index.html'));
   return win;
 }
+
+/**
+ * For the end-to-end tests: the window is there, and can be captured, but nobody sees it and it never takes the
+ * focus, so the person running the tests can go on working.
+ */
+const inBackground = !app.isPackaged && process.env['MQX_BACKGROUND'] === '1';
+if (inBackground && process.platform === 'darwin') app.setActivationPolicy('accessory'); // no Dock icon
 
 app.whenReady().then(() => {
   hardenSessions();
@@ -375,6 +390,10 @@ app.whenReady().then(() => {
   handle(Channels.putMessages, PutMessagesSchema, (r) => askWorker<number>(r.connectionId, { type: 'putMessages', request: r.request }));
   handle(Channels.deleteMessages, DeleteMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'deleteMessages', ...r }));
   handle(Channels.forwardMessages, ForwardMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'forwardMessages', ...r }));
+  handle(Channels.changeQueue, ChangeQueueSchema, ({ connectionId, ...r }) => askWorker<null>(connectionId, { type: 'changeQueue', ...r }));
+  handle(Channels.emptyQueue, EmptyQueueSchema, ({ connectionId, ...r }) => askWorker<EmptyProgress>(connectionId, { type: 'emptyQueue', ...r }));
+  handle(Channels.changeChannel, ChangeChannelSchema, ({ connectionId, ...r }) => askWorker<null>(connectionId, { type: 'changeChannel', ...r }));
+  handle(Channels.changeListener, ChangeListenerSchema, ({ connectionId, ...r }) => askWorker<null>(connectionId, { type: 'changeListener', ...r }));
   handle(Channels.chooseTextFile, z.undefined(), chooseTextFile);
   handle(Channels.startExport, StartExportSchema, (r) => startExport(r.suggestedName, r.includeHex));
   handle(Channels.exportMessages, ExportMessagesSchema, (r) => exportMessages(r.exportId, r.connectionId, r.queue, r.messages));

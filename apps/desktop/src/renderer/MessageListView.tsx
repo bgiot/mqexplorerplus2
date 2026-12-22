@@ -1,19 +1,26 @@
 import { decodeForDisplay } from '@mqx/codepages';
-import { compileTextCriterion, sortRows, type MessageCriteria, type MessageSummary } from '@mqx/mq-core';
+import { compileTextCriterion, sortRows, type MessageCriteria, type MessageKey, type MessageSummary, type MqError } from '@mqx/mq-core';
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ebcdicCcsid, MAX_BROWSE_LIMIT } from '../shared/settings.ts';
-import type { QueueManagerDocument, Settings } from '../shared/types.ts';
+import type { QueueManagerDocument, Result, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
+import { QUEUE_TYPES } from './explorer-tabs.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
 import { isDialogOpen } from './form.tsx';
 import { fromHex } from './hex.ts';
+import { JobPanel, jobProgress, useObjectJob } from './JobPanel.tsx';
+import { MenuButton } from './Menu.tsx';
+import { useQueueActions } from './object-actions.tsx';
+import { menuItems } from './row-actions.ts';
 import { DeleteDialog, ExportDialog } from './message-dialogs.tsx';
 import { MessageDetails, type Viewer } from './MessageDetails.tsx';
 import { MessageList } from './message-list.ts';
 import { Choice } from './ObjectTab.tsx';
+import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 import { PutDialog } from './PutDialog.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { useSelection } from './selection.ts';
+import { StatusBar } from './StatusBar.tsx';
 
 const CP1252 = 1252;
 const timestamp = new Intl.DateTimeFormat(undefined, {
@@ -99,6 +106,16 @@ function readForm(f: Form): { criteria: MessageCriteria; limit: number } | { pro
 
 const PRIORITIES: [string, string][] = [['', 'Any'], ...Array.from({ length: 10 }, (_, n): [string, string] => [String(n), String(n)])];
 
+/** Get or put status: green when allowed, red when inhibited. */
+function Access({ label, inhibited }: { label: string; inhibited: boolean | undefined }) {
+  if (inhibited === undefined) return <span>{label}</span>;
+  return (
+    <span className={inhibited ? 'inhibited' : 'allowed'} title={`${label} ${inhibited ? 'inhibited' : 'allowed'}`}>
+      {label}
+    </span>
+  );
+}
+
 /** Message list document (spec 05). */
 export function MessageListView(props: {
   qm: QueueManagerDocument;
@@ -139,7 +156,14 @@ export function MessageListView(props: {
 
   const wanted = readForm(form);
   const problem = 'problem' in wanted ? wanted.problem : undefined;
-  const busy = state.browsing !== undefined || state.filtering !== undefined;
+  const job = useObjectJob(lost);
+  const queueActions = useQueueActions(connectionId, job.job);
+  const busy = state.browsing !== undefined || state.filtering !== undefined || job.state.running !== undefined;
+  const reading: ProgressInfo | undefined =
+    state.browsing !== undefined
+      ? { title: 'Browsing messages…', done: state.browsing, total: state.browseTotal }
+      : state.filtering && { title: 'Searching the loaded messages…', ...state.filtering };
+  const progress = jobProgress(job.state) ?? reading;
   const ready = !busy && !lost && problem === undefined;
   const search = (mode: 'top' | 'continue' | 'loaded') => {
     if (!ready || 'problem' in wanted) return;
@@ -157,10 +181,22 @@ export function MessageListView(props: {
     if (changed) void list.refresh();
   };
 
-  async function forward(destination: string) {
-    const result = await window.mqx.forwardMessages(connectionId, queue, chosen.map(({ msgId, correlId }) => ({ msgId, correlId })), destination);
-    if (!result.ok) return result.error;
-    closeDialog(true);
+  /** Runs in the document, so the rest of the app stays usable (UI-030). */
+  function runOnChosen(title: string, done: string, step: (keys: MessageKey[]) => Promise<Result<number>>) {
+    setDialog(undefined);
+    const keys = chosen.map(({ msgId, correlId }) => ({ msgId, correlId }));
+    void job.job.runChunks(title, queue, keys, step, (n) => `Stopped: ${n} of ${keys.length} messages were ${done}.`).then((ran) => {
+      if (ran) void list.refresh();
+    });
+  }
+
+  const remove = () => runOnChosen('Deleting messages…', 'deleted', (keys) => window.mqx.deleteMessages(connectionId, queue, keys));
+
+  async function forward(destination: string): Promise<MqError | undefined> {
+    const found = await window.mqx.describeObjects(connectionId, 'queues', [destination]);
+    if (!found.ok) return found.error;
+    if (found.value[0]?.deleted) return { message: `Queue ${destination} does not exist`, details: {} };
+    runOnChosen('Forwarding messages…', `moved to ${destination}`, (keys) => window.mqx.forwardMessages(connectionId, queue, keys, destination));
     return undefined;
   }
 
@@ -203,11 +239,6 @@ export function MessageListView(props: {
         <button type="button" onClick={() => search('loaded')} disabled={!ready || (rows.length === 0 && state.loaded === undefined)} title="Search only the messages already loaded, without browsing the queue again">
           Search loaded
         </button>
-        {busy && (
-          <button type="button" onClick={() => list.cancel()}>
-            Cancel
-          </button>
-        )}
         <label className="filter">
           Limit
           <input className="limit" inputMode="numeric" value={form.limit} onChange={(e) => change({ limit: e.target.value.trim() })} />
@@ -246,9 +277,26 @@ export function MessageListView(props: {
         <button type="button" onClick={() => setDialog('export')} disabled={!canAct || rows.length === 0}>
           Export…
         </button>
+        <MenuButton
+          label="Queue"
+          items={menuItems(
+            queueActions.actions((handled) => handled.length > 0 && void list.refresh()),
+            state.queue ? [state.queue] : [],
+            canAct,
+          )}
+          disabled={!canAct || !state.queue}
+        />
+        <button type="button" disabled={rows.length === 0} onClick={invert} title="Select what is not selected, and the other way round">
+          Invert
+        </button>
+        <button type="button" disabled={state.loaded === undefined} onClick={() => list.showLoaded()} title="End the search in the loaded messages: list them all again">
+          Show all
+        </button>
       </div>
       {problem && <p className="error">{problem}</p>}
       {searched && <p className="muted">Messages without text are listed too, whatever text you search for.</p>}
+      <JobPanel {...job} />
+      {reading && <ProgressPopup info={reading} onCancel={() => list.cancel()} />}
       <ErrorText error={state.error} />
       <DataGrid
         label="Messages"
@@ -277,51 +325,35 @@ export function MessageListView(props: {
           find={searched}
         />
       )}
-      <div className="list-status" role="status">
-        {state.browsing !== undefined && <span>Browsing messages… [{state.browsing}]</span>}
-        {state.filtering && (
-          <span>
-            Searching… {state.filtering.done} / {state.filtering.total}
-          </span>
-        )}
-        {state.loaded === undefined ? (
-          <span>{rows.length} listed</span>
-        ) : (
-          <span>
-            <span className="flag">
-              {rows.length} of {state.loaded} loaded messages
-            </span>{' '}
-            <button className="link" onClick={() => list.showLoaded()}>
-              Show all
-            </button>
-          </span>
-        )}
-        <span>
-          {selected.size} selected{' '}
-          <button className="link" disabled={rows.length === 0} onClick={invert}>
-            Invert
-          </button>
-        </span>
-        {state.ended === 'limit' && <span>Stopped at the limit</span>}
-        {state.ended === 'cancelled' && <span>Cancelled</span>}
-        {info?.depth !== undefined && <span>Queue depth {info.depth}</span>}
-        {info?.getInhibited && <span className="flag">Get inhibited</span>}
-        {info?.putInhibited && <span className="flag">Put inhibited</span>}
-        {!busy && state.updatedAt && <span>Updated {state.updatedAt.toLocaleTimeString()}</span>}
-        <span className="auto-refresh">
-          <Choice
-            label="Show bytes as"
-            value={display}
-            options={[
-              ['cp1252', 'CP1252'],
-              ['ebcdic', `EBCDIC (${settings.ebcdicCodePage})`],
-            ]}
-            onChange={setDisplay}
-          />
-        </span>
-      </div>
+      <StatusBar
+        busy={busy || (!state.updatedAt && !state.error)}
+        selected={selected.size}
+        total={rows.length}
+        loaded={state.loaded}
+        updatedAt={state.updatedAt}
+        connection={qm.info.connectionInfo}
+        progress={progress}
+        idle={state.ended === 'limit' ? 'Stopped at the limit' : state.ended === 'cancelled' ? 'Cancelled' : null}
+      >
+        <span className="type">Type: {info?.type ? QUEUE_TYPES[info.type] : '?'}</span>
+        <span className="depth">Depth: {info?.depth ?? '?'}</span>
+        <span className="uncommitted">Uncommitted: {typeof info?.uncommitted === 'number' ? info.uncommitted : '?'}</span>
+        <Choice
+          label={`Show bytes as CP-1252 or EBCDIC (${settings.ebcdicCodePage})`}
+          hideLabel
+          value={display}
+          options={[
+            ['cp1252', 'CP-1252'],
+            ['ebcdic', 'EBCDIC'],
+          ]}
+          onChange={setDisplay}
+        />
+        <Access label="Get" inhibited={info?.getInhibited} />
+        <Access label="Put" inhibited={info?.putInhibited} />
+      </StatusBar>
+      {queueActions.dialog}
       {dialog === 'put' && <PutDialog connectionId={connectionId} queue={queue} defaultCcsid={qm.info.ccsid} settings={settings} onClose={closeDialog} />}
-      {dialog === 'delete' && <DeleteDialog connectionId={connectionId} queue={queue} messages={chosen} onClose={closeDialog} />}
+      {dialog === 'delete' && <DeleteDialog queue={queue} count={chosen.length} onClose={() => closeDialog(false)} onDelete={remove} />}
       {dialog === 'export' && (
         <ExportDialog
           connectionId={connectionId}
@@ -335,9 +367,9 @@ export function MessageListView(props: {
       {dialog === 'forward' && (
         <QueuePicker
           title="Forward messages"
-          text={`${chosen.length} message(s) will be moved from ${queue} to another queue: all of them, or none if there is a problem.`}
+          text={`${chosen.length} message(s) will be moved from ${queue} to another queue. If there is a problem, or you cancel, the messages not moved yet stay on ${queue}.`}
           submit="Forward"
-          busyText="Forwarding…"
+          busyText="Checking…"
           connectionId={connectionId}
           exclude={queue}
           onChoose={forward}

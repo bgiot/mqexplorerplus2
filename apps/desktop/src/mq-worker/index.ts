@@ -78,6 +78,17 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       return connected().deleteMessages(request.queue, request.keys);
     case 'forwardMessages':
       return connected().forwardMessages(request.queue, request.keys, request.destination);
+    case 'changeQueue':
+      await connected().changeQueue(request.name, request.change);
+      return null;
+    case 'emptyQueue':
+      return connected().emptyQueue(request.name);
+    case 'changeChannel':
+      await connected().changeChannel(request.name, request.change);
+      return null;
+    case 'changeListener':
+      await connected().changeListener(request.name, request.change);
+      return null;
     case 'disconnect': {
       await connection?.disconnect();
       connection = undefined;

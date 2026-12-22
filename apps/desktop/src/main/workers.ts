@@ -10,8 +10,16 @@ import type { Result } from '../shared/types.ts';
 /** Longer than the 30 s PCF wait (MQO-050), so the worker reports MQ timeouts itself. */
 const REQUEST_TIMEOUT_MS = 90_000;
 
-/** Never give up on these: the user must learn what happened to the messages. */
-const WITHOUT_TIMEOUT = new Set<RequestBody['type']>(['putMessages', 'deleteMessages', 'forwardMessages']);
+/** Never give up on these: the user must learn what happened. */
+const WITHOUT_TIMEOUT = new Set<RequestBody['type']>([
+  'putMessages',
+  'deleteMessages',
+  'forwardMessages',
+  'changeQueue',
+  'emptyQueue',
+  'changeChannel',
+  'changeListener',
+]);
 
 type Pending = { resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout | undefined };
 export type RequestBody = WorkerRequest extends infer R ? (R extends WorkerRequest ? Omit<R, 'id'> : never) : never;

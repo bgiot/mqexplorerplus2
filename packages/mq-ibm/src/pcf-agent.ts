@@ -29,12 +29,18 @@ export class PcfTimeoutError extends Error {
 export class PcfAgent {
   private replyQueue: { hObj: HObj; name: string } | undefined;
   private commandQueue: HObj | undefined;
+  private sentCount = 0;
 
   constructor(
     private readonly hConn: HConn,
     private readonly platform: PcfPlatform,
     private readonly commandQueueName: string,
   ) {}
+
+  /** Number of commands handed to the queue manager. Once sent, a command may run even if its reply never comes. */
+  get sent(): number {
+    return this.sentCount;
+  }
 
   /** MQO-054 [C]: one reply queue per connection, opened on first use and kept. */
   private ensureQueues(): { reply: { hObj: HObj; name: string }; command: HObj } {
@@ -77,6 +83,7 @@ export class PcfAgent {
 
     const body = encodeCommand(command, parameters, { platform: this.platform, byteOrder: NATIVE_BYTE_ORDER });
     put(commandQueue, md, pmo, Buffer.from(body.buffer, body.byteOffset, body.byteLength));
+    this.sentCount++;
     const correlId = Buffer.from(md.MsgId);
 
     const tracker = createResponseTracker(this.platform);

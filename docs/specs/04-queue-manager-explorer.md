@@ -7,8 +7,8 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 - **EXP-001 [P]** Load: list object names with PCF (spec 08), then inquire each object's details. Names are trimmed and filtered by the document filter (CON-012). Default sort: name ascending. Columns are sortable by clicking the header.
 - **EXP-002 [P]** Ribbon/toolbar groups: **Content** (Reload, Refresh F5), **Filtering** (filter fields, Apply Ctrl+F5), **Selection** (All, None, Invert), **Actions** (tab specific), **Statistics** (total and selected counts).
 - **EXP-003 [P]** *Reload* re-reads the names (finds new/deleted objects). *Refresh (F5)* re-inquires details of the currently shown objects only. Client-side filters apply as they are changed **[C]**, so v2 has no Apply button here; v1 needed *Apply (Ctrl+F5)*.
-- **EXP-004 [P]** Every row has a selection checkbox. Bulk actions apply to the checked rows. A checked row hidden by a filter does not count as selected **[C]**. The checkbox in the header selects all or none; *Invert* is next to the selected count. Right-click a row: context menu with the same actions for that single (highlighted) row.
-- **EXP-005 [P]** Bulk actions show a progress bar with "x / n" and a Cancel button; cancellation stops after the current object. Errors on one object are reported (error panel, spec 10) and do not stop the remaining objects unless the connection is broken.
+- **EXP-004 [P]** Every row has a selection checkbox. Bulk actions apply to the checked rows. A checked row hidden by a filter does not count as selected **[C]**. The checkbox in the header selects all or none; *Invert* is next to the selected count. Right-click a row: context menu with the same actions for that single row, whatever is selected.
+- **EXP-005 [P]** Bulk actions show a progress bar with "x / n" and a Cancel button; cancellation stops after the current object. Errors on one object are reported (error panel, spec 10) and do not stop the remaining objects unless the connection is broken. While an action runs, its tab does not refresh and starts no other action.
 - **EXP-006 [P]** Status bar of the document: connection info (CON-016), last update time, total and selected counts.
 - **EXP-007 [P]** System objects are names starting with `SYSTEM.`. They are hidden unless "include system objects" is checked; the checkbox is shown only when the list contains system objects. It starts checked when the document was opened with a `SYSTEM.` prefix or a static queue list **[N]**, otherwise that list would look empty.
 - **EXP-008 [P]** Inquiry failure for one object (for example not authorised) leaves its detail columns empty; the row stays.
@@ -49,15 +49,15 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 | Action | Applies to | Behaviour |
 |---|---|---|
 | Browse / Browse… | Highlighted queue or each selected queue | Opens a message list document per queue (spec 05) **[P]** |
-| Get Allow / Get Inhibit | Selected or highlighted | PCF change queue `MQIA_INHIBIT_GET` (spec 08) then refresh row **[P]** |
-| Put Allow / Put Inhibit | Selected or highlighted | PCF change queue `MQIA_INHIBIT_PUT` then refresh row **[P]** |
-| Clear (Delete) | Selected or highlighted | Destructive get of every message until empty **[P]** |
-| Clear (Truncate) | Selected or highlighted, only if every target supports truncate | PCF `MQCMD_CLEAR_Q`. Supported for Local and Transmission queues only **[P]** |
+| Get: allow / Get: inhibit | Selected or highlighted; not for Remote | PCF change queue `MQIA_INHIBIT_GET` (spec 08) then refresh row **[P]** |
+| Put: allow / Put: inhibit | Selected or highlighted | PCF change queue `MQIA_INHIBIT_PUT` then refresh row **[P]** |
+| Clear (Delete) | Selected or highlighted | Destructive get of every message until empty **[P]**. For Local, Transmission and Alias queues; an alias empties the queue behind it, and the confirmation says so. Progress shows the number deleted, and Cancel stops in between **[C]** |
+| Clear (Truncate) | Selected or highlighted, only if every target supports truncate | PCF `MQCMD_CLEAR_Q`. Supported for Local and Transmission queues only **[P]**. MQ refuses it while a program has the queue open. v1 silently skipped queues with get inhibited; v2 truncates them, as MQ allows **[C]** |
 | Put Message… | Highlighted | Opens the put dialog (spec 05 §7) **[P]** |
 
 - **EXP-025 [P]** Clear asks: "You are going to empty the following queue(s): <names> (<TRUNCATE|DELETE> command). Are you sure?" Progress "Emptying queues…".
 - **EXP-026 [P]** Get/Put changes show progress "Changing 'get' status…" / "Changing 'put' status…".
-- **EXP-027 [N]** Destructive actions on queues with names starting `SYSTEM.` require typing the queue name to confirm.
+- **EXP-027 [N]** Destructive actions on queues with names starting `SYSTEM.` require typing the queue name to confirm, for each such queue.
 
 ### 2.4 Depth warning
 
@@ -86,11 +86,13 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 |---|---|---|
 | Start | none | `MQCMD_START_CHANNEL` for each target **[P]** |
 | Stop… | Mode: Normal / Force / Terminate (`MQIACF_MODE` quiesce / force / terminate); "Set inactive" checkbox (`MQIACH_CHANNEL_STATUS = MQCHS_INACTIVE`) | `MQCMD_STOP_CHANNEL` **[P]** |
-| Reset… | Message sequence number, required, default 1 | `MQCMD_RESET_CHANNEL`. Allowed for every type except AMQP and Server-connection **[P]** |
+| Reset… | Message sequence number, required, default 1 | `MQCMD_RESET_CHANNEL`. Allowed for every type except AMQP and Server-connection **[P]**, nor MQTT and Client-connection **[C]** |
 | Resolve… | Commit or Backout | `MQCMD_RESOLVE_CHANNEL` with `MQIDO_COMMIT` / `MQIDO_BACKOUT`. Allowed for Sender, Server, Cluster-sender **[P]** |
 
 - **EXP-045 [P]** Reset/Resolve are disabled when a target channel type does not support them.
-- **EXP-046 [P]** After an action the affected rows are refreshed.
+- **EXP-046 [P]** After an action the affected rows are refreshed. Channels and listeners are read once more after 2 s, because they take a moment to reach their new status **[C]**.
+- **EXP-047 [N]** Stopping the channel the app itself is connected through shows a warning first: it ends the connection.
+- **EXP-048 [C]** Start and Stop do not apply to Client-connection channels. Stopping a channel that is not running is not an error: MQ answers `MQRCCF_CHANNEL_NOT_ACTIVE` but marks it stopped.
 
 ## 4. Listeners tab
 
@@ -107,7 +109,7 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 ### 4.2 Filters and actions
 
 - **EXP-050 [P]** Filters: name contains, status, include system listeners.
-- **EXP-051 [P]** Start (`MQCMD_START_CHANNEL_LISTENER`), Stop (`MQCMD_STOP_CHANNEL_LISTENER`) after confirmation "Are you sure you want to stop listener ?". Progress "Starting listeners…" / "Stopping listeners…".
+- **EXP-051 [P]** Start (`MQCMD_START_CHANNEL_LISTENER`), Stop (`MQCMD_STOP_CHANNEL_LISTENER`) after confirmation "Are you sure you want to stop these listener(s)?" with their names. Progress "Starting listeners…" / "Stopping listeners…".
 - **EXP-052 [P]** If the queue manager rejects listener inquiry with `MQRCCF_CFH_COMMAND_ERROR` (for example a platform without listener objects), the tab shows an empty list, not an error.
 
 ## 5. New ideas (not required for 2.0)

@@ -64,4 +64,16 @@ export {
   type MessageSummary,
   type PutRequest,
 } from './messages.ts';
+export {
+  canChangeChannel,
+  canChangeListener,
+  canChangeQueue,
+  canEmptyQueue,
+  MAX_SEQUENCE_NUMBER,
+  type ChannelChange,
+  type ChannelStopMode,
+  type EmptyProgress,
+  type ListenerChange,
+  type QueueChange,
+} from './admin.ts';
 export type { QueueManagerConnection } from './queue-manager.ts';

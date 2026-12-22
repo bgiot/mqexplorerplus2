@@ -40,7 +40,7 @@ A **message list document** shows messages of one queue. It is opened from the q
   - **Priority**: exact value.
   - **Put timestamp from / to**: dates; `to` is inclusive of the whole day.
 - **MSG-025 [P]** "Apply" re-runs the search; "Clear" empties the criteria.
-- **MSG-026 [P]** Progress during browse shows "Browsing messages… [n]" and can be cancelled. Before each browse the queue details (depth, get/put) are refreshed.
+- **MSG-026 [P]** Progress during browse shows "Browsing messages… [n]" and can be cancelled (UI-030). The total is the queue depth or the limit, whichever is lower; it is not known for Continue. Before each browse the queue details (depth, get/put) are refreshed.
 - **MSG-027 [C]** The text criterion is evaluated in the MQ worker on the decoded text so that only matches and summaries cross IPC (ARC-033).
 - **MSG-028 [N]** Optional search on hex bytes (`MsgId`, `CorrelId`, body contains hex sequence).
 - **MSG-029 [?]** v1 shows a "Multi-Thread" toggle (setting `browseMultiThread`) that the browse code does not use. v2 drops it unless Q-08 decides otherwise.
@@ -61,11 +61,11 @@ A **message list document** shows messages of one queue. It is opened from the q
 
 | Action | Targets | Behaviour |
 |---|---|---|
-| Delete… | Selected messages | Confirm "You are going to delete N message(s). Are you sure?". Open with `MQOO_INPUT_SHARED`, destructive get with `MQMO_MATCH_MSG_ID` and `MQMO_MATCH_CORREL_ID` per message, no syncpoint. The dialog shows progress and can be cancelled between chunks of 100. Messages already gone (`2033`) are skipped silently. Then refresh **[P]** |
-| Forward… | Selected messages | Pick destination queue (CON-024, same queue manager connection). Get each message under syncpoint by MsgId and put it under syncpoint to the destination; commit at the end; on any error roll back both. Messages already gone are skipped. IDs, priority, persistence and message properties stay; put date and user are new, as in v1. If the connection is lost during the commit, the outcome is unknown and the error says so **[C]**. Then refresh **[P]** |
+| Delete… | Selected messages | Confirm "You are going to delete N message(s). Are you sure?". Open with `MQOO_INPUT_SHARED`, destructive get with `MQMO_MATCH_MSG_ID` and `MQMO_MATCH_CORREL_ID` per message, no syncpoint. Runs in the document with progress (UI-030) and can be cancelled between chunks of 100. Messages already gone (`2033`) are skipped silently. Then refresh **[P]** |
+| Forward… | Selected messages | Pick destination queue (CON-024, same queue manager connection). Get each message under syncpoint by MsgId and put it under syncpoint to the destination. Runs in the document with progress (UI-030). Each group of 100 messages is one unit of work: committed together, or rolled back on any error. v1 used one unit of work for everything, which fails above about 5 000 messages with the default `MAXUMSGS(10000)` **[C]**. After an error or Cancel the messages not moved yet stay on the source, and the document says how many were moved **[C]**. Messages already gone are skipped. IDs, priority, persistence and message properties stay; put date and user are new, as in v1. If the connection is lost during the commit, the outcome is unknown and the error says so **[C]**. Then refresh **[P]** |
 | Export… | Selected messages | CSV export (§5.1) **[P]** |
 | Put Message… | Queue | Put dialog (§7) **[P]** |
-| Clear (Delete Command) / Clear (Truncate Command) | Queue | As EXP-025, confirmation "You are going to empty the queue (<action>). Are you sure?" **[P]** |
+| Clear (Delete Command) / Clear (Truncate Command) | Queue | As EXP-025, with the same confirmation, from the Queue menu **[P]** |
 | Get Allow / Get Inhibit / Put Allow / Put Inhibit | Queue | As in spec 04 **[P]** |
 | Unload… / Load… | Queue | Dump (spec 06) **[P]** |
 

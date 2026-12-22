@@ -60,6 +60,9 @@ This spec pins down the exact MQI/PCF behaviour of v1 so that `packages/mq-ibm` 
 | Clear (truncate) | `MQCMD_CLEAR_Q`: `MQCA_Q_NAME` | none |
 | Clear (delete) | none | `ForRead`, `MQGET` with `MQGMO_FAIL_IF_QUIESCING` until `2033` |
 
+- **MQO-025 [C]** A model queue is never changed or emptied through the MQI: opening it would create a dynamic queue.
+- **MQO-026 [C]** Commands that change something (truncate, channel and listener commands) are not repeated after a lost connection once they were sent, because they may have run. The error says that the answer is missing. Get/put status changes may be repeated.
+
 ### 3.4 Channels
 
 | Operation | PCF | Parameters |

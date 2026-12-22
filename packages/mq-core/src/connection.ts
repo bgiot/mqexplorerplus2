@@ -40,6 +40,8 @@ export interface QueueManagerInfo {
   uniqueId: string;
   /** CON-016 */
   connectionInfo: string;
+  /** Channel the app itself is connected through; absent for a local connection. */
+  channel?: string;
 }
 
 /** CON-014: `NAME/localhost` or `NAME/host/port/channel/userId`. */

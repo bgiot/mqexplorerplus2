@@ -193,7 +193,8 @@ export function App() {
         )}
       </main>
 
-      <footer className="statusbar">{current ? current.qm.info.connectionInfo : `v${status.version} · ${status.platform}`}</footer>
+      {/* A document has its own status bar in this place. */}
+      {!current && <footer className="statusbar">{`v${status.version} · ${status.platform}`}</footer>}
       {choosingOn && (
         <QueuePicker
           title={`Open queue on ${choosingOn.info.name}`}

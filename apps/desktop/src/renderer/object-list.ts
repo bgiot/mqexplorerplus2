@@ -6,6 +6,7 @@ import type { MqError, ObjectKind, ObjectRows, Result } from '../shared/types.ts
 
 /** Small enough that closing a document or switching tabs is never held up for long (NFR-010). */
 export const BATCH_SIZE = 50;
+const SETTLE_MS = 2000;
 
 export interface ObjectListSource {
   listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>>;
@@ -32,6 +33,7 @@ export class ObjectList<K extends ObjectKind> {
   private readonly listeners = new Set<() => void>();
   /** A newer load, or stop(), makes the running one end at its next batch. */
   private run = 0;
+  private settling: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly source: ObjectListSource,
@@ -77,7 +79,20 @@ export class ObjectList<K extends ObjectKind> {
     await this.describe(names, run);
   }
 
+  /**
+   * Reads the rows an action changed. With `settles` they are read once more after a moment: a channel or
+   * listener takes some time to reach its new status.
+   */
+  afterAction(names: readonly string[], settles = false): void {
+    if (names.length === 0) return;
+    // Never leave a running read of the whole list unfinished.
+    void (this.busy ? this.reload() : this.refresh(names));
+    clearTimeout(this.settling);
+    if (settles) this.settling = setTimeout(() => void (this.busy || this.refresh(names)), SETTLE_MS);
+  }
+
   stop(): void {
+    clearTimeout(this.settling);
     this.run++;
     if (this.busy) this.set({ loadingNames: false, progress: undefined });
   }

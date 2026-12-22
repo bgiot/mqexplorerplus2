@@ -1,5 +1,5 @@
-// Puts test messages, read as JSON from standard input: [{ text } | { base64, format, ccsid }], plus priority.
-// They expire after a minute, so tests leave nothing behind. Runs in plain Node, apart from the app under test.
+// Puts test messages, read as JSON from standard input: [{ text } | { base64, format, ccsid }], plus priority
+// and count (to put it many times). They expire after two minutes, so tests leave nothing behind. Runs in plain Node, apart from the app under test.
 import { Buffer } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
@@ -20,12 +20,12 @@ mq.ConnxSync('QM1', cno, (connectError, connection) => {
   const od = Object.assign(new mq.MQOD(), { ObjectName: queue });
   mq.OpenSync(connection, od, MQC.MQOO_OUTPUT, (openError, object) => {
     check(openError);
-    for (const m of messages) {
+    for (const m of messages.flatMap((message) => Array(message.count ?? 1).fill(message))) {
       const md = Object.assign(new mq.MQMD(), {
         Format: m.format ?? MQC.MQFMT_STRING,
         CodedCharSetId: m.ccsid ?? 1208,
         Priority: m.priority ?? 4,
-        Expiry: 600,
+        Expiry: 1200,
       });
       const pmo = Object.assign(new mq.MQPMO(), { Options: MQC.MQPMO_NEW_MSG_ID | MQC.MQPMO_NO_SYNCPOINT });
       mq.PutSync(object, md, pmo, m.base64 ? Buffer.from(m.base64, 'base64') : Buffer.from(m.text), check);

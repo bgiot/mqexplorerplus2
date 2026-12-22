@@ -98,16 +98,16 @@ interface QueueManagerConnection {
   inquireQueue(name: string): Promise<QueueInfo>;
   inquireChannel(name: string): Promise<ChannelInfo>;
   inquireListener(name: string): Promise<ListenerInfo>;
-  setQueueGetStatus(name: string, s: 'allowed'|'inhibited'): Promise<void>;
-  setQueuePutStatus(name: string, s: 'allowed'|'inhibited'): Promise<void>;
-  clearQueue(name: string, mode: 'truncate'|'delete'): Promise<void>;
+  changeQueue(name: string, change: QueueChange): Promise<void>;      // get/put status, truncate
+  emptyQueue(name: string): Promise<EmptyProgress>;                    // deletes for a short while; call until empty
   browse(queue: string, opts: BrowseOptions, signal: AbortSignal, onProgress: (n: number) => void): AsyncIterable<MessageSummary>;
   getMessageBody(queue: string, msgId: Uint8Array): Promise<MessageBody>;
   getMessages(queue: string, count: number, ...): AsyncIterable<MessageSummary>;  // destructive
   deleteMessages(queue: string, msgIds: Uint8Array[], ...): Promise<number>;
   forwardMessages(queue: string, msgIds: Uint8Array[], dest: QueueRef, ...): Promise<number>;
   putMessages(queue: string, msgs: NewMessage[], ...): Promise<number>;
-  startChannel / stopChannel / resetChannel / resolveChannel / startListener / stopListener;
+  changeChannel(name, change);   // start, stop, reset, resolve
+  changeListener(name, change);  // start, stop
   commit(): Promise<void>; rollback(): Promise<void>; disconnect(): Promise<void>;
 }
 ```
@@ -117,7 +117,7 @@ Exact MQI options and PCF commands per call are in spec 08.
 ## 5. IPC contract
 
 - **ARC-030 [N]** One shared TypeScript module defines every IPC channel: name, request schema, response schema. Main, preload and worker import it; no stringly-typed channels elsewhere.
-- **ARC-031 [N]** Request/response calls use `ipcRenderer.invoke`. Browsing uses calls too: the page starts a browse and pulls chunks of at most 1 000 messages, each ending after about 250 ms, so the page sets the pace and cancelling is just not asking for more. Put, delete and CSV export work the same way, in chunks of at most 200 messages; forwarding is one call, because it is one unit of work. Requests that change messages have no timeout, so their outcome is never guessed. Dumps use a `MessagePort` carrying `progress`, `item`, `done`, `error` events; the renderer can send `cancel`.
+- **ARC-031 [N]** Request/response calls use `ipcRenderer.invoke`. Browsing uses calls too: the page starts a browse and pulls chunks of at most 1 000 messages, each ending after about 250 ms, so the page sets the pace and cancelling is just not asking for more. Put, delete, forward and CSV export work the same way, in chunks of at most 200 messages; each forward call is one unit of work. Requests that change messages have no timeout, so their outcome is never guessed. Dumps use a `MessagePort` carrying `progress`, `item`, `done`, `error` events; the renderer can send `cancel`.
 - **ARC-032 [N]** Errors cross IPC as a serialisable `MqError { message, reasonCode?, reasonName?, completionCode?, details: Record<string,string> }`. `details` carries context like v1 `Exception.Data` (Queue, Connection, PCFError). See spec 08 §6.
 - **ARC-033 [C]** Message lists transfer **summaries** (MQMD fields + first N bytes for preview, default 1 KiB). The full body is fetched on demand when a message is selected or exported. v1 kept every full message in memory.
 
