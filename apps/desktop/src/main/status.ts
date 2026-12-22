@@ -1,12 +1,15 @@
 /** Startup detection of the IBM MQ client and local installation (ARC-021 to ARC-024). */
 import { app } from 'electron';
+import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppStatus, ClientChoice } from '../shared/types.ts';
 import {
   bundledClientFolder,
   resolveLocalInstallation,
+  readVersion,
   resolveRemoteClient,
+  versionCommand,
   type ClientLocation,
   type ClientProbe,
 } from './mq-client.ts';
@@ -32,6 +35,14 @@ function bundledVersion(root: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Asks an installed client for its version. Undefined when it cannot tell. */
+export function installedVersion(location: ClientLocation): Promise<string | undefined> {
+  const { file, args } = versionCommand(location, process.platform);
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout: 10_000, windowsHide: true }, (error, stdout) => resolve(error ? undefined : readVersion(stdout)));
+  });
 }
 
 /** MQX_MQ_CLIENT=auto|installed|<path> overrides the setting, for tests and support. */

@@ -25,7 +25,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs', 'native/**/*.mjs', '*.config.{js,ts}', 'apps/desktop/*.config.ts'],
+    files: ['scripts/**/*.mjs', 'apps/desktop/scripts/*.mjs', 'native/**/*.mjs', '*.config.{js,ts}', 'apps/desktop/*.config.ts'],
     languageOptions: { globals: globals.node },
   },
   {

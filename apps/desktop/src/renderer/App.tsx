@@ -7,7 +7,6 @@ import { Dialog, isDialogOpen } from './form.tsx';
 import { QueueManagerView } from './QueueManagerView.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
-import { ThemeSelect } from './ThemeSelect.tsx';
 import { Welcome, type FormStart } from './Welcome.tsx';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
@@ -147,17 +146,6 @@ export function App() {
 
   return (
     <div className="shell">
-      <header className="topbar">
-        <strong>MQ Explorer Plus</strong>
-        <div className="topbar-right">
-          <ClientBadge status={status} />
-          <ThemeSelect settings={settings} />
-          <button className="plain" onClick={() => setSettingsOpen(true)}>
-            Settings
-          </button>
-        </div>
-      </header>
-
       <nav className="doc-tabs" role="tablist" aria-label="Open documents">
         <button role="tab" aria-selected={active === 'welcome'} onClick={() => setActive('welcome')}>
           Welcome
@@ -209,7 +197,7 @@ export function App() {
       </main>
 
       {/* A document has its own status bar in this place. */}
-      {(!current || current.kind === 'parserEditor') && <footer className="statusbar">{`v${status.version} · ${status.platform}`}</footer>}
+      {(!current || current.kind === 'parserEditor') && <AppFooter status={status} />}
       {choosingOn && (
         <QueuePicker
           title={`Open queue on ${choosingOn.info.name}`}
@@ -261,11 +249,16 @@ async function checkQueue(connectionId: string, queue: string): Promise<MqError 
   return undefined; // anything else shows when browsing
 }
 
-function ClientBadge({ status }: { status: AppStatus }) {
-  const c = status.remoteClient;
+function AppFooter({ status }: { status: AppStatus }) {
+  const client = status.remoteClient;
   return (
-    <span className={`badge ${c ? 'ok' : 'warn'}`} title={c?.root ?? ''}>
-      {c ? `IBM MQ client: ${c.source}${c.version ? ` ${c.version}` : ''}` : 'IBM MQ client not found'}
-    </span>
+    <footer className="statusbar">
+      <span>{`v${status.version} · ${status.platform}`}</span>
+      {client ? (
+        <span className="ok" title={client.root}>{`IBM MQ client: ${client.source}${client.version ? ` ${client.version}` : ''}`}</span>
+      ) : (
+        <span className="warn">IBM MQ client not found</span>
+      )}
+    </footer>
   );
 }

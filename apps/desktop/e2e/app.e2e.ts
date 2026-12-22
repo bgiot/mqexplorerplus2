@@ -42,6 +42,9 @@ const menu = (...path: string[]) =>
     item.click();
   }, path);
 
+/** On macOS it is in the first menu, which has the name of the app (spec 10 §2). */
+const openSettings = () => menu(process.platform === 'darwin' ? '' : 'Edit', 'Settings');
+
 interface TestMessage {
   text?: string;
   base64?: string;
@@ -75,8 +78,13 @@ test.afterEach(async () => {
 });
 
 test('starts with the security baseline and reports the MQ client state (ARC-014, ARC-021)', async () => {
-  await expect(page.getByText('MQ Explorer Plus').first()).toBeVisible();
-  await expect(page.getByText(/IBM MQ client/u).first()).toBeVisible();
+  await expect(page).toHaveTitle('MQ Explorer Plus');
+  expect(await app.evaluate((electron) => electron.app.name)).toBe('MQ Explorer Plus');
+  const client = page.getByRole('contentinfo').getByText(/IBM MQ client/u);
+  await expect(client).toBeVisible();
+  // The version follows a little later (ARC-022).
+  const status = await page.evaluate(() => window.mqx.getStatus());
+  if (status.remoteClient) await expect(client).toHaveText(/: (?:bundled|installed) \d+(?:\.\d+){3}$/u, { timeout: 15_000 });
   // The page has no Node access and only the narrow API.
   const probe = await page.evaluate(() => ({
     require: typeof (globalThis as { require?: unknown }).require,
@@ -129,23 +137,28 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
 });
 
 test('switches between light, dark and system themes (SET-002)', async () => {
-  const theme = page.getByLabel('Theme');
+  const chooseTheme = async (theme: string) => {
+    await openSettings();
+    await page.getByLabel('Theme').selectOption(theme);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await theme.selectOption('dark');
+  await chooseTheme('dark');
   await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(true);
   expect(await background()).toBe('rgb(21, 24, 30)');
   await page.screenshot({ path: 'test-results/dark.png' });
-  await theme.selectOption('light');
+  await chooseTheme('light');
   await expect.poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(false);
   expect(await background()).toBe('rgb(246, 247, 249)');
   // Invalid values never reach nativeTheme.
   expect(await page.evaluate(() => window.mqx.getSettings().then(({ settings }) => window.mqx.saveSettings({ ...settings, theme: 'purple' as 'dark' })))).toMatchObject({ ok: false });
-  await theme.selectOption('system');
+  await chooseTheme('system');
   await expect.poll(() => page.evaluate(() => window.mqx.getSettings().then((s) => s.settings.theme))).toBe('system');
 });
 
 test('saves settings, applies them at once and keeps them (SET-001, SET-010)', async () => {
-  await page.getByRole('button', { name: 'Settings' }).click();
+  await openSettings();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
   const save = dialog.getByRole('button', { name: 'Save' });
   await dialog.getByLabel('Default port').fill('99999');
@@ -365,6 +378,12 @@ test.describe('against the developer queue manager', () => {
     await page.getByRole('button', { name: 'Invert' }).click();
     await expect(status).toContainText(/\b2 of \d+ selected/u);
     await expect(page.getByLabel('Select DEV.QUEUE.1')).not.toBeChecked();
+    await page.getByRole('button', { name: 'None', exact: true }).click();
+    await expect(status).toContainText('0 of 3 selected');
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'All', exact: true })).toBeDisabled();
+    await page.screenshot({ path: 'test-results/selection.png' });
+    await page.getByLabel('Select all shown').uncheck();
     await page.getByLabel('Select all shown').check();
     await expect(status).toContainText(/\b3 of \d+ selected/u);
     // Rows hidden by a filter do not count as selected.
@@ -378,7 +397,7 @@ test.describe('against the developer queue manager', () => {
     const before = await updated();
     await expect.poll(updated, { timeout: 10_000 }).not.toBe(before);
     await page.screenshot({ path: 'test-results/auto-refresh.png' });
-    await page.getByRole('button', { name: 'Settings' }).click();
+    await openSettings();
     await expect(status).not.toContainText('Auto refresh in');
     await page.keyboard.press('Escape');
     await expect(status).toContainText('Auto refresh in');
@@ -980,6 +999,6 @@ test.describe('against the developer queue manager', () => {
     });
     expect(killed).toBe(1);
     await expect(page.getByText('Connection lost.', { exact: false })).toBeVisible();
-    await expect(page.getByText('MQ Explorer Plus').first()).toBeVisible(); // the app itself keeps running
+    await expect(page.getByRole('tab', { name: 'Welcome' })).toBeVisible(); // the app itself keeps running
   });
 });

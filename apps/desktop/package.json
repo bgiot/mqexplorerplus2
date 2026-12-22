@@ -1,13 +1,15 @@
 {
   "name": "@mqx/desktop",
+  "productName": "MQ Explorer Plus",
   "version": "2.0.0-dev",
   "private": true,
   "description": "MQ Explorer Plus 2 desktop app",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "node scripts/run.mjs dev",
     "build": "electron-vite build",
-    "preview": "electron-vite preview",
+    "preview": "node scripts/run.mjs preview",
+    "icons": "electron scripts/make-icons.mjs",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "test:e2e": "playwright test"
   },

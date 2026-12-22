@@ -5,6 +5,7 @@ import { basename, join } from 'node:path';
 import { z } from 'zod';
 import { describeConnection, documentTitle, filterId, NO_FILTER, type EmptyProgress, type MessageSummary } from '@mqx/mq-core';
 import { formatDefinition, readDefinition } from '@mqx/parser';
+import iconPath from '../../build/icon.png?asset';
 import { Channels } from '../shared/channels.ts';
 import {
   BrowseNextSchema,
@@ -61,9 +62,13 @@ import { installMenu } from './menu.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
 import { SettingsStore } from './settings-store.ts';
-import { detectClients, type ClientState } from './status.ts';
+import { detectClients, installedVersion, type ClientState } from './status.ts';
 import { decodeTextFile, splitLines } from './text-file.ts';
 import { MqWorker, type RequestBody } from './workers.ts';
+
+/** SET-010: the data folder is not that of v1, and stays the same whatever the app is called. */
+if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'MQ Explorer Plus 2'));
+if (process.platform === 'win32') app.setAppUserModelId('be.dotconsulting.mqexplorerplus2');
 
 const rendererDir = join(__dirname, '../renderer');
 let clients: ClientState;
@@ -109,6 +114,34 @@ function settingsState(): SettingsState {
   };
 }
 
+/** ARC-022 */
+function updateAbout(): void {
+  const client = clients.status.remoteClient;
+  app.setAboutPanelOptions({
+    applicationName: app.name,
+    applicationVersion: app.getVersion(),
+    version: '',
+    copyright: '© Bertrand Giot',
+    credits: client ? `IBM MQ client ${client.version ?? ''} (${client.source})\n${client.root}` : 'IBM MQ client not found',
+    iconPath,
+  });
+}
+
+/** Finds the MQ clients. The version of an installed one follows later: asking for it can take a second. */
+function useClients(choice: Settings['mqClient']): void {
+  const found = detectClients(choice);
+  clients = found;
+  updateAbout();
+  if (!found.remote || found.status.remoteClient?.version) return;
+  void installedVersion(found.remote).then((version) => {
+    if (clients !== found || !found.status.remoteClient || !version) return;
+    found.status.remoteClient.version = version;
+    console.info(`IBM MQ client version ${version}`);
+    updateAbout();
+    mainWindow?.webContents.send(Channels.settingsChanged, settingsState()); // the page asks for the status again
+  });
+}
+
 /** Brings the window, the menu and the page in line with the stored settings (SET-001). */
 function settingsChanged(): void {
   // Drives prefers-color-scheme in the page and the native frame; 'system' follows OS changes live.
@@ -138,7 +171,7 @@ function saveSettings(settings: Settings): Promise<Result<null>> {
     console.error('Saving settings failed', e instanceof Error ? e.message : e);
     return Promise.resolve(fail('Failed to save settings.'));
   }
-  clients = detectClients(settings.mqClient); // open connections keep the client they started with
+  useClients(settings.mqClient); // open connections keep the client they started with
   settingsChanged();
   return Promise.resolve({ ok: true, value: null });
 }
@@ -427,7 +460,8 @@ function createMainWindow(): BrowserWindow {
     width: 1200,
     height: 800,
     show: false,
-    title: 'MQ Explorer Plus',
+    title: app.name,
+    ...(process.platform === 'darwin' ? {} : { icon: iconPath }), // macOS takes it from the app bundle
     // Match the page background so no white flash shows in dark mode before the page paints.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#15181e' : '#f6f7f9',
     webPreferences: {
@@ -469,7 +503,7 @@ if (inBackground && process.platform === 'darwin') app.setActivationPolicy('acce
 app.whenReady().then(() => {
   hardenSessions();
   store = new SettingsStore(app.getPath('userData'));
-  clients = detectClients(store.settings.mqClient);
+  useClients(store.settings.mqClient);
   settingsChanged(); // before the window, so it opens in the right theme
   console.info(
     `IBM MQ client: ${clients.status.remoteClient ? `${clients.status.remoteClient.source} at ${clients.status.remoteClient.root}` : 'not found'}; ` +

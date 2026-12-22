@@ -3,7 +3,12 @@ import { EBCDIC_CODE_PAGES, validateSettings } from '../shared/settings.ts';
 import type { ClientChoice, MqError, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { Dialog, Field, TextField, toNumber } from './form.tsx';
-import { THEMES } from './ThemeSelect.tsx';
+
+const THEMES: { value: Settings['theme']; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 /** Settings (spec 09 §1). Mounted only while open, so it always starts from the saved values. */
 export function SettingsDialog({ settings, onClose }: { settings: Settings; onClose: () => void }) {
