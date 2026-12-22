@@ -67,7 +67,6 @@ jobs:
           path: apps/desktop/test-results
 
   package:
-    needs: check
     uses: ./.github/workflows/package.yml
 
   audit:

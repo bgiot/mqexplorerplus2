@@ -475,6 +475,14 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
   await expect(document).toHaveCount(0);
 });
 
+/** Sends a signal to every MQ worker. Electron reports the serviceName option of a utilityProcess as the metric's `name`. */
+const signalWorkers = (signal: NodeJS.Signals): Promise<number> =>
+  app.evaluate(({ app: electronApp }, sent) => {
+    const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
+    for (const m of workers) process.kill(m.pid, sent);
+    return workers.length;
+  }, signal);
+
 test.describe('against the developer queue manager', () => {
   test.skip(!host, 'MQX_E2E_HOST not set');
 
@@ -965,6 +973,9 @@ test.describe('against the developer queue manager', () => {
       };
       await forward();
       await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
+      // A fast queue manager would be done before the next steps: once some are moved, hold the worker until Cancel.
+      await expect.poll(() => status.locator('progress').getAttribute('value'), { intervals: [20] }).toMatch(/^[1-9]/u);
+      expect(await signalWorkers('SIGSTOP')).toBe(1);
       await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
       // CON-061: closing the tab would stop it.
       await page.getByRole('button', { name: 'Close MQX.E2E.A@QM1' }).click();
@@ -972,6 +983,7 @@ test.describe('against the developer queue manager', () => {
       await expect(question).toContainText('An action is still running');
       await question.getByRole('button', { name: 'Keep open' }).click();
       await popup.getByRole('button', { name: 'Cancel' }).click();
+      await signalWorkers('SIGCONT');
       const notice = list.locator('.job-errors');
       await expect(notice).toContainText(/Stopped: \d+ of 12000 messages were moved to MQX\.E2E\.B/u);
       const moved = Number(/Stopped: (\d+)/u.exec(await notice.innerText())?.[1]);
@@ -1161,14 +1173,7 @@ test.describe('against the developer queue manager', () => {
   test('reports a crashed MQ worker as a lost connection (ARC-012)', async () => {
     await connect(adminPassword);
     await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
-    // Kill every utility process (the MQ worker) from the main process.
-    // Electron reports the utilityProcess serviceName option as the metric's `name`.
-    const killed = await app.evaluate(({ app: electronApp }) => {
-      const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
-      for (const m of workers) process.kill(m.pid);
-      return workers.length;
-    });
-    expect(killed).toBe(1);
+    expect(await signalWorkers('SIGTERM')).toBe(1);
     await expect(page.getByText('Connection lost.', { exact: false })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Welcome' })).toBeVisible(); // the app itself keeps running
   });
