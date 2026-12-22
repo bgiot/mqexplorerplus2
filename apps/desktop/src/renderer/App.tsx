@@ -7,6 +7,7 @@ import { Dialog, isDialogOpen } from './form.tsx';
 import { QueueManagerView } from './QueueManagerView.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
+import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
 import { Welcome, type FormStart } from './Welcome.tsx';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
@@ -25,6 +26,7 @@ export function App() {
   const [active, setActive] = useState<string | 'welcome'>('welcome');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
+  const [imported, setImported] = useState<ImportOutcome | undefined>();
   const [opening, setOpening] = useState<string | undefined>();
   /** An editor with changes that are not saved, about to be closed. */
   const [discarding, setDiscarding] = useState<OpenDocument | undefined>();
@@ -93,23 +95,32 @@ export function App() {
   const openRecent = async (recent: RecentConnection) => {
     if (opening !== undefined) return;
     const params = recentParams(recent);
-    if (params.kind === 'remote' && params.userId) {
+    const saved = state?.savedPasswords.includes(recent.id) ?? false;
+    if (params.kind === 'remote' && params.userId && !saved) {
       showForm({ recent });
       return;
     }
     setOpening(recent.id);
     const queue = recentQueue(recent);
-    const result = await window.mqx.openQueueManager({ params, filter: recentFilter(recent), target: queue === undefined ? 'queueManager' : 'queue' });
+    const result = await window.mqx.openQueueManager({ params, filter: recentFilter(recent), target: queue === undefined ? 'queueManager' : 'queue', useSaved: saved });
     const error = !result.ok ? result.error : queue === undefined ? undefined : await connectedForQueue(result.value, queue);
     setOpening(undefined);
-    if (error) showForm({ recent, error });
+    if (error) showForm({ recent, error, params });
     else if (result.ok && queue === undefined) opened(result.value);
+  };
+
+  const importV1 = async (choose: boolean) => {
+    const result = await window.mqx.importV1(choose);
+    if (result.ok && result.value === null) return;
+    setImported(result.ok ? (result.value ? { done: result.value } : undefined) : { error: result.error.message });
+    setActive('welcome');
   };
 
   const onCommand = useEffectEvent((command: MenuCommand) => {
     if (isDialogOpen()) return;
     if (command.type === 'settings') setSettingsOpen(true);
     else if (command.type === 'parserEditor') open({ kind: 'parserEditor', id: crypto.randomUUID(), title: NEW_PARSER, changed: false });
+    else if (command.type === 'importV1') void importV1(true);
     else if (command.type === 'open') showForm({ target: command.target, mode: command.mode });
     else {
       const recent = state?.recentConnections.find((r) => r.id === command.id);
@@ -182,7 +193,11 @@ export function App() {
                 {notice}
               </div>
             )}
+            {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
+            {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
             <Welcome
+              savedPasswords={state.savedPasswords}
+              cannotSavePasswords={state.cannotSavePasswords}
               status={status}
               settings={settings}
               recentConnections={recentConnections}

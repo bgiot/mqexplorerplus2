@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addRecent, describeRecent, toRecent } from '../shared/recent.ts';
+import { addRecent, describeRecent, recentParams, toRecent } from '../shared/recent.ts';
 import { DEFAULT_SETTINGS, validateSettings } from '../shared/settings.ts';
 import type { ConnectRequest } from '../shared/types.ts';
 import { SettingsStore } from './settings-store.ts';
@@ -63,6 +63,24 @@ describe('SettingsStore', () => {
     expect(again.recentConnections).toEqual([recent]);
     expect(readdirSync(dir)).toEqual(['settings.json']); // no temporary file left (SET-011)
     expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('top-secret');
+  });
+
+  it('keeps the TLS and advanced options, also without any password (CON-050 to CON-053)', () => {
+    const tls = { cipherSpec: 'ANY_TLS12_OR_HIGHER', keyRepository: '/k.kdb', keyRepositoryPassword: 'top-secret', certificateLabel: 'me', peerName: '', fips: false };
+    const base = { kind: 'remote', queueManager: 'QM1', userId: 'u', password: 'top-secret', reconnect: true, tls } as const;
+    const filter = { kind: 'prefix', prefix: '' } as const;
+    const exit = { name: 'amqrspin(SCY_NTLM)', data: '' };
+    const direct = toRecent({ params: { ...base, host: 'h', port: 1, channel: 'C', securityExit: exit }, filter }, 'a', at(1));
+    const ccdt = toRecent({ params: { ...base, ccdtUrl: 'https://host/dir/ccdt.json' }, filter }, 'b', at(1));
+    new SettingsStore(dir).update({ recentConnections: [direct, ccdt] });
+    const again = new SettingsStore(dir).recentConnections;
+    expect(again).toEqual([direct, ccdt]);
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('top-secret');
+    expect(again.map(recentParams)).toEqual([
+      { kind: 'remote', queueManager: 'QM1', userId: 'u', reconnect: true, tls: { cipherSpec: tls.cipherSpec, keyRepository: '/k.kdb', certificateLabel: 'me' }, host: 'h', port: 1, channel: 'C', securityExit: { name: exit.name } },
+      { kind: 'remote', queueManager: 'QM1', userId: 'u', reconnect: true, tls: { cipherSpec: tls.cipherSpec, keyRepository: '/k.kdb', certificateLabel: 'me' }, ccdtUrl: 'https://host/dir/ccdt.json' },
+    ]);
+    expect(again.map((r) => describeRecent(r).detail)).toEqual(['u@h:1/C · TLS', 'u@CCDT ccdt.json · TLS']);
   });
 
   it('fills in settings that an older file does not have', () => {

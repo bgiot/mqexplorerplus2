@@ -25,7 +25,6 @@
 - If the `ibmmq` version in use depends on a native Node addon, it must be built for Electron's Node ABI: run `electron-builder install-app-deps` (or `@electron/rebuild`) after install, and list the addon in `asarUnpack` so the `.node` file is loadable.
 - Resolve the client at startup (ARC-021) before starting any worker. On failure show the "IBM MQ client not found" screen; do not let a worker crash on load.
 - Show the detected client version and path in About and in the log (ARC-022).
-- The z/OS compatibility exit `mqxp_legacy_id` (spec 03 §5.5) is a separate native artefact built per platform in CI, signed with the app, and shipped outside the asar (`extraResources`) so the C client can load it by path.
 
 ## electron-builder
 

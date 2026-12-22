@@ -2,6 +2,7 @@
 export const Channels = {
   getStatus: 'app.getStatus',
   openQueueManager: 'qm.open',
+  chooseConnectionFile: 'qm.chooseFile',
   listObjects: 'qm.listObjects',
   describeObjects: 'qm.describeObjects',
   startBrowse: 'messages.startBrowse',
@@ -37,5 +38,7 @@ export const Channels = {
   clearRecentConnections: 'settings.clearRecent',
   chooseMqClientFolder: 'settings.chooseMqClientFolder',
   settingsChanged: 'settings.changed',
+  importV1: 'settings.importV1',
+  declineV1: 'settings.declineV1',
   menuCommand: 'app.menuCommand',
 } as const;

@@ -1,6 +1,7 @@
 # Prototype P-01: z/OS legacy identity exit
 
-Status: **to run** (needs a z/OS queue manager, so it can't run in CI). Spec: 03 §5.5, CON-075 to CON-080, Q-03.
+Status: **run against a distributed queue manager; the exit cannot do what v1's did.** Not run against z/OS, but the
+cause is in the client, before anything reaches the queue manager. Spec: 03 §5.5, CON-075 to CON-080, Q-03.
 
 ## Question
 
@@ -35,13 +36,26 @@ ID into `MQCD.MCAUserIdentifier`. v2 uses the C client through `ibmmq`. We need 
 
 ## Record
 
-| Target | Mode | Password | SEC_PARMS seen | MCAUSER | Result |
-| --- | --- | --- | --- | --- | --- |
-| z/OS | MCA | no | | | |
-| z/OS | REMOTE | no | | | |
-| z/OS | BOTH | no | | | |
-| z/OS | BOTH | yes | | | |
-| Distributed | BOTH | no | | | |
+macOS client 10.0.1 to QM1 10.0.1 (developer container), on a channel that trusts the client's user ID. December 2026.
 
-Then write the answer into CON-075 (which field), close Q-03's remaining unknown, and decide whether the exit ships as is
-(CON-076).
+| Target | Fields set by the exit | Password | SEC_PARMS seen | User ID received by the queue manager | Result |
+| --- | --- | --- | --- | --- | --- |
+| Distributed | none (no exit), no user ID typed | no | - | the OS user | Works (CON-040) |
+| Distributed | `MCAUserIdentifier`, `RemoteUserIdentifier`, `UserIdentifier`, each at INIT, INIT_SEC and SEC_PARMS | no | yes, with the typed user | **blank**; the channel would run as the listener's user | Typed user never arrives |
+| Distributed | any | empty, sent in MQCSP | yes | - | 2035; `MQCSP_AUTH_NONE` set by the exit does not help |
+| Distributed | any | yes | yes | from MQCSP | Works, and works the same without the exit |
+| z/OS | - | - | - | - | Not run: no z/OS queue manager available |
+
+## Answers
+
+1. Yes: `MQXR_SEC_PARMS` is driven on the client side, and has the user ID of the MQCSP.
+2. None of them. IBM documents that the client does not send the user ID when a client security exit is in use:
+   [Channel security exit programs](https://www.ibm.com/docs/en/SSFKSJ_9.4.0/develop/q028050_.html),
+   [user IDs for client connections](https://www.ibm.com/docs/SSFKSJ_9.4.0/secure/q010530_.html).
+   The .NET managed client, which v1 used, does send what the exit put in the channel definition.
+3. No.
+
+A send exit that rewrites the user ID in the network data could imitate v1, but depends on an undocumented format and
+could break with any MQ update. Not recommended. The supported ways are options A, B and C in spec 03 §5.5. Option B's
+mechanism (a certificate mapped to a user with `SSLPEERMAP`) and option A's (user ID and password in MQCSP) work in the
+integration tests against the distributed queue manager.

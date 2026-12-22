@@ -13,6 +13,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 | Default channel | `SYSTEM.ADMIN.SVRCONN` | required. v2 adds max 20 chars **[C]** | CON-010 |
 | Queue depth warning threshold | `80%` | required; `^\d+$` or `^\d{1,2}%$` or `^100%$` ("Can be expressed in absolute value or percentage") | EXP-030 |
 | Max recent connections | 10 | required, 1–20 ("Number of items shown in the recent connections list") | CON-031 |
+| Connection timeout (s) **[N]** | 60 | required, 5–600 | CON-053 |
 | EBCDIC code page | `CP500` | required; a supported EBCDIC code page | MSG-051, DMP-050 |
 
 - **SET-000 [C]** v1 shows the settings as a property grid with descriptions. v2 uses a regular form with the same descriptions as help text.
@@ -40,7 +41,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 
 ## 3. Import from v1 [N]
 
-- **SET-020 [N]** On first start on Windows, if the v1 file exists, offer to import it (settings and recent connections).
+- **SET-020 [N]** If the v1 file exists, offer to import it (settings and recent connections) until the user imports or declines. File → Import Settings of Version 1… imports a chosen file at any time, for example one copied from another computer. Values that v2 does not accept are left out and listed. Connections of v2 stay on top of the imported ones. v1's file is only read.
 - **SET-021 [N]** v1 XML layout to map:
 
 ```xml
@@ -70,10 +71,9 @@ type RecentConnection = {
   kind: 'localManager' | 'remoteManager' | 'localQueue' | 'remoteQueue';
   queueManager: string;
   filter?: { prefix?: string; queues?: string[] };
-  host?: string; port?: number; channel?: string; userId?: string;
+  host?: string; port?: number; channel?: string; userId?: string;   // no host, port, channel with a CCDT
   queue?: string;
-  tls?: TlsOptions; ccdtUrl?: string; securityExit?: ExitOptions;   // [N]
-  zosLegacyIdentity?: boolean;    // CON-077, set on v1 import by CON-079
+  tls?: TlsOptions; ccdtUrl?: string; securityExit?: ExitOptions; reconnect?: boolean;   // [N], never a password
   lastUsed: string;               // ISO date
 };
 ```

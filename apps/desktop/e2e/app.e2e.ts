@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,9 +18,9 @@ async function start() {
   // colorScheme: null keeps Playwright from forcing a light scheme, so the app's own theme switch is tested.
   app = await electron.launch({
     // The window may be behind others, or invisible: keep it running at full speed.
-    args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
+    args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--use-mock-keychain'],
     colorScheme: null,
-    env: { ...process.env, ELECTRON_RENDERER_URL: '', MQX_BACKGROUND: process.env['MQX_E2E_SHOW'] ? '' : '1' },
+    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: process.env['MQX_E2E_SHOW'] ? '' : '1' },
   });
   page = await app.firstWindow();
   // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
@@ -98,6 +98,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'changeChannel',
     'changeListener',
     'changeQueue',
+    'chooseConnectionFile',
     'chooseDumpSource',
     'chooseDumpTarget',
     'chooseMqClientFolder',
@@ -105,6 +106,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'chooseTextFile',
     'clearRecentConnections',
     'closeQueueManager',
+    'declineV1',
     'deleteMessages',
     'describeObjects',
     'emptyQueue',
@@ -115,6 +117,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'getQueueParser',
     'getSettings',
     'getStatus',
+    'importV1',
     'listObjects',
     'matchTexts',
     'onConnectionLost',
@@ -212,7 +215,7 @@ test('opens a recent connection from the list and the menu (CON-032)', async () 
   await page.getByRole('button', { name: /QMA/u }).click();
   await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMA');
   await expect(page.getByRole('textbox', { name: 'Name prefix' })).toHaveValue('APP.');
-  await expect(page.getByLabel('Password')).toBeFocused();
+  await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
   // Without one it connects at once; port 1 refuses, so the form opens with the reason (or no MQ client is there).
   await menu('File', 'Recent Connections', 'QMB');
   await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMB', { timeout: 60_000 });
@@ -234,6 +237,111 @@ const answerFileDialogs = (path: string) =>
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, path);
+
+test('checks the TLS and advanced options, and loads only exit libraries that were chosen (CON-050 to CON-052)', async () => {
+  const open = page.locator('form').getByRole('button', { name: 'Open' });
+  await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
+  await page.getByLabel('Host').fill('127.0.0.1');
+  await page.getByLabel('Port').fill('1');
+  await page.getByText('TLS and advanced options').click();
+  await page.getByLabel('Use TLS').check();
+  await expect(open).toBeDisabled();
+  await answerFileDialogs('/keys/client.kdb');
+  await page.getByRole('button', { name: 'Browse for Key repository' }).click();
+  await expect(page.getByLabel('Key repository', { exact: true })).toHaveValue('/keys/client.kdb');
+  await expect(open).toBeEnabled();
+  await page.getByLabel('Use a security exit').check();
+  await page.screenshot({ path: 'test-results/advanced.png', fullPage: true });
+  await page.getByLabel('Exit', { exact: true }).fill('/tmp/evil.so(Start)');
+  await open.click();
+  await expect(page.locator('form').getByRole('alert')).toContainText('Choose the security exit library');
+  // A CCDT replaces the address, and has the exits.
+  await page.getByLabel('Connect with a CCDT').check();
+  await expect(page.getByLabel('Host')).toHaveCount(0);
+  await expect(page.getByLabel('Use a security exit')).toHaveCount(0);
+  await expect(open).toBeDisabled();
+  // It can name exits as well, so one that was typed must be confirmed.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false });
+  });
+  await page.getByLabel('CCDT file or URL', { exact: true }).fill('https://evil.example/ccdt.json');
+  await open.click();
+  await expect(page.locator('form').getByRole('alert')).toContainText('The CCDT was not accepted');
+});
+
+test('offers the settings of version 1 once (SET-020, CON-079)', async () => {
+  await app.close();
+  const folder = join(userData, 'MQ Explorer Plus');
+  mkdirSync(folder);
+  writeFileSync(
+    join(folder, 'MQExplorerPlus.settings'),
+    '<mqexplorerplus><messages putPriority="12"/><connection port="1500"><recentList><remoteManager manager="QMV1" host="old" port="1414" channel="C" userid="RACF1" filter=""/></recentList></connection></mqexplorerplus>',
+  );
+  await start();
+  await page.screenshot({ path: 'test-results/v1-offer.png' });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  const message = page.getByRole('status').filter({ hasText: 'were imported' });
+  await expect(message).toContainText('with 1 recent connection.');
+  await expect(message).toContainText('for z/OS');
+  await message.getByRole('button', { name: '1 not imported' }).click();
+  await expect(message).toContainText('Put priority: 12');
+  await page.screenshot({ path: 'test-results/v1-imported.png' });
+  await expect(page.getByRole('button', { name: /QMV1/u })).toBeVisible();
+  await expect(page.getByLabel('Port')).toHaveValue('1500');
+  await app.close();
+  await start();
+  await expect(page.getByRole('button', { name: /QMV1/u })).toBeVisible();
+  await expect(page.getByText('MQ Explorer Plus 1 was used')).toHaveCount(0);
+});
+
+test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)', async () => {
+  const keys = process.env['MQX_E2E_TLS_DIR'];
+  test.skip(!host || !keys, 'needs a queue manager with TLS channels');
+  if (!host || !keys) return;
+  const fill = async () => {
+    await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
+    await page.getByLabel('Host').fill(host);
+    await page.getByLabel('Channel').fill('MQX.TLS');
+    await page.getByLabel('User ID').fill('admin');
+    await page.getByLabel('Password', { exact: true }).fill(adminPassword);
+  };
+  const open = page.locator('form').getByRole('button', { name: 'Open' });
+  await fill();
+  await open.click();
+  // Without TLS the channel refuses, and the form says what to do.
+  await expect(page.getByText('This channel wants TLS')).toBeVisible({ timeout: 30_000 });
+  await page.getByText('TLS and advanced options', { exact: false }).first().click();
+  await page.getByLabel('Use TLS').check();
+  await page.getByLabel('Key repository', { exact: true }).fill(join(keys, 'client.p12'));
+  await page.getByLabel('Key repository password').fill('mqx-test');
+  const state = await page.evaluate(() => window.mqx.getSettings());
+  const canSave = state.cannotSavePasswords === undefined;
+  if (canSave) await page.getByLabel('Remember password').check();
+  else await expect(page.getByLabel('Remember password')).toBeDisabled();
+  await open.click();
+  await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('DEV.QUEUE.1')).toBeVisible({ timeout: 30_000 });
+
+  // Nothing readable on disk, and nothing for the page.
+  const files = ['settings.json', ...(canSave ? ['secrets.bin'] : [])].map((f) => readFileSync(join(userData, f), 'utf8')).join();
+  expect(files).not.toContain(adminPassword);
+  expect(files).not.toContain('mqx-test');
+  expect(JSON.stringify(await page.evaluate(() => window.mqx.getSettings()))).not.toContain(adminPassword);
+
+  await app.close();
+  await start();
+  const recent = page.getByRole('button', { name: /QM1.*TLS/u });
+  await recent.click();
+  if (!canSave) {
+    await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
+    return;
+  }
+  // Opens at once, with the saved passwords.
+  await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('tab', { name: 'Welcome' }).click();
+  await page.getByRole('button', { name: 'Clear history' }).click();
+  await expect.poll(() => readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe('{"version":1,"entries":{}}');
+});
 
 test('edits, tries, saves and loads a parser definition (spec 07 §4)', async () => {
   await menu('Tools', 'Parser Editor');
@@ -317,7 +425,7 @@ test.describe('against the developer queue manager', () => {
     await page.getByLabel('Host').fill(host ?? '');
     await page.getByLabel('Channel').fill('DEV.ADMIN.SVRCONN');
     await page.getByLabel('User ID (optional)').fill('admin');
-    await page.getByLabel('Password').fill(password);
+    await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Open' }).click();
   }
 

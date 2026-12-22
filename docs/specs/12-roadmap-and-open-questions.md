@@ -10,8 +10,8 @@
 | M3 | Admin actions | Get/put inhibit, clear (delete/truncate), channel start/stop/reset/resolve, listener start/stop | Spec 04 actions |
 | M4 | Dump | Unload/load, validation, ID conversion, golden-file suite | Spec 06, DMP-060 green |
 | M5 | Parser | Engine, message list tab, editor with schema | Spec 07, v1 parser tests ported, results compared with the parser code of v1 |
-| M6 | Security & migration | TLS, CCDT, security exit, keychain secrets, v1 settings import, z/OS legacy identity exit built and signed for 3 platforms | CON-050–055, CON-075–079, SET-020; z/OS connection verified with options A and compatibility mode |
-| M7 | Release 2.0 | Installers with the bundled MQ client on Windows and Linux and its licence notices (ARC-041, ARC-045), signing/notarisation, user docs incl. "Connecting to z/OS" (CON-070), release notes with the compatibility-mode deprecation (CON-080) | All [P] requirements pass |
+| M6 | Security & migration | TLS, CCDT, security exit, keychain secrets, v1 settings import | CON-050–055, CON-079, SET-020. Not tested on z/OS: no z/OS queue manager is available (decided December 2026) |
+| M7 | Release 2.0 | Installers with the bundled MQ client on Windows and Linux and its licence notices (ARC-041, ARC-045), signing/notarisation, user docs incl. "Connecting to z/OS" (CON-070), release notes that say z/OS is not tested and that v1's login without a password is gone | All [P] requirements pass |
 | Later | Improvements | Message properties tab, column chooser, list CSV export, hex search, copy-forward, byte parser, auto-update, translations | [N] items not in M0–M7 |
 
 ## 2. Open questions
@@ -20,8 +20,8 @@
 |---|---|---|
 | Q-01 | ~~May the IBM MQ redistributable client be bundled in our installers?~~ **Decided:** yes on Windows x64 and Linux x64. IBM's MQ licences allow redistributing the client components; entitlement is on the queue manager side | See ARC-041 to ARC-045. Remaining checks in prototype P-02 (identity, SSPI, TLS, support status of `genmqpkg` output) |
 | Q-02 | Minimum IBM MQ C client version for `ibmmq` and for the features used (MQCSP, JSON CCDT, PEM key stores)? | Proposal: 9.2 minimum, 9.3+ recommended |
-| Q-03 | ~~Do we ship a C security exit that reproduces v1 `MCASecurityExit`?~~ **Decided:** yes, as an opt-in, deprecated "z/OS legacy identity" mode, while RACF CONNAUTH, certificates or CHLAUTH mapping are the documented targets | See spec 03 §5.5. Remaining unknown: which MQCD field to set (prototype P-01) |
-| Q-17 | Target release for removing compatibility mode | Proposal: 3.0, earlier if the z/OS teams have moved to option A or B |
+| Q-03 | ~~Do we ship a C security exit that reproduces v1 `MCASecurityExit`?~~ **Decided:** yes, as an opt-in, deprecated "z/OS legacy identity" mode, while RACF CONNAUTH, certificates or CHLAUTH mapping are the documented targets | **Changed, December 2026: no.** P-01 showed that such an exit cannot work with IBM's C client. Options A, B and C of spec 03 §5.5 replace it |
+| Q-17 | Target release for removing compatibility mode | No longer applies: compatibility mode is dropped (Q-03) |
 | Q-04 | Licence of v2 | v1 repo has an MIT `LICENSE` and an `EULA.rtf` referenced in file headers. Proposal: MIT, one licence file, update headers |
 | Q-05 | Code signing certificates (Windows, Apple Developer ID) | Needed for M7 |
 | Q-06 | Opt-in crash reporting? | Proposal: none in 2.0 |

@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
@@ -15,6 +16,7 @@ import {
   ChangeQueueSchema,
   ChooseDumpTargetSchema,
   ChooseParserSchema,
+  ConnectionFileSchema,
   ConnectRequestSchema,
   DeleteMessagesSchema,
   DescribeObjectsRequestSchema,
@@ -37,9 +39,11 @@ import {
   StartExportSchema,
   StopBrowseSchema,
 } from '../shared/schemas.ts';
-import { addRecent, toRecent } from '../shared/recent.ts';
+import { addRecent, isRemote, recentParams, secretKey, toRecent } from '../shared/recent.ts';
 import type {
   BrowseChunk,
+  ConnectionFile,
+  V1Import,
   ConnectRequest,
   DumpFile,
   DumpProgress,
@@ -61,6 +65,9 @@ import { CsvExports } from './exports.ts';
 import { installMenu } from './menu.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
+import { SecretStore, type Secrets } from './secrets.ts';
+import { readV1Settings } from './v1-settings.ts';
+import { DEFAULT_SETTINGS } from '../shared/settings.ts';
 import { SettingsStore } from './settings-store.ts';
 import { detectClients, installedVersion, type ClientState } from './status.ts';
 import { decodeTextFile, splitLines } from './text-file.ts';
@@ -73,14 +80,19 @@ if (process.platform === 'win32') app.setAppUserModelId('be.dotconsulting.mqexpl
 const rendererDir = join(__dirname, '../renderer');
 let clients: ClientState;
 let store: SettingsStore;
+let secrets: SecretStore;
 let mainWindow: BrowserWindow | undefined;
 
 interface OpenDocument {
   doc: QueueManagerDocument;
   worker: MqWorker;
-  /** How it was opened, for the recent connections. Without the password. */
+  /** How it was opened, for the recent connections. Without passwords. */
   origin: Pick<ConnectRequest, 'params' | 'filter'>;
+  /** What to save once this becomes a recent connection. */
+  toSave: SecretsToSave;
 }
+/** Undefined: leave what is saved as it is. Empty: forget it. */
+type SecretsToSave = Secrets | undefined;
 const documents = new Map<string, OpenDocument>();
 const csvExports = new CsvExports();
 
@@ -106,11 +118,27 @@ function handle<S extends z.ZodType, T>(
   });
 }
 
+/**
+ * CON-055. Linux without a keyring "encrypts" with a fixed key, which is no protection. Elsewhere the OS always has one;
+ * asking could make macOS show a keychain question at startup, so that waits until a password is really saved.
+ */
+function canSavePasswords(): boolean {
+  if (process.platform !== 'linux') return true;
+  return safeStorage.isEncryptionAvailable() && safeStorage.getSelectedStorageBackend() !== 'basic_text';
+}
+
+/** Where v1 keeps its settings (spec 09 §2). Windows only. */
+const localAppData = process.env['LOCALAPPDATA'];
+const v1File = localAppData ? join(localAppData, 'MQ Explorer Plus', 'MQExplorerPlus.settings') : undefined;
+
 function settingsState(): SettingsState {
   return {
     settings: store.settings,
     recentConnections: store.recentConnections,
     ...(store.notice ? { notice: store.notice } : {}),
+    savedPasswords: store.recentConnections.filter((r) => secrets.has(secretKey(recentParams(r)) ?? '')).map((r) => r.id),
+    ...(canSavePasswords() ? {} : { cannotSavePasswords: 'There is no keyring to keep passwords safe on this computer.' }),
+    v1Found: !store.v1Offered && v1File !== undefined && existsSync(v1File),
   };
 }
 
@@ -153,6 +181,11 @@ function settingsChanged(): void {
     send: (command) => mainWindow?.webContents.send(Channels.menuCommand, command),
     clearRecent: () => void clearRecentConnections(),
   });
+  try {
+    secrets.keepOnly(store.recentConnections.map((r) => secretKey(recentParams(r)) ?? ''));
+  } catch (e) {
+    console.error('Removing saved passwords failed', e instanceof Error ? e.message : e);
+  }
   mainWindow?.webContents.send(Channels.settingsChanged, settingsState());
 }
 
@@ -201,24 +234,144 @@ async function chooseMqClientFolder(): Promise<Result<string | null>> {
 }
 
 /** CON-030. A problem with the settings file must not fail the connection that was just opened. */
-function rememberConnection(request: Pick<ConnectRequest, 'params' | 'filter'>, queue?: string): void {
+function rememberConnection(request: Pick<ConnectRequest, 'params' | 'filter'>, toSave: SecretsToSave, queue?: string): void {
   try {
     const entry = toRecent(request, randomUUID(), new Date(), queue);
     store.update({ recentConnections: addRecent(store.recentConnections, entry, store.settings.maxRecentConnections) });
-    settingsChanged();
   } catch (e) {
     console.error('Saving the recent connection failed', e instanceof Error ? e.message : e);
   }
+  const key = secretKey(request.params);
+  if (toSave && key !== undefined && (canSavePasswords() || Object.keys(toSave).length === 0)) {
+    try {
+      secrets.set(key, toSave);
+    } catch (e) {
+      console.error('Saving the password failed', e instanceof Error ? e.message : e);
+    }
+  }
+  settingsChanged();
 }
 
 function withoutPassword(params: ConnectRequest['params']): ConnectRequest['params'] {
   if (params.kind === 'local') return params;
   const { password: _, ...rest } = params;
-  return rest;
+  if (!rest.tls) return rest;
+  const { keyRepositoryPassword: _k, ...tls } = rest.tls;
+  return { ...rest, tls };
+}
+
+/** Fills empty passwords in with the saved ones. */
+function withSavedPasswords(params: ConnectRequest['params']): ConnectRequest['params'] {
+  const key = secretKey(params);
+  if (params.kind === 'local' || key === undefined || !secrets.has(key)) return params;
+  const saved = secrets.get(key);
+  return {
+    ...params,
+    ...(params.userId && !params.password ? { password: saved.password } : {}),
+    ...(params.tls ? { tls: { ...params.tls, keyRepositoryPassword: params.tls.keyRepositoryPassword || saved.keyRepositoryPassword } } : {}),
+  };
+}
+
+/** Exit libraries the user picked in the native dialog. The page cannot make the app load another one (ARC-014). */
+const pickedExits = new Set<string>();
+/** CCDTs the user picked or confirmed: a CCDT can name exit libraries too. */
+const trustedCcdts = new Set<string>();
+
+async function mayUseCcdt(url: string): Promise<boolean> {
+  if (trustedCcdts.has(url) || store.recentConnections.some((r) => isRemote(r) && r.ccdtUrl === url)) return true;
+  if (!mainWindow) return false;
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    message: 'Use this CCDT?',
+    detail: `${url}\n\nA CCDT decides where the app connects, and can make it load exit libraries. Use only one you trust.`,
+    buttons: ['Use It', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response !== 0) return false;
+  trustedCcdts.add(url);
+  return true;
+}
+
+/** A name without a folder is one of the MQ installation, found on its exit path. */
+function mayLoadExit(name: string): boolean {
+  const library = name.replace(/\([^()]*\)$/u, '');
+  if (!/[\\/]/u.test(library) || pickedExits.has(library)) return true;
+  return store.recentConnections.some((r) => isRemote(r) && r.ccdtUrl === undefined && r.securityExit?.name === name);
+}
+
+const CONNECTION_FILES: Record<ConnectionFile, { title: string; filters: Electron.FileFilter[] }> = {
+  keyRepository: { title: 'Key repository', filters: [{ name: 'Key repositories', extensions: ['kdb', 'p12', 'pfx'] }] },
+  ccdt: { title: 'Client channel definition table', filters: [{ name: 'CCDT', extensions: ['json', 'tab'] }] },
+  securityExit: { title: 'Security exit library', filters: [] },
+};
+
+async function chooseConnectionFile(kind: ConnectionFile): Promise<Result<string | null>> {
+  if (!mainWindow) return fail('No window');
+  const { title, filters } = CONNECTION_FILES[kind];
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, { title, properties: ['openFile'], filters: [...filters, { name: 'All files', extensions: ['*'] }] });
+  const path = filePaths[0];
+  if (path === undefined) return { ok: true, value: null };
+  if (kind === 'securityExit') pickedExits.add(path);
+  if (kind === 'ccdt') trustedCcdts.add(path);
+  return { ok: true, value: path };
+}
+
+async function importV1(choose: boolean): Promise<Result<V1Import | null>> {
+  if (!mainWindow) return fail('No window');
+  let path = v1File;
+  if (choose) {
+    const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: 'Import settings of MQ Explorer Plus 1',
+      message: 'Choose MQExplorerPlus.settings',
+      ...(v1File && existsSync(v1File) ? { defaultPath: v1File } : {}),
+      properties: ['openFile'],
+      filters: [
+        { name: 'Settings', extensions: ['settings'] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    });
+    path = filePaths[0];
+    if (path === undefined) return { ok: true, value: null };
+  }
+  if (path === undefined) return fail('The settings of version 1 were not found');
+  try {
+    if ((await stat(path)).size > MAX_V1_BYTES) return fail('This file is too large for a settings file');
+    const v1 = readV1Settings(decodeTextFile(await readFile(path)), DEFAULT_SETTINGS, new Date());
+    const settings = { ...store.settings, ...v1.settings };
+    // Those of v2 stay on top.
+    let recentConnections = v1.recentConnections;
+    for (const r of [...store.recentConnections].reverse()) recentConnections = addRecent(recentConnections, r, Number.MAX_SAFE_INTEGER);
+    store.update({ settings, recentConnections, v1Offered: true });
+    settingsChanged();
+    const kept = new Set(store.recentConnections.map((r) => r.id));
+    const imported = v1.recentConnections.filter((r) => kept.has(r.id)).length;
+    return { ok: true, value: { recentConnections: imported, skipped: v1.skipped, withUserId: v1.withUserId } };
+  } catch (e) {
+    return fileError('The settings of version 1 could not be imported', e);
+  }
+}
+const MAX_V1_BYTES = 5_000_000;
+
+function declineV1(): Promise<Result<null>> {
+  try {
+    store.update({ v1Offered: true });
+  } catch (e) {
+    return Promise.resolve(fileError('Failed to save settings.', e));
+  }
+  settingsChanged();
+  return Promise.resolve({ ok: true, value: null });
 }
 
 async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
-  const { params, filter } = request;
+  const { filter, remember } = request;
+  const params = request.useSaved ? withSavedPasswords(request.params) : request.params;
+  if (params.kind === 'remote' && params.ccdtUrl === undefined && params.securityExit && !mayLoadExit(params.securityExit.name)) {
+    return fail('Choose the security exit library with the Browse button.');
+  }
+  if (params.kind === 'remote' && params.ccdtUrl !== undefined && !(await mayUseCcdt(params.ccdtUrl))) {
+    return fail('The CCDT was not accepted.');
+  }
   const location = params.kind === 'local' ? clients.local : clients.remote;
   if (!location) {
     return fail(params.kind === 'local' ? 'No local IBM MQ installation was found' : 'IBM MQ client not found');
@@ -232,13 +385,18 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
   });
 
   console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
-  const result = await worker.request({ type: 'connect', params });
+  const { connectTimeout } = store.settings;
+  const result = await worker.request({ type: 'connect', params }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
   if (!result.ok) {
-    await worker.stop();
+    worker.kill();
     return result;
   }
+  const tlsPassword = params.kind === 'remote' ? params.tls?.keyRepositoryPassword : undefined;
+  const toSave: SecretsToSave =
+    remember === undefined ? undefined : remember && params.kind === 'remote' ? { password: params.password, keyRepositoryPassword: tlsPassword } : {};
+  const origin = { params: withoutPassword(params), filter };
   const info = result.value as QueueManagerInfo;
-  if (request.target === 'queueManager') rememberConnection(request);
+  if (request.target === 'queueManager') rememberConnection(origin, toSave);
 
   // CON-014: the same connection and filter activates the existing document.
   for (const open of documents.values()) {
@@ -249,7 +407,7 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
   }
 
   const doc: QueueManagerDocument = { connectionId, title: documentTitle(info.name, filter), info, filter };
-  documents.set(connectionId, { doc, worker, origin: { params: withoutPassword(params), filter: NO_FILTER } });
+  documents.set(connectionId, { doc, worker, origin: { ...origin, filter: NO_FILTER }, toSave });
   return { ok: true, value: doc };
 }
 
@@ -268,7 +426,7 @@ async function askWorker<T>(connectionId: string, body: RequestBody): Promise<Re
 
 function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {
   const open = documents.get(connectionId);
-  if (open) rememberConnection(open.origin, queue);
+  if (open) rememberConnection(open.origin, open.toSave, queue);
   return Promise.resolve({ ok: true, value: null });
 }
 
@@ -503,6 +661,7 @@ if (inBackground && process.platform === 'darwin') app.setActivationPolicy('acce
 app.whenReady().then(() => {
   hardenSessions();
   store = new SettingsStore(app.getPath('userData'));
+  secrets = new SecretStore(app.getPath('userData'), safeStorage);
   useClients(store.settings.mqClient);
   settingsChanged(); // before the window, so it opens in the right theme
   console.info(
@@ -515,6 +674,9 @@ app.whenReady().then(() => {
     return clients.status;
   });
   handle(Channels.openQueueManager, ConnectRequestSchema, openQueueManager);
+  handle(Channels.chooseConnectionFile, ConnectionFileSchema, chooseConnectionFile);
+  handle(Channels.importV1, z.boolean(), importV1);
+  handle(Channels.declineV1, z.undefined(), declineV1);
   handle(Channels.listObjects, ListObjectsRequestSchema, (r) => listObjects(r.connectionId, r.kind));
   handle(Channels.describeObjects, DescribeObjectsRequestSchema, (r) =>
     askWorker<ObjectRows[ObjectKind][]>(r.connectionId, { type: 'describe', kind: r.kind, names: r.names }),

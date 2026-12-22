@@ -1,5 +1,7 @@
 import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from '@mqx/mq-core';
 import type {
+  ConnectionFile,
+  V1Import,
   AppStatus,
   BrowseChunk,
   BrowseRequest,
@@ -27,6 +29,8 @@ import type {
 export interface MqxApi {
   getStatus(): Promise<AppStatus>;
   openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>>;
+  /** Native file dialog; null when cancelled. An exit library outside the MQ folders can only be used when chosen here. */
+  chooseConnectionFile(kind: ConnectionFile): Promise<Result<string | null>>;
   listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>>;
   /** Details of up to MAX_DESCRIBE_NAMES objects, one row per name in the same order (EXP-001). */
   describeObjects<K extends ObjectKind>(connectionId: string, kind: K, names: string[]): Promise<Result<ObjectRows[K][]>>;
@@ -87,6 +91,10 @@ export interface MqxApi {
   clearRecentConnections(): Promise<Result<null>>;
   /** Native folder dialog for a custom MQ client; null when cancelled. */
   chooseMqClientFolder(): Promise<Result<string | null>>;
+  /** Imports settings and recent connections of v1 (SET-020), from its usual place or a chosen file; null when cancelled. */
+  importV1(choose: boolean): Promise<Result<V1Import | null>>;
+  /** Do not offer it again. */
+  declineV1(): Promise<Result<null>>;
   onSettingsChanged(listener: (state: SettingsState) => void): () => void;
   onMenuCommand(listener: (command: MenuCommand) => void): () => void;
   /** Called when a connection's MQ worker stops unexpectedly (ARC-012). Returns an unsubscribe function. */

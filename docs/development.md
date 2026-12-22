@@ -48,6 +48,11 @@ first start of MQ takes a few minutes.
 To use the container from the app on your machine, start only `mq` and connect to `localhost:1414`, channel
 `DEV.ADMIN.SVRCONN`, user `admin`, password `passw0rd-admin` (or `MQX_IT_ADMIN_PASSWORD`).
 
+The image of the queue manager (`Dockerfile.mq`) also has two TLS channels, `MQX.TLS` (user and password) and `MQX.MTLS`
+(client certificate, label `client`), and test keys in `/mqx-tls` (password `mqx-test`). To run the TLS tests outside the
+containers, copy that folder out with `docker cp` and point `MQX_IT_TLS_DIR` (integration) or `MQX_E2E_TLS_DIR`
+(end-to-end) at it; without it they are skipped.
+
 ## Layout
 
 | Path | Contents |
@@ -60,6 +65,6 @@ To use the container from the app on your machine, start only `mq` and connect t
 | `apps/desktop/src/mq-worker` | Utility process, one per connection (ARC-010) |
 | `apps/desktop/src/preload` | The `window.mqx` bridge |
 | `apps/desktop/src/renderer` | React UI |
-| `native/mqxp-legacy-id` | Draft z/OS legacy identity exit for prototype P-01 |
+| `native/mqxp-legacy-id` | Exit of prototype P-01, which showed that it cannot work; not part of the app |
 
 Architecture rules are in `.claude/skills/electron-architecture` and `docs/specs/02-architecture.md`.

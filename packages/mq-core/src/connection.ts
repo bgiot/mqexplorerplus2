@@ -4,17 +4,51 @@ export interface LocalConnectionParams {
   queueManager: string;
 }
 
-/** MQ client connection over TCP (CON-002). */
-export interface RemoteConnectionParams {
-  kind: 'remote';
-  queueManager: string;
+/** CON-050 */
+export interface TlsOptions {
+  /** SSLCIPH. Empty only with a CCDT, which has its own. */
+  cipherSpec: string;
+  /** Path of a key repository: .kdb with stash file, or .p12. */
+  keyRepository: string;
+  keyRepositoryPassword?: string | undefined;
+  certificateLabel?: string | undefined;
+  /** SSLPEER: what the certificate of the queue manager must say. */
+  peerName?: string | undefined;
+  fips?: boolean | undefined;
+}
+
+/** CON-052 */
+export interface SecurityExitOptions {
+  /** Library and entry point, for example `amqrspin(SCY_NTLM)`. */
+  name: string;
+  data?: string | undefined;
+}
+
+export interface DirectAddress {
   host: string;
   port: number;
   channel: string;
-  /** When set, sent with the password in MQCSP (CON-041). Empty or absent: the OS user flows (CON-040). */
-  userId?: string;
-  password?: string;
+  securityExit?: SecurityExitOptions | undefined;
+  ccdtUrl?: undefined;
 }
+
+/** CON-051: the client channel definition table says where to connect. */
+export interface CcdtAddress {
+  /** URL (file, http, https, ftp) or path. */
+  ccdtUrl: string;
+}
+
+/** MQ client connection over TCP (CON-002). */
+export type RemoteConnectionParams = {
+  kind: 'remote';
+  queueManager: string;
+  /** When set, sent with the password in MQCSP (CON-041). Empty or absent: the OS user flows (CON-040). */
+  userId?: string | undefined;
+  password?: string | undefined;
+  tls?: TlsOptions | undefined;
+  /** CON-053: the MQ client reconnects by itself, to the same queue manager. */
+  reconnect?: boolean | undefined;
+} & (DirectAddress | CcdtAddress);
 
 export type ConnectionParams = LocalConnectionParams | RemoteConnectionParams;
 
@@ -44,18 +78,24 @@ export interface QueueManagerInfo {
   channel?: string;
 }
 
-/** CON-014: `NAME/localhost` or `NAME/host/port/channel/userId`. */
+/** CON-014: `NAME/localhost`, `NAME/host/port/channel/userId` or `NAME/ccdt/url/userId`. */
 export function queueManagerUniqueId(params: ConnectionParams, actualName: string): string {
   if (params.kind === 'local') return `${actualName}/localhost`;
-  return [actualName, params.host, params.port, params.channel, params.userId ?? ''].join('/');
+  const address = params.ccdtUrl === undefined ? [params.host, params.port, params.channel] : ['ccdt', params.ccdtUrl];
+  return [actualName, ...address, params.userId ?? ''].join('/');
 }
 
 /** CON-016: `QMNAME (local)` or `QMNAME (userId@host:port/channel)`, `<nobody>` without a user ID. */
 export function connectionInfo(params: ConnectionParams, actualName: string): string {
   if (params.kind === 'local') return `${actualName} (local)`;
   const user = params.userId ? params.userId : '<nobody>';
-  return `${actualName} (${user}@${params.host}:${params.port}/${params.channel})`;
+  return `${actualName} (${user}@${addressText(params)})`;
 }
+
+export const addressText = (address: DirectAddress | CcdtAddress): string =>
+  address.ccdtUrl === undefined
+    ? `${address.host}:${address.port}/${address.channel}`
+    : `CCDT ${address.ccdtUrl.split(/[\\/]/u).findLast((part) => part !== '') ?? ''}`;
 
 /** Text without secrets, for logs (NFR-021). */
 export function describeConnection(params: ConnectionParams): string {

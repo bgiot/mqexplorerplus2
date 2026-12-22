@@ -8,18 +8,37 @@ import type { QueueParser, RecentConnection, Settings } from './types.ts';
 
 const mqName = z.string().max(48);
 
-export const ConnectionParamsSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('local'), queueManager: mqName }),
-  z.object({
-    kind: z.literal('remote'),
-    queueManager: mqName,
-    host: z.string().min(1).max(255),
-    port: z.number().int().min(1).max(65535),
-    channel: z.string().min(1).max(20),
-    userId: z.string().max(1024).optional(),
-    password: z.string().max(1024).optional(),
-  }),
-]);
+const secret = z.string().max(1024).optional();
+const savedTls = {
+  cipherSpec: z.string().max(32),
+  keyRepository: z.string().min(1).max(256),
+  certificateLabel: z.string().max(64).optional(),
+  peerName: z.string().max(1024).optional(),
+  fips: z.boolean().optional(),
+};
+const directAddress = {
+  host: z.string().min(1).max(255),
+  port: z.number().int().min(1).max(65535),
+  channel: z.string().min(1).max(20),
+  securityExit: z.object({ name: z.string().min(1).max(128), data: z.string().max(32).optional() }).optional(),
+  ccdtUrl: z.undefined().optional(),
+};
+const ccdtAddress = { ccdtUrl: z.string().min(1).max(2048) };
+const remoteOptions = { userId: z.string().max(1024).optional(), reconnect: z.boolean().optional() };
+const remoteParams = {
+  kind: z.literal('remote'),
+  queueManager: mqName,
+  ...remoteOptions,
+  password: secret,
+};
+const DirectParamsSchema = z.object({
+  ...remoteParams,
+  ...directAddress,
+  tls: z.object({ ...savedTls, cipherSpec: savedTls.cipherSpec.min(1), keyRepositoryPassword: secret }).optional(),
+});
+const CcdtParamsSchema = z.object({ ...remoteParams, ...ccdtAddress, tls: z.object({ ...savedTls, keyRepositoryPassword: secret }).optional() });
+
+export const ConnectionParamsSchema = z.union([z.object({ kind: z.literal('local'), queueManager: mqName }), DirectParamsSchema, CcdtParamsSchema]);
 
 export const ObjectNameFilterSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prefix'), prefix: mqName }),
@@ -30,7 +49,10 @@ export const ConnectRequestSchema = z.object({
   params: ConnectionParamsSchema,
   filter: ObjectNameFilterSchema,
   target: z.enum(['queueManager', 'queue']),
+  useSaved: z.boolean().optional(),
+  remember: z.boolean().optional(),
 });
+export const ConnectionFileSchema = z.enum(['keyRepository', 'ccdt', 'securityExit']);
 export const ConnectionIdSchema = z.string().uuid();
 export const ObjectKindSchema = z.enum(['queues', 'channels', 'listeners']);
 export const ThemeSchema = z.enum(['system', 'light', 'dark']);
@@ -195,6 +217,7 @@ export const SettingsSchema: z.ZodType<Settings> = z
     browseLimit: z.number().default(DEFAULT_SETTINGS.browseLimit),
     ebcdicCodePage: z.string().default(DEFAULT_SETTINGS.ebcdicCodePage),
     putPriority: z.number().default(DEFAULT_SETTINGS.putPriority),
+    connectTimeout: z.number().default(DEFAULT_SETTINGS.connectTimeout),
     mqClient: ClientChoiceSchema.default(DEFAULT_SETTINGS.mqClient),
     theme: ThemeSchema.default(DEFAULT_SETTINGS.theme),
   })
@@ -206,17 +229,16 @@ const recentBase = {
   filter: z.union([z.strictObject({ prefix: mqName }), z.strictObject({ queues: z.array(mqName.min(1)).min(1) })]),
   lastUsed: z.string(),
 };
-const remoteAddress = {
-  host: z.string().min(1),
-  port: z.number().int(),
-  channel: z.string().min(1),
-  userId: z.string().optional(),
-};
-const RecentConnectionSchema: z.ZodType<RecentConnection> = z.discriminatedUnion('kind', [
+const savedRemote = { ...remoteOptions, tls: z.object(savedTls).optional() };
+const savedDirect = { ...recentBase, ...savedRemote, ...directAddress };
+const savedCcdt = { ...recentBase, ...savedRemote, ...ccdtAddress };
+export const RecentConnectionSchema: z.ZodType<RecentConnection> = z.union([
   z.object({ ...recentBase, kind: z.literal('localManager') }),
   z.object({ ...recentBase, kind: z.literal('localQueue'), queue: queueName }),
-  z.object({ ...recentBase, ...remoteAddress, kind: z.literal('remoteManager') }),
-  z.object({ ...recentBase, ...remoteAddress, kind: z.literal('remoteQueue'), queue: queueName }),
+  z.object({ ...savedDirect, kind: z.literal('remoteManager') }),
+  z.object({ ...savedDirect, kind: z.literal('remoteQueue'), queue: queueName }),
+  z.object({ ...savedCcdt, kind: z.literal('remoteManager') }),
+  z.object({ ...savedCcdt, kind: z.literal('remoteQueue'), queue: queueName }),
 ]);
 
 /** settings.json (SET-010). */
@@ -225,6 +247,7 @@ export const SettingsFileSchema = z.object({
   settings: SettingsSchema,
   recentConnections: z.array(RecentConnectionSchema).default([]),
   queueParsers: z.array(QueueParserSchema).default([]),
+  v1Offered: z.boolean().default(false),
 });
 
 export const MqErrorSchema = z.object({
