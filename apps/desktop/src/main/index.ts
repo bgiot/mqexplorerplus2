@@ -11,9 +11,11 @@ import {
   ChangeChannelSchema,
   ChangeListenerSchema,
   ChangeQueueSchema,
+  ChooseDumpTargetSchema,
   ConnectRequestSchema,
   DeleteMessagesSchema,
   DescribeObjectsRequestSchema,
+  DumpJobSchema,
   EmptyQueueSchema,
   ExportMessagesSchema,
   FinishExportSchema,
@@ -25,6 +27,7 @@ import {
   ReadMessageSchema,
   SettingsSchema,
   StartBrowseSchema,
+  StartDumpSchema,
   StartExportSchema,
   StopBrowseSchema,
 } from '../shared/schemas.ts';
@@ -32,6 +35,9 @@ import { addRecent, toRecent } from '../shared/recent.ts';
 import type {
   BrowseChunk,
   ConnectRequest,
+  DumpFile,
+  DumpProgress,
+  DumpRequest,
   ExportProgress,
   MessageBody,
   ObjectKind,
@@ -269,6 +275,44 @@ async function startExport(suggestedName: string, includeHex: boolean): Promise<
   }
 }
 
+const DUMP_FILTERS = [
+  { name: 'Queue dump', extensions: ['qdump'] },
+  { name: 'All files', extensions: ['*'] },
+];
+/** Dump files the user chose. The page only knows their ids, so it cannot make the app read or write another file. */
+const dumpFiles = new Map<string, { path: string; use: 'write' | 'read' }>();
+
+function rememberDumpFile(path: string | undefined, use: 'write' | 'read'): Result<DumpFile | null> {
+  if (!path) return { ok: true, value: null };
+  const fileId = randomUUID();
+  dumpFiles.set(fileId, { path, use });
+  return { ok: true, value: { fileId, name: basename(path) } };
+}
+
+async function chooseDumpTarget(suggestedName: string): Promise<Result<DumpFile | null>> {
+  if (!mainWindow) return fail('No window');
+  const { filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Create Dump',
+    defaultPath: join(app.getPath('documents'), `${suggestedName.replaceAll(/[^\w.%-]/gu, '_')}.qdump`),
+    filters: DUMP_FILTERS,
+  });
+  return rememberDumpFile(filePath, 'write');
+}
+
+async function chooseDumpSource(): Promise<Result<DumpFile | null>> {
+  if (!mainWindow) return fail('No window');
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Load Dump', properties: ['openFile'], filters: DUMP_FILTERS });
+  return rememberDumpFile(filePaths[0], 'read');
+}
+
+async function startDump(connectionId: string, { fileId, ...request }: DumpRequest): Promise<Result<string>> {
+  const file = dumpFiles.get(fileId);
+  if (!file || file.use !== (request.type === 'unload' ? 'write' : 'read')) return fail('Choose the dump file first');
+  const jobId = randomUUID();
+  const started = await askWorker<null>(connectionId, { type: 'startDump', jobId, request: { ...request, path: file.path } });
+  return started.ok ? { ok: true, value: jobId } : started;
+}
+
 function fileError(message: string, e: unknown): Result<never> {
   console.error(message, e instanceof Error ? e.message : e);
   const code = e instanceof Error && 'code' in e ? ` (${String(e.code)})` : '';
@@ -342,6 +386,7 @@ function createMainWindow(): BrowserWindow {
     mainWindow = undefined;
     for (const { worker } of documents.values()) void worker.stop();
     documents.clear();
+    dumpFiles.clear();
     void csvExports.abandonAll();
   });
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
@@ -398,6 +443,11 @@ app.whenReady().then(() => {
   handle(Channels.startExport, StartExportSchema, (r) => startExport(r.suggestedName, r.includeHex));
   handle(Channels.exportMessages, ExportMessagesSchema, (r) => exportMessages(r.exportId, r.connectionId, r.queue, r.messages));
   handle(Channels.finishExport, FinishExportSchema, (r) => finishExport(r.exportId, r.save));
+  handle(Channels.chooseDumpTarget, ChooseDumpTargetSchema, (r) => chooseDumpTarget(r.suggestedName));
+  handle(Channels.chooseDumpSource, z.undefined(), chooseDumpSource);
+  handle(Channels.startDump, StartDumpSchema, (r) => startDump(r.connectionId, r.request));
+  handle(Channels.stepDump, DumpJobSchema, (r) => askWorker<DumpProgress>(r.connectionId, { type: 'stepDump', jobId: r.jobId }));
+  handle(Channels.stopDump, DumpJobSchema, (r) => askWorker<DumpProgress>(r.connectionId, { type: 'stopDump', jobId: r.jobId }));
   handle(Channels.closeQueueManager, ConnectionIdSchema, closeQueueManager);
   ipcMain.handle(Channels.getSettings, (event) => {
     assertTrustedSender(event, appOrigin(rendererDir));

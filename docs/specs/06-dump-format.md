@@ -4,13 +4,16 @@ v1 writes and reads the text format of IBM SupportPac MO03 **qload**, which is t
 
 ## 1. File format
 
-The file is line oriented text. v1 writes it as UTF-8 without BOM and reads it as UTF-8 (BOM tolerated).
+The file is line oriented text. v1 writes it as UTF-8 without BOM and reads it as UTF-8 (BOM tolerated). v2 works on bytes: what is in the MQMD text fields and in `S` and `T` lines goes through unchanged, whatever its character set.
 
 ### 1.1 General rules
 
 - **DMP-001 [P]** Lines that are empty, whitespace-only, or start with `*` are comments and are ignored when reading.
 - **DMP-002 [P]** A message is: an optional `N` line, zero or more attribute lines (`A`), then one or more data lines (`X`, `S`, `T`). The next `A` or `N` line starts a new message.
 - **DMP-003 [P]** The first character of a line is the record type. Any other first character where a record is expected is an error ("Expected message attribute at line n" / "Expected message at line n").
+
+- **DMP-004 [C]** Without attribute lines each message starts with an `N` line, as `dmpmqmsg` writes it. v1 left it out, and could not read its own file back.
+- **DMP-007 [C]** Lines end with LF on every platform. v1 (Windows) wrote CR LF, which `dmpmqmsg` on Linux rejects ("Expected message attribute at line 4", checked with 10.0.1). v1 and v2 read both.
 
 ### 1.2 Header (written when "write header" is on)
 
@@ -61,10 +64,10 @@ Format: `A <CODE> <value>` (code at columns 3–5, value from column 7). A line 
 | MSF | MsgFlags | int | |
 | ORL | OriginalLength | int | |
 
-- **DMP-010 [P]** Text values are written trimmed of trailing NULs (v1 `ToString(encoding).TrimEnd('\0')`) and, on read, NUL-padded to the field length. v1 encodes text fields as UTF-8; v2 MUST do the same so round trips are identical.
+- **DMP-010 [P]** Text values are written trimmed of trailing NULs (v1 `ToString(encoding).TrimEnd('\0')`) and, on read, NUL-padded to the field length. v1 encodes text fields as UTF-8; v2 MUST do the same so round trips are identical. Known limit: the `ibmmq` binding hands these fields over as UTF-8 text, so bytes that are not UTF-8 in ApplIdentityData, ApplOriginData and the names are already changed when v2 reads a message from a queue. Loading a file is not affected.
 - **DMP-011 [P]** Integers are decimal, invariant culture. A value that does not parse is an error ("Invalid message attribute value on line n").
 - **DMP-012 [P]** "Write message descriptor" off → no `A` lines are written; messages load with a default MQMD.
-- **DMP-013 [N]** `dmpmqmsg` can also write message property lines. v2 MUST at least skip unknown property records it can detect (Q-12) and SHOULD support them when properties are implemented (MSG-036).
+- **DMP-013 [N]** `dmpmqmsg` can also write message property lines. v2 MUST at least skip unknown property records it can detect (Q-12) and SHOULD support them when properties are implemented (MSG-036). `dmpmqmsg` 10.0.1 was seen to write no such lines: properties come as an MQRFH2 header in the body, and v2 does the same (DMP-037). So an unknown record type stays an error.
 
 ### 1.4 Data lines
 
@@ -72,7 +75,7 @@ Format: `A <CODE> <value>` (code at columns 3–5, value from column 7). A line 
 |---|---|---|
 | `X` | `X <hex>[ <anything>]` | Hex bytes. Leading spaces after `X` are skipped; reading stops at the first space, so an ASCII column after the hex is ignored. Upper or lower case hex accepted; an invalid digit is an error ("Badly formed HEX string on line n") |
 | `S` | `S "<text>"` or `S <text>` | String bytes. Quoted form: `~"` is `"` and `~~` is `~`; any other `~x` is an error ("Unexpected escape sequence on line n"); text ends at the closing quote. Unquoted form: text up to the last non-space character |
-| `T` | `T <text>` | Text from column 3 to end of line, written as is (v1 uses `WriteString`, i.e. the message CCSID) |
+| `T` | `T <text>` | Text from column 3 to end of line, written as is (v1 uses `WriteString`, i.e. the message CCSID; v2 takes the bytes of the file) **[C]** |
 
 - **DMP-015 [P]** Data lines of one message are concatenated in order into the body.
 - **DMP-016 [P]** `S` characters are written as single bytes (Latin-1 style: v1 `Convert.ToChar(byte)` on write and `Write(char)` on read). v2 MUST round-trip bytes 0x00–0xFF exactly in `S` lines.
@@ -101,13 +104,16 @@ Dialog **Create Dump** **[P]**:
 | | Convert EBCDIC hex IDs to ASCII (MsgId, CorrelId, GroupId) | off |
 | Destination | File name (`.qdump`) | |
 
-- **DMP-030 [P]** The unload uses its own connection (ARC-011). Queue opened with `MQOO_BROWSE | MQOO_INPUT_SHARED` (+ fail if quiescing).
+- **DMP-030 [P]** The unload uses its own connection (ARC-011). Queue opened with `MQOO_BROWSE` (+ fail if quiescing), and `MQOO_INPUT_SHARED` only when removing, so a dump that leaves the messages needs no authority to get them **[C]**.
 - **DMP-031 [P]** Each message is read with `MQGMO_BROWSE_NEXT | MQGMO_NO_WAIT | MQGMO_PROPERTIES_AS_Q_DEF`, MQGMO version 1, match on MsgId+CorrelId, not in group, not a segment, segmentation inhibited. With conversion: `MQGMO_CONVERT` with the requested CCSID/encoding in the MQMD.
 - **DMP-032 [P]** When removing: after writing, the message under the cursor is removed with `MQGMO_MSG_UNDER_CURSOR` (syncpoint if "use transaction"). With transaction size N, commit every N messages and at the end.
 - **DMP-033 [P]** "Only selected messages": the selected MsgIds become ID filters; each filter browses for that MsgId (match MsgId). CorrelId and GroupId filters exist in the engine (GroupId uses MQGMO version 2 and `MQMO_MATCH_GROUP_ID`) and SHOULD be exposed in the UI **[N]**.
 - **DMP-034 [P]** `MQRC_NO_MSG_AVAILABLE` and `MQRC_NOT_CONVERTED` end the read loop (for a filter: skip to the next filter).
-- **DMP-035 [C]** v2 MUST report how many messages were not converted instead of stopping silently on `MQRC_NOT_CONVERTED` (v1 stops the unload there). Option: write them unconverted.
+- **DMP-035 [C]** v2 MUST report how many messages were not converted instead of stopping silently on `MQRC_NOT_CONVERTED` (v1 stops the unload there). v2 writes them unconverted, with their own CCSID and encoding, and tells how many.
 - **DMP-036 [P]** Progress shows the message count, cancellable. Result: "File '<name>' generated."
+- **DMP-037 [C]** Messages are read with `MQGMO_PROPERTIES_FORCE_MQRFH2`, so message properties are in the file whatever `PROPCTL` the queue has.
+- **DMP-038 [N]** When removing, a message leaves the queue only after it is in the file; the file is flushed to disk before each commit. After an error or a cancel the open transaction is backed out and its messages are cut from the file, so each message is in one place. If the connection is lost during a commit (or a removal without transaction), nobody knows the outcome: the messages stay in the file and the user is told how many may still be on the queue. A dump that leaves the messages is written next to the destination and only replaces an existing file when it is complete.
+- **DMP-039 [C]** Selected messages are found by MsgId and CorrelId from the start of the queue. v1 searched by MsgId from the cursor on, and missed those before it. The CorrelId and GroupId filters of DMP-033 are not in the UI yet.
 
 ## 3. Load
 
@@ -123,13 +129,15 @@ Dialog **Load Dump** **[P]**:
 - **DMP-040 [P]** Validation parses the whole file in simulation mode (no MQ call) and counts messages; load is allowed only for a valid file.
 - **DMP-041 [P]** Load uses its own connection. Open options per context: Set all → `MQOO_OUTPUT | MQOO_SET_ALL_CONTEXT` + `MQPMO_SET_ALL_CONTEXT`; Set identity → `MQOO_SET_IDENTITY_CONTEXT` + `MQPMO_SET_IDENTITY_CONTEXT`; No context → `MQPMO_NO_CONTEXT`; Default → plain output.
 - **DMP-042 [P]** Each message is put with the MQMD from the file; syncpoint when "use transaction", committing every N and at the end.
-- **DMP-043 [P]** Errors are shown with their line number; MQ errors keep the reason code.
+- **DMP-043 [P]** Errors are shown with their line number; MQ errors keep the reason code. After an error or a cancel the open transaction is backed out, and the user is told how many messages are loaded and which message of the file had the problem.
 - **DMP-044 [N]** Add "Pass all/identity context" only if needed (commented out in v1).
 
 ### 3.1 ID conversion
 
-- **DMP-050 [P]** EBCDIC↔ASCII ID conversion converts the 24 ID bytes with the "EBCDIC code page" setting (default CP500) ↔ ASCII. It is applied to MSI, COI and GRP only, on write (EBCDIC→ASCII) or on load (ASCII→EBCDIC). Use case: IDs that are readable text created on z/OS.
+- **DMP-050 [P]** EBCDIC↔ASCII ID conversion converts the 24 ID bytes with the "EBCDIC code page" setting (default CP500) ↔ ASCII. It is applied to MSI, COI and GRP only, on write (EBCDIC→ASCII) or on load (ASCII→EBCDIC). Use case: IDs that are readable text created on z/OS. What has no counterpart becomes `?`, as in v1, so an ID that is not text is damaged for good: the dialog warns about it.
 
 ## 4. Test corpus
 
-- **DMP-060 [N]** The `dump` package MUST have golden-file tests: files produced by v1 (all option combinations), by `dmpmqmsg`, and by `qload` (MO03) must parse to the expected MQMD and bytes; v2 output for the same input must be byte-identical to v1 output (except the header date and product name).
+- **DMP-060 [N]** The `dump` package MUST have golden-file tests: files produced by v1 (all option combinations), by `dmpmqmsg`, and by `qload` (MO03) must parse to the expected MQMD and bytes; v2 output for the same input must be byte-identical to v1 output (except the header date and product name, the line ends (DMP-007) and the `N` lines (DMP-004)).
+
+The files are in `packages/dump/golden`. Those of v1 are made by v1's own writer, compiled against stand-ins for the IBM classes (`v1-harness`). `qload` itself is no longer available; `dmpmqmsg` is its successor. Loading v2 files with `dmpmqmsg` was checked by hand.

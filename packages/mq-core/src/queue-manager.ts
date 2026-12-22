@@ -3,10 +3,11 @@ import type { ObjectNameFilter } from './filter.ts';
 import type { QueueManagerInfo } from './connection.ts';
 import type { BrowseChunk, BrowseRequest, MessageBody, MessageKey, PutRequest } from './messages.ts';
 import type { ChannelRow, ListenerRow, QueueRow } from './objects.ts';
+import type { LoadRequest, LoadSession, UnloadRequest, UnloadSession } from './raw-message.ts';
 
 /**
  * One open connection to a queue manager, owned by an MQ worker (ARC-010).
- * Grows milestone by milestone towards the interface in spec 02 §4.2; dumps are still to come.
+ * Grows milestone by milestone towards the interface in spec 02 §4.2.
  */
 export interface QueueManagerConnection {
   readonly info: QueueManagerInfo;
@@ -48,5 +49,8 @@ export interface QueueManagerConnection {
   emptyQueue(queue: string): Promise<EmptyProgress>;
   changeChannel(channel: string, change: ChannelChange): Promise<void>;
   changeListener(listener: string, change: ListenerChange): Promise<void>;
+  /** Both open a second connection, which does not come back by itself when it is lost. */
+  openUnload(request: UnloadRequest): Promise<UnloadSession>;
+  openLoad(request: LoadRequest): Promise<LoadSession>;
   disconnect(): Promise<void>;
 }

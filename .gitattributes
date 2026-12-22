@@ -1,0 +1,2 @@
+# Compared byte for byte by the tests: no line ending conversion.
+*.qdump -text

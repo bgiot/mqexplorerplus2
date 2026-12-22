@@ -1,0 +1,17 @@
+{
+  "name": "@mqx/dump",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Queue dump format of qload, dmpmqmsg and v1: reader and writer (pure TypeScript, spec 06)",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@mqx/codepages": "workspace:*",
+    "@mqx/mq-core": "workspace:*"
+  }
+}

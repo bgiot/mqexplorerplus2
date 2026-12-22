@@ -19,6 +19,9 @@ const WITHOUT_TIMEOUT = new Set<RequestBody['type']>([
   'emptyQueue',
   'changeChannel',
   'changeListener',
+  'startDump',
+  'stepDump',
+  'stopDump',
 ]);
 
 type Pending = { resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout | undefined };

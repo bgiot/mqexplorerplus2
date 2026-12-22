@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@mqx/codepages": "workspace:*",
+    "@mqx/dump": "workspace:*",
     "@mqx/mq-core": "workspace:*",
     "@mqx/mq-ibm": "workspace:*",
     "@mqx/pcf": "workspace:*",

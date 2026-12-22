@@ -77,3 +77,12 @@ export {
   type QueueChange,
 } from './admin.ts';
 export type { QueueManagerConnection } from './queue-manager.ts';
+export type {
+  LoadContext,
+  LoadRequest,
+  LoadSession,
+  MessageDescriptor,
+  RawMessage,
+  UnloadRequest,
+  UnloadSession,
+} from './raw-message.ts';

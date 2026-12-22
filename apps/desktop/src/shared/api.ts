@@ -4,6 +4,9 @@ import type {
   BrowseChunk,
   BrowseRequest,
   ConnectRequest,
+  DumpFile,
+  DumpProgress,
+  DumpRequest,
   ExportProgress,
   MenuCommand,
   MessageBody,
@@ -59,6 +62,16 @@ export interface MqxApi {
   startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>>;
   exportMessages(exportId: string, connectionId: string, queue: string, messages: Omit<MessageSummary, 'preview'>[]): Promise<Result<ExportProgress>>;
   finishExport(exportId: string, save: boolean): Promise<Result<null>>;
+
+  /** Native dialogs for a dump file; null when cancelled. */
+  chooseDumpTarget(suggestedName: string): Promise<Result<DumpFile | null>>;
+  chooseDumpSource(): Promise<Result<DumpFile | null>>;
+  /** Starts a dump job over a connection of its own; returns its id. The page then steps it until its `end`. */
+  startDump(connectionId: string, request: DumpRequest): Promise<Result<string>>;
+  stepDump(connectionId: string, jobId: string): Promise<Result<DumpProgress>>;
+  /** Ends the job early: what was not committed is undone. */
+  stopDump(connectionId: string, jobId: string): Promise<Result<DumpProgress>>;
+
   closeQueueManager(connectionId: string): Promise<Result<null>>;
   getSettings(): Promise<SettingsState>;
   /** Saves and applies at once (SET-001); the new state also arrives through onSettingsChanged. */

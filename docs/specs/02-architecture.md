@@ -58,7 +58,7 @@ Rule **ARC-001 [N]**: `mq-core`, `pcf`, `dump`, `parser` and `codepages` MUST NO
 ```
 
 - **ARC-010 [N]** Every MQ connection lives in its own Electron `utilityProcess` ("MQ worker"). MQI calls are blocking; isolating them keeps the main process and UI responsive and contains native crashes.
-- **ARC-011 [P]** Long-running jobs (dump create/load, forward, bulk delete, bulk put from file) open a **separate connection** to the same queue manager, like v1 `IQueue.NewConnection()`, so the explorer tab stays usable meanwhile.
+- **ARC-011 [P]** Long-running jobs (dump create/load, forward, bulk delete, bulk put from file) open a **separate connection** to the same queue manager, like v1 `IQueue.NewConnection()`, so the explorer tab stays usable meanwhile. As built for dumps (M4): the second connection lives in the same worker process, and the page runs the job in steps of about 250 ms, so other requests get their turn in between. It keeps the password inside the worker, and a dump never shares a unit of work with another action.
 - **ARC-012 [N]** A crashed worker MUST be reported to the user ("connection lost"), the document switches to a disconnected state with a Reconnect action. The app itself MUST NOT crash.
 - **ARC-013 [N]** The renderer never receives credentials back once entered. Passwords travel renderer → main → worker only at connect time.
 - **ARC-014 [N]** Electron security baseline: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, strict CSP, no remote content loaded, `setWindowOpenHandler` denies new windows, all IPC inputs validated (zod or equivalent) in main and worker.
