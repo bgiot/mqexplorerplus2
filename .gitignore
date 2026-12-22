@@ -8,4 +8,5 @@ apps/desktop/resources/mq-client/
 .mq-cache/
 *.tsbuildinfo
 test-results/
+apps/desktop/release/
 native/**/out/

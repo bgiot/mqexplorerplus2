@@ -1,0 +1,60 @@
+# Packaging and releasing
+
+## Make the packages
+
+```bash
+pnpm build
+```
+
+```bash
+pnpm --filter @mqx/desktop package
+```
+
+This makes the installers of the computer you are on, in `apps/desktop/release/<platform>/dist`. In `apps/desktop`,
+`node scripts/package.mjs win32 --dir` makes the unpacked app of another platform; `--only=deb` makes one kind of
+installer. The Windows installer needs Windows (or a Mac with Rosetta), the `.rpm` needs `rpmbuild`.
+
+What is in a package:
+
+- the built app, and of `ibmmq` only what runs on that platform (`release/<platform>/app` and `modules`);
+- on Windows and Linux, IBM's redistributable MQ client of `mq-client.json`, complete and unmodified (ARC-041);
+- `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt`. The notices are made from the installed npm packages; a package without a
+  licence file stops the build (ARC-045).
+
+Check a packaged or installed app (`MQX_E2E_HOST` and `MQX_E2E_ADMIN_PASSWORD` make it also connect):
+
+```bash
+node apps/desktop/scripts/smoke.mjs "<path of the executable>"
+```
+
+CI does this on every pull request, with the installers of all platforms as artifacts. It makes the installers of a
+platform only when the checks on that platform and the tests against IBM MQ have passed.
+
+## Sign
+
+Without certificates the packages are not signed, and Windows and macOS warn about them. To sign, add these secrets to the
+GitHub repository (Settings > Secrets and variables > Actions). Nothing else has to change. Pull requests never get them.
+
+| Secret | For |
+|---|---|
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows, certificate in a file: the `.pfx` in base64, and its password |
+| `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `AZURE_SIGN_PUBLISHER`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Windows, with Azure's signing service instead of a file |
+| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` | macOS: the "Developer ID Application" certificate as `.p12` in base64, and its password |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarisation |
+
+New code signing certificates for Windows are usually kept in hardware, so they cannot be exported to a `.pfx`: check that
+before buying one, or use a signing service. IBM's programs in the package are left as IBM signed them.
+
+## Release
+
+1. Update Electron and the MQ client (`mq-client.json`) to their latest fixes, and go through Electron's
+   [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
+2. In a pull request, set `version` in `apps/desktop/package.json` and write `docs/releases/<version>.md`. If the packages
+   are signed, take the paragraph about that out of the notes.
+3. Try the installers of that pull request (artifacts of its CI run) on Windows, Linux and macOS: install over the previous
+   version, connect with a saved password, and connect with TLS.
+4. After merging, tag it:
+   ```bash
+   git tag v<version> && git push origin v<version>
+   ```
+5. The *Release* workflow runs all tests again. Only if they all pass, on every platform, it makes a **draft** release with the installers and `SHA256SUMS.txt`. Look at it and publish it.

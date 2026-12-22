@@ -11,6 +11,7 @@
 
 - **CON-001 [P]** "Local" means server bindings (`MQCNO_STANDARD_BINDING` against a queue manager on this machine). Local commands are enabled only when a local MQ server installation is detected (ARC-023).
 - **CON-002 [P]** "Remote" means MQ client connection over TCP with host, port and server-connection channel.
+- **CON-003 [N]** When this computer has a queue manager, the form starts with a local connection to it; otherwise with a remote one. It proposes the default queue manager, else a running one, else the first, as listed by `dspmq` of the installation (ARC-023). An installation without queue managers, or one that does not answer within 3 seconds, does not count. The File menu and a recent connection choose the type themselves. The proposed name is taken out when the user changes to *Remote*.
 
 ## 2. Open queue manager dialog
 
@@ -18,7 +19,7 @@ Fields:
 
 | Field | Rules |
 |---|---|
-| Queue manager name | Required. Local mode: pre-filled with the default local queue manager name, found by connecting without a name and reading its name (empty if that fails) **[P]** |
+| Queue manager name | Required. Local mode: pre-filled with the queue manager of CON-003, empty when there is none **[P]** |
 | Host | Remote only. Required |
 | Port | Remote only. Required, 1–65535. Default from settings (1414) **[P]** |
 | Channel | Remote only. Required. Default from settings (`SYSTEM.ADMIN.SVRCONN`) **[P]** |
@@ -40,7 +41,7 @@ Fields:
 ## 3. Open queue dialog
 
 - **CON-020 [P]** Fields: queue manager name (for remote: the remote connection fields of §2), queue name, "include system queues" checkbox.
-- **CON-021 [P]** Local mode validates the queue manager name live by trying to connect; message "Invalid queue manager name" when it fails.
+- **CON-021 [C]** A wrong local queue manager name is reported when opening, with the MQ reason. v1 tried to connect while the name was typed.
 - **CON-022 [P]** As the user types a queue name, a suggestion list shows matching queue names (prefix inquiry on the connected queue manager). `SYSTEM.*` queues are hidden unless "include system queues" is checked. Selecting a suggestion fills the name. v2 opens a queue with the connect form, set to "One queue": with a name it opens at once; without one it connects and then shows this list. The names are read once and matched anywhere in the name, ignoring case; any name can be typed **[C]**.
 - **CON-023 [P]** OK opens the message list document titled `QUEUE@QMNAME`; if that queue is already open, it is activated.
 - **CON-024 [P]** The same dialog (without the queue manager part) is reused to pick a destination queue for "Forward" (spec 05).
@@ -79,7 +80,7 @@ The v1 exit asserts an identity without proving it. v2 cannot do that (see the e
 | C. CHLAUTH user mapping | Nothing: the native client sends the OS user (CON-040) | `CHLAUTH TYPE(USERMAP) CLNTUSER('<os user>') USERSRC(MAP) MCAUSER('<RACF ID>')`, optionally limited with `ADDRESS(...)` | Still trust-based; only for controlled networks; one rule per user or a naming convention |
 
 - **CON-070 [N]** The user guide MUST include a "Connecting to z/OS" page with options A–C, the MQSC above and how to fill the v2 connection dialog for each.
-- **CON-071 [N]** A connection without a user ID failing with `MQRC_NOT_AUTHORIZED` (2035) shows a hint to enter one, naming RACF for z/OS (done in M6). A link to the page of CON-070 is added with that page. The platform is not known at that point, so the hint is the same for every queue manager.
+- **CON-071 [N]** A connection without a user ID failing with `MQRC_NOT_AUTHORIZED` (2035) shows a hint to enter one, naming RACF for z/OS (done in M6). It links to the page of CON-070. The platform is not known at that point, so the hint is the same for every queue manager.
 
 **Compatibility mode ("z/OS legacy identity"): dropped (December 2026, Q-03).**
 
@@ -105,5 +106,5 @@ security exit, IBM's C client sends no user ID, whatever the exit sets. Those re
 
 - **CON-060 [P]** Every operation retries once after reconnecting when it fails with `MQRC_HCONN_ERROR` (2018) or `MQRC_CONNECTION_BROKEN` (2009). The second failure is reported to the user.
 - **CON-061 [P]** Closing a document disconnects its connection (`MQDISC`) and any extra job connection it opened, after asking for confirmation if a job is running.
-- **CON-062 [P]** Exiting the app asks "You are exiting the application. Are you sure?" and disconnects everything.
+- **CON-062 [C]** Exiting the app, or closing its window, asks "You are exiting the application. Are you sure?" and disconnects everything. v2 asks only when something would be lost: an open connection or unsaved changes in the parser editor; it names them.
 - **CON-063 [N]** A disconnected document shows a banner with "Reconnect" instead of failing every action silently.

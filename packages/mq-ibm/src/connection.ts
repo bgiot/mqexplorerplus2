@@ -53,7 +53,7 @@ import { close, connect, disconnect, inquire, MQC, mq, open, type HConn } from '
 import { PcfAgent, PcfTimeoutError } from './pcf-agent.ts';
 import { inquireQueueWithMqi } from './queue-fallback.ts';
 
-const APPL_NAME = 'MQ Explorer Plus';
+const APPL_NAME = 'MQ Explorer Plus 2';
 
 /** Thrown by every operation: the serialisable error plus the original cause for logs. */
 export class MqOperationError extends Error {
@@ -159,6 +159,11 @@ function isFinal(error: MqError): boolean {
   return isReconnectReason(error.reasonCode) || isUnknownObject(error);
 }
 
+export interface ConnectionOptions {
+  /** MQO-021: read and change queues through the MQI, for users who may not use the command server. */
+  avoidPcf?: boolean;
+}
+
 export class IbmQueueManagerConnection implements QueueManagerConnection {
   private session: Session;
   private readonly browses = new Map<number, BrowseCursor>();
@@ -167,6 +172,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   private constructor(
     private readonly params: ConnectionParams,
     session: Session,
+    private readonly options: ConnectionOptions,
   ) {
     this.session = session;
   }
@@ -176,9 +182,9 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   }
 
   /** CON-010: connect, or throw MqOperationError("Connection failed") with the MQ reason. */
-  static async connect(params: ConnectionParams): Promise<IbmQueueManagerConnection> {
+  static async connect(params: ConnectionParams, options: ConnectionOptions = {}): Promise<IbmQueueManagerConnection> {
     try {
-      return new IbmQueueManagerConnection(params, openSession(params));
+      return new IbmQueueManagerConnection(params, openSession(params), options);
     } catch (e) {
       throw new MqOperationError(
         toMqError(e, 'Connection failed', { Connection: describeConnection(params), Name: params.queueManager }),
@@ -271,6 +277,15 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
 
   describeQueues(names: readonly string[]): Promise<QueueRow[]> {
     return this.describe<QueueRow>('Queue', names, (s, send, name) => {
+      if (this.options.avoidPcf) {
+        try {
+          return inquireQueueWithMqi(s.hConn, name);
+        } catch (e) {
+          const error = toMqError(e, 'Cannot read the queue', { Queue: name });
+          if (isFinal(error)) throw e;
+          return { name, error };
+        }
+      }
       let row: QueueRow = { name };
       try {
         row = queueAttributes(send, name);
@@ -447,6 +462,10 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     }
     // Repeating this is harmless, so it may run again after a reconnect.
     return this.run(`Cannot change the ${change.type} status`, { Queue: queue }, (s) => {
+      if (this.options.avoidPcf) {
+        setInhibitWithMqi(s.hConn, queue, change);
+        return;
+      }
       try {
         setInhibit((command, parameters) => s.pcf.send(command, parameters), queue, change);
       } catch (e) {

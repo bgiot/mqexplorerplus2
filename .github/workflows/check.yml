@@ -1,0 +1,43 @@
+# Checks on one platform. Called by CI once per platform, so that the installers of a platform wait for its own checks only.
+name: Check
+
+on:
+  workflow_call:
+    inputs:
+      os: { required: true, type: string }
+
+permissions:
+  contents: read
+
+env:
+  MQIJS_NOREDIST: '1' # we pin and fetch the IBM MQ client ourselves (ARC-024)
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Electron smoke tests (no MQ)
+        if: runner.os != 'Linux'
+        working-directory: apps/desktop
+        run: pnpm exec playwright test
+      - name: Electron smoke tests (no MQ, virtual display)
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: xvfb-run --auto-servernum pnpm exec playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results-${{ inputs.os }}
+          path: apps/desktop/test-results

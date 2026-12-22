@@ -13,7 +13,7 @@ export interface FormStart {
   params?: ConnectionParams;
 }
 
-export function Welcome(props: {
+export function StartPage(props: {
   status: AppStatus;
   settings: Settings;
   savedPasswords: readonly string[];
@@ -29,7 +29,7 @@ export function Welcome(props: {
 }) {
   const { status, settings, recentConnections, start, opening } = props;
   return (
-    <div className="welcome">
+    <div className="start-page">
       {!status.remoteClient && (
         <div className="banner warn" role="alert">
           <strong>IBM MQ client not found.</strong> Remote connections need the IBM MQ C client.
@@ -39,12 +39,13 @@ export function Welcome(props: {
           If it is in another folder, choose that folder in Settings.
         </div>
       )}
-      <div className="welcome-columns">
+      <div className="start-columns">
         <ConnectForm
           // New defaults must show in the form, so they restart it too.
           key={`${start.key}/${settings.defaultPort}/${settings.defaultChannel}`}
           canRemote={status.remoteClient !== null}
           canLocal={status.localInstallation !== null}
+          localQueueManager={status.localInstallation?.queueManager}
           settings={settings}
           savedPasswords={props.savedPasswords}
           cannotSavePasswords={props.cannotSavePasswords}

@@ -218,6 +218,7 @@ export const SettingsSchema: z.ZodType<Settings> = z
     ebcdicCodePage: z.string().default(DEFAULT_SETTINGS.ebcdicCodePage),
     putPriority: z.number().default(DEFAULT_SETTINGS.putPriority),
     connectTimeout: z.number().default(DEFAULT_SETTINGS.connectTimeout),
+    avoidPcf: z.boolean().default(DEFAULT_SETTINGS.avoidPcf),
     mqClient: ClientChoiceSchema.default(DEFAULT_SETTINGS.mqClient),
     theme: ThemeSchema.default(DEFAULT_SETTINGS.theme),
   })
@@ -260,7 +261,7 @@ export const MqErrorSchema = z.object({
 
 /** Main → MQ worker. */
 export const WorkerRequestSchema = z.discriminatedUnion('type', [
-  z.object({ id: z.number(), type: z.literal('connect'), params: ConnectionParamsSchema }),
+  z.object({ id: z.number(), type: z.literal('connect'), params: ConnectionParamsSchema, avoidPcf: z.boolean() }),
   z.object({ id: z.number(), type: z.literal('list'), kind: ObjectKindSchema, filter: ObjectNameFilterSchema }),
   z.object({ id: z.number(), type: z.literal('describe'), kind: ObjectKindSchema, names: ObjectNamesSchema }),
   z.object({ id: z.number(), type: z.literal('startBrowse'), request: BrowseRequestSchema }),

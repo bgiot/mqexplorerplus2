@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,20 +13,28 @@ let app: ElectronApplication;
 let page: Page;
 let userData: string;
 
-async function start() {
+// The window is invisible, to leave the person running the tests in peace. On Linux an invisible window draws 1.5 frames
+// a second and every click waits for frames, so on the virtual screen of CI it is shown.
+const invisible = !process.env['MQX_E2E_SHOW'] && !(process.platform === 'linux' && process.env['CI']);
+
+async function start(env: Record<string, string> = {}) {
   // Own user data folder: tests never touch the settings of the person running them.
   // colorScheme: null keeps Playwright from forcing a light scheme, so the app's own theme switch is tested.
   app = await electron.launch({
     // The window may be behind others, or invisible: keep it running at full speed.
     args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--use-mock-keychain'],
     colorScheme: null,
-    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: process.env['MQX_E2E_SHOW'] ? '' : '1' },
+    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '', ...env },
   });
   page = await app.firstWindow();
   // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
   await expect
     .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible() ?? false), { timeout: 30_000 })
     .toBe(true);
+  // Real dialogs would wait for the person running the tests. The question on exit gets a yes.
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+  });
 }
 
 /** Clicks an item of the application menu. */
@@ -78,8 +86,8 @@ test.afterEach(async () => {
 });
 
 test('starts with the security baseline and reports the MQ client state (ARC-014, ARC-021)', async () => {
-  await expect(page).toHaveTitle('MQ Explorer Plus');
-  expect(await app.evaluate((electron) => electron.app.name)).toBe('MQ Explorer Plus');
+  await expect(page).toHaveTitle('MQ Explorer Plus 2');
+  expect(await app.evaluate((electron) => electron.app.name)).toBe('MQ Explorer Plus 2');
   const client = page.getByRole('contentinfo').getByText(/IBM MQ client/u);
   await expect(client).toBeVisible();
   // The version follows a little later (ARC-022).
@@ -129,6 +137,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'rememberQueue',
     'saveParser',
     'saveSettings',
+    'setUnsaved',
     'startBrowse',
     'startDump',
     'startExport',
@@ -237,6 +246,71 @@ const answerFileDialogs = (path: string) =>
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, path);
+
+test('has a tab menu, asks before leaving, and keeps a log (UI-021, CON-062, NFR-030)', async () => {
+  const tabs = page.getByRole('tab', { name: 'Parser Editor' });
+  for (let i = 1; i <= 3; i++) {
+    await menu('Tools', 'Parser Editor');
+    await expect(tabs).toHaveCount(i);
+  }
+  const choose = async (item: string) => {
+    await tabs.first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: item, exact: true }).click();
+  };
+  await choose('Close');
+  await expect(tabs).toHaveCount(2);
+  await choose('Close All But This');
+  await expect(tabs).toHaveCount(1);
+
+  // Nothing to lose: no question. With changes: the answer counts.
+  await page.getByRole('textbox', { name: 'Parsing definition' }).click();
+  await page.keyboard.type('x');
+  await expect(page.getByRole('tab', { name: 'Parser Editor *' })).toBeVisible();
+  const quitAnswering = (response: number) =>
+    app.evaluate(
+      ({ app: electronApp, dialog }, answer) =>
+        new Promise<string>((resolve) => {
+          dialog.showMessageBox = ((_window: unknown, options: Electron.MessageBoxOptions) => {
+            resolve(`${options.message} ${options.detail ?? ''}`);
+            return Promise.resolve({ response: answer, checkboxChecked: false });
+          }) as typeof dialog.showMessageBox;
+          electronApp.quit();
+        }),
+      response,
+    );
+  expect(await quitAnswering(1)).toMatch(/You are exiting the application. Are you sure\?.*parser editor are not saved/u);
+  await expect(tabs).toHaveCount(1); // still here
+  await choose('Close All');
+  await page.getByRole('button', { name: 'Close anyway' }).click();
+  await expect(tabs).toHaveCount(0);
+
+  const [log] = readdirSync(join(userData, 'logs'));
+  expect(readFileSync(join(userData, 'logs', log ?? ''), 'utf8')).toMatch(/^\d{4}-\d\d-\d\d [\d:.]{12}::[^:]+::INFO::MQ Explorer Plus 2 /u);
+});
+
+test('starts with a local connection when this computer has a queue manager (CON-003)', async () => {
+  test.skip(process.platform === 'win32', 'The stand-in for dspmq is a shell script');
+  await expect(page.getByLabel('Remote', { exact: true })).toBeChecked();
+  await app.close();
+  const mq = join(userData, 'mq');
+  for (const folder of ['bin', 'lib64']) mkdirSync(join(mq, folder), { recursive: true });
+  for (const file of ['bin/strmqm', `lib64/libmqm_r.${process.platform === 'darwin' ? 'dylib' : 'so'}`]) writeFileSync(join(mq, file), '');
+  writeFileSync(join(mq, 'bin/dspmq'), "#!/bin/sh\necho 'QMNAME(QM.OTHER)  STATUS(Running) DEFAULT(no)'\necho 'QMNAME(QM.HERE)  STATUS(Running) DEFAULT(yes)'\n");
+  chmodSync(join(mq, 'bin/dspmq'), 0o755);
+  await start({ MQ_INSTALLATION_PATH: mq });
+  const name = page.getByLabel(/^Queue manager/u).and(page.locator('input:not([type=radio])'));
+  await expect(page.getByLabel('Local', { exact: true })).toBeChecked();
+  await expect(name).toHaveValue('QM.HERE');
+  await page.screenshot({ path: 'test-results/local.png' });
+  // The proposed name does not go along to a remote connection, a typed one does.
+  await page.getByLabel('Remote', { exact: true }).check();
+  await expect(name).toHaveValue('');
+  await page.getByLabel('Local', { exact: true }).check();
+  await expect(name).toHaveValue('QM.HERE');
+  await name.fill('QM.TYPED');
+  await page.getByLabel('Remote', { exact: true }).check();
+  await expect(name).toHaveValue('QM.TYPED');
+});
 
 test('checks the TLS and advanced options (CON-050 to CON-052)', async () => {
   const open = page.locator('form').getByRole('button', { name: 'Open' });
@@ -350,7 +424,7 @@ test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)'
   }
   // Opens at once, with the saved passwords.
   await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('tab', { name: 'Welcome' }).click();
+  await page.getByRole('tab', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Clear history' }).click();
   await expect.poll(() => readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe('{"version":1,"entries":{}}');
 });
@@ -415,10 +489,10 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
   await editor.press('ControlOrMeta+End');
   await page.keyboard.type(' ');
   await page.getByRole('button', { name: 'Close order.mpd' }).click();
-  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await page.getByRole('button', { name: 'Keep open' }).click();
   await expect(document).toBeVisible();
   await page.getByRole('button', { name: 'Close order.mpd' }).click();
-  await page.getByRole('button', { name: 'Close without saving' }).click();
+  await page.getByRole('button', { name: 'Close anyway' }).click();
   await expect(document).toHaveCount(0);
 
   await menu('Tools', 'Parser Editor');
@@ -428,6 +502,29 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
   await page.getByRole('button', { name: 'Close order.mpd' }).click(); // no changes: no question
   await expect(document).toHaveCount(0);
 });
+
+/** Sends a signal to every MQ worker. Electron reports the serviceName option of a utilityProcess as the metric's `name`. */
+const signalWorkers = (signal: NodeJS.Signals): Promise<number> =>
+  app.evaluate(({ app: electronApp }, sent) => {
+    const { slowed } = globalThis as { slowed?: NodeJS.Timeout };
+    clearInterval(slowed);
+    const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
+    for (const m of workers) process.kill(m.pid, sent);
+    return workers.length;
+  }, signal);
+
+/** Lets the MQ workers run a small part of the time, until the next signal: a fast queue manager is done before a test can look. */
+const slowWorkers = () =>
+  app.evaluate(({ app: electronApp }) => {
+    const pids = electronApp.getAppMetrics().flatMap((m) => (m.type === 'Utility' && m.name?.startsWith('MQ worker') ? [m.pid] : []));
+    const slowed = setInterval(() => {
+      for (const pid of pids) process.kill(pid, 'SIGCONT');
+      const until = performance.now() + 5;
+      while (performance.now() < until); // no timer: a signal sent meanwhile must have the last word
+      for (const pid of pids) process.kill(pid, 'SIGSTOP');
+    }, 50);
+    Object.assign(globalThis, { slowed });
+  });
 
 test.describe('against the developer queue manager', () => {
   test.skip(!host, 'MQX_E2E_HOST not set');
@@ -470,7 +567,8 @@ test.describe('against the developer queue manager', () => {
     await page.getByLabel('Type', { exact: true }).selectOption('remote');
     await expect(grid.getByRole('row')).toHaveCount(2); // header and SYSTEM.DEFAULT.REMOTE.QUEUE
     await page.getByLabel('Type', { exact: true }).selectOption('any');
-    await page.getByLabel('Name contains').fill('');
+    await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Clear' }).click();
+    await expect(page.getByLabel('Name contains')).toHaveValue('');
     await page.getByRole('button', { name: 'Depth', exact: true }).click();
     await page.getByRole('button', { name: /^Depth/u }).click();
     await expect(grid.getByRole('columnheader', { name: /^Depth/u })).toHaveAttribute('aria-sort', 'descending');
@@ -522,7 +620,7 @@ test.describe('against the developer queue manager', () => {
     await page.keyboard.press('Escape');
     await expect(status).toContainText('Auto refresh in');
 
-    await page.getByRole('tab', { name: 'Welcome' }).click();
+    await page.getByRole('tab', { name: 'Start', exact: true }).click();
     await expect(page.getByRole('button', { name: /^QM1/u })).toContainText(`admin@${host}:1414/DEV.ADMIN.SVRCONN`);
     await page.screenshot({ path: 'test-results/recent.png' });
     expect(readFileSync(join(userData, 'settings.json'), 'utf8')).not.toContain(adminPassword);
@@ -675,7 +773,7 @@ test.describe('against the developer queue manager', () => {
     await expect(status).toContainText('of 0 selected');
 
     // Put one message, refused first: the text does not fit in the code page.
-    await list.getByRole('button', { name: 'Put message…' }).click();
+    await list.getByRole('button', { name: 'Put…' }).click();
     const put = page.getByRole('dialog', { name: 'Put message to DEV.QUEUE.1' });
     await expect(put.getByLabel('Priority')).toHaveValue('5');
     await expect(put.getByLabel('CCSID')).toHaveValue(/^\d+$/u);
@@ -702,7 +800,8 @@ test.describe('against the developer queue manager', () => {
     // Search in what is loaded, and back (MSG-023).
     await search(`${marker} ("two"|10)`, 'Search loaded');
     await expect(status).toContainText('of 2 selected (from 3)');
-    await list.getByRole('button', { name: 'Show all' }).click();
+    await page.screenshot({ path: 'test-results/search-loaded.png' });
+    await list.getByRole('button', { name: 'Show all loaded' }).click();
     await expect(status).toContainText('of 3 selected');
 
     // Export without a selection takes the whole list.
@@ -772,6 +871,7 @@ test.describe('against the developer queue manager', () => {
 
   test.describe('admin actions', () => {
     const removeObjects = [
+      'ALTER QMGR MAXUMSGS(10000)', // the default
       '-STOP CHANNEL(MQX.E2E.SDR) MODE(TERMINATE) STATUS(INACTIVE)',
       '-STOP LISTENER(MQX.E2E.LISTENER)',
       '-DELETE CHANNEL(MQX.E2E.SDR)',
@@ -876,8 +976,8 @@ test.describe('against the developer queue manager', () => {
     });
 
     test('shows the progress of a long action, which can be cancelled (UI-030)', async () => {
-      const count = 12_000; // more than MQ takes in one unit of work (MAXUMSGS)
-      mqsc('ALTER QLOCAL(MQX.E2E.A) MAXDEPTH(20000)', 'ALTER QLOCAL(MQX.E2E.B) MAXDEPTH(20000)');
+      const count = 1000; // more than MQ takes in one unit of work here
+      mqsc('ALTER QMGR MAXUMSGS(500)');
       putMessages('MQX.E2E.A', [{ text: 'bulk', count }]);
       await connect(adminPassword);
       await rowOf('Queues', 'MQX.E2E.A').getByText('MQX.E2E.A').dblclick();
@@ -885,6 +985,11 @@ test.describe('against the developer queue manager', () => {
       const status = list.locator('.list-status');
       const popup = list.locator('.progress-popup');
       await expect(status).toHaveAttribute('aria-busy', 'false');
+      // Waits for the first messages, then stops the worker, so that the pop-up shows.
+      const holdWorker = async () => {
+        await expect.poll(() => status.locator('progress').getAttribute('value', { timeout: 1000 }), { intervals: [20] }).toMatch(/^[1-9]/u);
+        expect(await signalWorkers('SIGSTOP')).toBe(1);
+      };
       await list.getByLabel('Limit').fill(String(count));
       // Nothing in the footer or above the list may move while the numbers grow.
       await page.evaluate(() => {
@@ -897,16 +1002,19 @@ test.describe('against the developer queue manager', () => {
         };
         look();
       });
+      await slowWorkers();
       await list.getByRole('button', { name: 'Search from top' }).click();
       await expect(status.locator('progress')).toBeVisible();
-      await expect(popup).toContainText(/Browsing messages….*\d+ \/ 12000/u);
+      await holdWorker();
+      await expect(popup).toContainText(/Browsing messages….*\d+ \/ 1000/u);
       await page.screenshot({ path: 'test-results/progress.png' });
+      await signalWorkers('SIGCONT');
       await expect(status).toContainText(`of ${count} selected`, { timeout: 30_000 });
       await expect(popup).toHaveCount(0);
       await expect(status).toHaveAttribute('aria-busy', 'false');
       expect(await page.evaluate(() => [...(window as unknown as { seenPlaces: Set<string> }).seenPlaces])).toHaveLength(1);
 
-      const forward = async () => {
+      const forward = async (beforeStart?: () => Promise<void>) => {
         await list.getByLabel('Select all shown').check();
         await list.getByRole('button', { name: 'Forward…' }).click();
         const dialog = page.getByRole('dialog', { name: 'Forward messages' });
@@ -914,15 +1022,23 @@ test.describe('against the developer queue manager', () => {
         await dialog.getByRole('button', { name: 'Forward' }).click();
         await expect(dialog.getByRole('alert')).toContainText('does not exist');
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
+        await beforeStart?.();
         await dialog.getByRole('button', { name: 'Forward' }).click();
         await expect(dialog).toHaveCount(0);
       };
-      await forward();
+      await forward(slowWorkers);
       await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
+      await holdWorker(); // until Cancel
       await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
+      // CON-061: closing the tab would stop it.
+      await page.getByRole('button', { name: 'Close MQX.E2E.A@QM1' }).click();
+      const question = page.getByRole('dialog', { name: 'Close MQX.E2E.A@QM1' });
+      await expect(question).toContainText('An action is still running');
+      await question.getByRole('button', { name: 'Keep open' }).click();
       await popup.getByRole('button', { name: 'Cancel' }).click();
+      await signalWorkers('SIGCONT');
       const notice = list.locator('.job-errors');
-      await expect(notice).toContainText(/Stopped: \d+ of 12000 messages were moved to MQX\.E2E\.B/u);
+      await expect(notice).toContainText(/Stopped: \d+ of 1000 messages were moved to MQX\.E2E\.B/u);
       const moved = Number(/Stopped: (\d+)/u.exec(await notice.innerText())?.[1]);
       expect(moved).toBeGreaterThan(0);
       expect(moved).toBeLessThan(count);
@@ -1050,7 +1166,7 @@ test.describe('against the developer queue manager', () => {
       const create = page.getByRole('dialog', { name: 'Create Dump' });
       await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
       await create.getByRole('button', { name: 'Choose file…' }).click();
-      await create.getByLabel('Only selected messages (1)').check();
+      await expect(create.getByLabel('Only selected messages (1)')).toBeChecked();
       await create.getByLabel('Write text as ASCII, not hex').check();
       await page.screenshot({ path: 'test-results/create-dump.png' });
       await create.getByRole('button', { name: 'OK' }).click();
@@ -1059,7 +1175,9 @@ test.describe('against the developer queue manager', () => {
 
       // All messages, taken off the queue.
       await files(all, bad);
+      await selectMessage(2).uncheck();
       await button('Unload…').click();
+      await expect(create.getByLabel('Only selected messages (0)')).toBeDisabled();
       await create.getByRole('button', { name: 'Choose file…' }).click();
       await create.getByLabel('Leave messages in the queue').uncheck();
       await create.getByLabel('Use transactions').check();
@@ -1110,15 +1228,8 @@ test.describe('against the developer queue manager', () => {
   test('reports a crashed MQ worker as a lost connection (ARC-012)', async () => {
     await connect(adminPassword);
     await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
-    // Kill every utility process (the MQ worker) from the main process.
-    // Electron reports the utilityProcess serviceName option as the metric's `name`.
-    const killed = await app.evaluate(({ app: electronApp }) => {
-      const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
-      for (const m of workers) process.kill(m.pid);
-      return workers.length;
-    });
-    expect(killed).toBe(1);
+    expect(await signalWorkers('SIGTERM')).toBe(1);
     await expect(page.getByText('Connection lost.', { exact: false })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Welcome' })).toBeVisible(); // the app itself keeps running
+    await expect(page.getByRole('tab', { name: 'Start', exact: true })).toBeVisible(); // the app itself keeps running
   });
 });

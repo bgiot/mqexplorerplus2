@@ -24,7 +24,7 @@ const WITHOUT_TIMEOUT = new Set<RequestBody['type']>([
   'stopDump',
 ]);
 
-type Pending = { resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout | undefined };
+type Pending = { important: boolean; resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout | undefined };
 export type RequestBody = WorkerRequest extends infer R ? (R extends WorkerRequest ? Omit<R, 'id'> : never) : never;
 
 const lost = (message: string): MqError => ({ message, details: {} });
@@ -43,8 +43,8 @@ export class MqWorker {
   ) {
     this.child = utilityProcess.fork(entry, [], { serviceName: `MQ worker ${name}`, env, stdio: 'pipe' });
     // Worker output goes to the main log; it never contains secrets (the worker does not log requests).
-    this.child.stdout?.on('data', (d: Buffer) => process.stdout.write(`[mq-worker ${name}] ${d.toString()}`));
-    this.child.stderr?.on('data', (d: Buffer) => process.stderr.write(`[mq-worker ${name}] ${d.toString()}`));
+    this.child.stdout?.on('data', (d: Buffer) => console.info(`[mq-worker ${name}] ${d.toString().trimEnd()}`));
+    this.child.stderr?.on('data', (d: Buffer) => console.warn(`[mq-worker ${name}] ${d.toString().trimEnd()}`));
     this.child.on('message', (data: unknown) => this.onReply(data));
     this.child.on('exit', (code) => this.onExit(code));
   }
@@ -68,7 +68,10 @@ export class MqWorker {
       p.resolve({ ok: false, error: lost(`Connection lost: the MQ worker stopped (exit code ${code})`) });
     }
     this.pending.clear();
-    if (!expected) this.onUnexpectedExit();
+    if (!expected) {
+      console.error(`The MQ worker stopped by itself (exit code ${code})`);
+      this.onUnexpectedExit();
+    }
   }
 
   /** `timeout` in milliseconds; `late` tells the user that it passed. */
@@ -82,9 +85,14 @@ export class MqWorker {
             this.pending.delete(id);
             resolve({ ok: false, error: lost(late) });
           }, timeout);
-      this.pending.set(id, { resolve, timer });
+      this.pending.set(id, { important: timer === undefined, resolve, timer });
       this.child.postMessage({ ...body, id });
     });
+  }
+
+  /** An action that changes or copies messages, or changes an object, is running. */
+  get busy(): boolean {
+    return [...this.pending.values()].some((p) => p.important);
   }
 
   /** Stops a worker that is still busy connecting: it could not answer. */

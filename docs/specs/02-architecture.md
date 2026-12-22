@@ -82,7 +82,7 @@ The `ibmmq` Node.js package calls the native C client (`libmqm` / `libmqic`), so
   If none is found (in practice macOS without the toolkit, or a broken custom path), the app opens with a clear "IBM MQ client not found" screen with instructions and a path picker; all connect actions are disabled.
 - **ARC-024 [N]** **Local** (bindings) connections always use the installed queue manager installation found by ARC-023, never the bundled client, which has no server libraries. Because each connection runs in its own MQ worker (ARC-010), main tells each worker which client to load when it starts it, so local and remote connections can use different clients in the same session.
 - **ARC-025 [N]** Each worker gets the client location, and the configuration the bundled client cannot find by itself, through its environment and start arguments: the library path `ibmmq` loads, `MQCLNTCF` pointing to an app-managed `mqclient.ini` when one is needed, and the exit path used for bundled exits (`amqrspin` from the bundled client on Windows). A bundled client is not a registered MQ installation, so nothing may rely on installation registry entries or `/etc/opt/mqm`.
-- **ARC-022 [N]** The About dialog and the log show the detected MQ client version and path (replaces v1 "API version" from `amqmdnet`). The footer of the Welcome page shows the version as well. A bundled client has it in `mqx-client-version.json`; an installed or custom one is asked with `dspmqver -b -f 2`.
+- **ARC-022 [N]** The About dialog and the log show the detected MQ client version and path (replaces v1 "API version" from `amqmdnet`). The footer of the Start page shows the version as well. A bundled client has it in `mqx-client-version.json`; an installed or custom one is asked with `dspmqver -b -f 2`.
 - **ARC-023 [P]** "Local queue manager installed" detection (v1 `LocalMqInstalled`) is done by checking for the server bindings library (`libmqm` server / `mqm.dll` with a local installation). It enables the local open commands (spec 03).
 
 ### 4.2 `mq-core` interfaces
@@ -128,9 +128,9 @@ Exact MQI options and PCF commands per call are in spec 08.
 
 ## 6. Packaging & distribution
 
-- **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS (certificates: open question Q-05).
+- **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS. The build signs as soon as the certificates are in the secrets of the repository (`docs/releasing.md`); until then the packages are not signed and the release notes say so (Q-05). Packages: NSIS for Windows x64; deb, rpm and AppImage for Linux x64; dmg for macOS arm64. On Linux the app is in `/opt/mq-explorer-plus-2`: Chromium's sandbox helper cannot start an app from a path with spaces.
 - **ARC-041 [N]** The Windows x64 and Linux x64 installers MUST bundle the **IBM MQ C redistributable client** (decided in Q-01), so users need no separate MQ install for remote connections:
-  - trimmed with IBM's `genmqpkg` script to what the app uses: client connections, TLS (GSKit), the client exits shipped by IBM (including the SSPI exit `amqrspin` on Windows), and no SDK, samples or 32-bit files;
+  - complete and unmodified: IBM's `genmqpkg` script can make a smaller set, but says itself that IBM supports only the unmodified one. Our signing leaves IBM's programs alone;
   - shipped outside the asar (`extraResources`) so the native libraries can be loaded;
   - its version pinned in the repository, and installed by our build rather than by the `ibmmq` install step (`MQIJS_NOREDIST` set in CI and development).
 - **ARC-044 [N]** The macOS installer does **not** bundle a client: IBM's macOS toolkit is for development only and may not be redistributed. On macOS the user installs the toolkit and the app finds it through ARC-021 (see Q-16).
@@ -139,11 +139,11 @@ Exact MQI options and PCF commands per call are in spec 08.
 
 Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html), [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm), [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq).
 
-**Prototype P-02 (part of M0):** with the trimmed bundled client on Windows, connect to a Windows queue manager and confirm that (a) the logged-on user and SID reach the queue manager as with a full client install (CON-040), (b) the SSPI exit `amqrspin` loads and authenticates (CON-052), and (c) TLS connections work. Repeat (c) on Linux. Also confirm whether IBM supports `genmqpkg` output or only the full unmodified package; if only the latter, ship the full package. If (a) or (b) fails, document it and require an installed client for those users through the settings choice of ARC-021.
+**Prototype P-02 (part of M0):** with the trimmed bundled client on Windows, connect to a Windows queue manager and confirm that (a) the logged-on user and SID reach the queue manager as with a full client install (CON-040), (b) the SSPI exit `amqrspin` loads and authenticates (CON-052), and (c) TLS connections work. Repeat (c) on Linux. Also confirm whether IBM supports `genmqpkg` output or only the full unmodified package; if only the latter, ship the full package (it is the latter, so the full package ships). If (a) or (b) fails, document it and require an installed client for those users through the settings choice of ARC-021.
 
 **P-02 results so far (2026-12-21, Windows 11 ARM64 VM, QM01 on MQ 9.4.5, full untrimmed redistributable client 10.0.1.0 under x64 emulation; details in `docs/prototypes/P-02-bundled-client.md`):**
 - (a) **Confirmed.** With no user ID, the bundled client sends the logged-on Windows user exactly as the installed 9.4.5 client does. A non-admin user (`mqxtest`) connected and listed objects with the minimal authorities, and the queue manager identified it as `mqxtest@desktop-ovsmlm2` (the Windows SID-based principal). An administrator without a password is refused with 2035 by both clients under the default `CHCKCLNT(REQDADM)`: that is queue manager policy, not the client.
 - Local bindings to a local queue manager work with the installed MQ (ARC-022).
-- (b) SSPI and (c) TLS: not run yet. The `genmqpkg` question is open; the test used the full package.
-- **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 2.0.
+- (b) SSPI and (c) TLS: not run yet. The `genmqpkg` question is answered: the full package ships (ARC-041).
+- **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 1.0.
 - **ARC-043 [N]** Logs, settings and parser files live in the per-user app data folder (spec 09).

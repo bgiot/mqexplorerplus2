@@ -58,6 +58,8 @@ export interface Settings {
   putPriority: number;
   /** Seconds to wait for a connection (CON-053). */
   connectTimeout: number;
+  /** Read and change queues without PCF commands where possible (MQO-021). */
+  avoidPcf: boolean;
   mqClient: ClientChoice;
   theme: ThemeSetting;
 }
@@ -114,7 +116,8 @@ export interface AppStatus {
   version: string;
   platform: string;
   remoteClient: { source: ClientSource; root: string; version?: string } | null;
-  localInstallation: { root: string } | null;
+  /** `queueManager`: the one to propose, when there is any (CON-003). */
+  localInstallation: { root: string; queueManager?: string } | null;
 }
 
 /** An open queue manager document (spec 04). */

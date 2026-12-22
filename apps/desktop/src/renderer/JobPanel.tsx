@@ -1,6 +1,7 @@
 import { formatMqError } from '@mqx/mq-core';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { ObjectJob, type JobState } from './object-job.ts';
+import { jobStarted, TabId } from './running-jobs.ts';
 import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 
 /** The job of a tab; it ends with the tab. */
@@ -8,6 +9,9 @@ export function useObjectJob(lost: boolean): { job: ObjectJob; state: JobState }
   const [job] = useState(() => new ObjectJob());
   const state = useSyncExternalStore(job.subscribe, job.getState);
   useEffect(() => job.stop, [job]);
+  const tab = useContext(TabId);
+  const running = state.running !== undefined;
+  useEffect(() => (running ? jobStarted(tab) : undefined), [tab, running]);
   useEffect(() => {
     if (lost) job.stop();
   }, [job, lost]);

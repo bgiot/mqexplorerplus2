@@ -1,14 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react';
 import { recentFilter, recentParams, recentQueue } from '../shared/recent.ts';
 import type { AppStatus, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
+import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
 import { NEW_PARSER, ParserEditor, type EditorState } from './ParserEditor.tsx';
 import { Dialog, isDialogOpen } from './form.tsx';
 import { QueueManagerView } from './QueueManagerView.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
+import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
-import { Welcome, type FormStart } from './Welcome.tsx';
+import { StartPage, type FormStart } from './StartPage.tsx';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
 type OpenDocument = { id: string; title: string } & (
@@ -23,13 +25,14 @@ export function App() {
   const [state, setState] = useState<SettingsState | undefined>();
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
   const [lost, setLost] = useState<ReadonlySet<string>>(new Set());
-  const [active, setActive] = useState<string | 'welcome'>('welcome');
+  const [active, setActive] = useState<string | 'start'>('start');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
   const [imported, setImported] = useState<ImportOutcome | undefined>();
   const [opening, setOpening] = useState<string | undefined>();
-  /** An editor with changes that are not saved, about to be closed. */
-  const [discarding, setDiscarding] = useState<OpenDocument | undefined>();
+  /** Tabs about to be closed, of which some would lose something. */
+  const [closing, setClosing] = useState<{ all: OpenDocument[]; next: string | undefined; warnings: string[] } | undefined>();
+  const [tabMenu, setTabMenu] = useState<{ doc: OpenDocument | undefined; at: MenuPosition } | undefined>();
   /** Connected to open a queue, which is still to be chosen (CON-020). */
   const [choosingOn, setChoosingOn] = useState<QueueManagerDocument | undefined>();
 
@@ -46,7 +49,7 @@ export function App() {
 
   const showForm = (start: Omit<FormStart, 'key'>) => {
     setFormStart((old) => ({ ...start, key: old.key + 1 }));
-    setActive('welcome');
+    setActive('start');
   };
 
   const open = (doc: OpenDocument) => {
@@ -113,7 +116,7 @@ export function App() {
     const result = await window.mqx.importV1(choose);
     if (result.ok && result.value === null) return;
     setImported(result.ok ? (result.value ? { done: result.value } : undefined) : { error: result.error.message });
-    setActive('welcome');
+    setActive('start');
   };
 
   const onCommand = useEffectEvent((command: MenuCommand) => {
@@ -142,12 +145,33 @@ export function App() {
     return () => stops.forEach((stop) => stop());
   }, []);
 
-  const close = (closing: OpenDocument) => {
-    const left = latest.current.filter((d) => d.id !== closing.id);
-    const connectionId = connectionOf(closing);
+  /** `next`: the tab to show afterwards. */
+  const close = (docs: readonly OpenDocument[], next?: string) => {
+    const ids = new Set(docs.map((d) => d.id));
+    const left = latest.current.filter((d) => !ids.has(d.id));
     changeDocuments(left);
-    if (active === closing.id) setActive(left.find((d) => d.id === connectionId)?.id ?? 'welcome');
-    if (connectionId !== undefined) release(connectionId);
+    const current = docs.find((d) => d.id === active);
+    if (next !== undefined) setActive(next);
+    else if (current) setActive(left.find((d) => d.id === connectionOf(current))?.id ?? 'start');
+    for (const id of new Set(docs.map(connectionOf))) if (id !== undefined) release(id);
+  };
+
+  /** Asks first when an action is running (CON-061) or changes are not saved. */
+  const askToClose = (docs: OpenDocument[], next?: string) => {
+    const warnings = docs.flatMap((d) => {
+      if (d.kind === 'parserEditor') return d.changed ? [`The changes in ${d.title} are not saved and will be lost.`] : [];
+      return hasRunningJob(d.id) ? [`An action is still running in ${d.title}. It will be stopped.`] : [];
+    });
+    if (warnings.length > 0) setClosing({ all: docs, next, warnings });
+    else close(docs, next);
+  };
+
+  const unsaved = documents.some((d) => d.kind === 'parserEditor' && d.changed);
+  useEffect(() => void window.mqx.setUnsaved(unsaved), [unsaved]);
+
+  const openTabMenu = (e: MouseEvent, doc: OpenDocument | undefined) => {
+    e.preventDefault();
+    setTabMenu({ doc, at: { x: e.clientX, y: e.clientY } });
   };
 
   if (!status || !state) return null;
@@ -158,17 +182,24 @@ export function App() {
   return (
     <div className="shell">
       <nav className="doc-tabs" role="tablist" aria-label="Open documents">
-        <button role="tab" aria-selected={active === 'welcome'} onClick={() => setActive('welcome')}>
-          Welcome
+        <button role="tab" aria-selected={active === 'start'} onClick={() => setActive('start')} onContextMenu={(e) => openTabMenu(e, undefined)}>
+          Start
         </button>
         {documents.map((d) => (
-          <span key={d.id} className="doc-tab">
+          <span
+            key={d.id}
+            className="doc-tab"
+            onContextMenu={(e) => openTabMenu(e, d)}
+            onAuxClick={(e) => {
+              if (e.button === 1) askToClose([d]);
+            }}
+          >
             <button role="tab" aria-selected={active === d.id} onClick={() => setActive(d.id)}>
               {d.title}
               {isLost(d) ? ' (disconnected)' : ''}
               {d.kind === 'parserEditor' && d.changed ? ' *' : ''}
             </button>
-            <button className="close" aria-label={`Close ${d.title}`} onClick={() => (d.kind === 'parserEditor' && d.changed ? setDiscarding(d) : close(d))}>
+            <button className="close" aria-label={`Close ${d.title}`} onClick={() => askToClose([d])}>
               ×
             </button>
           </span>
@@ -180,10 +211,14 @@ export function App() {
         {documents.map((d) => {
           if (d.kind === 'parserEditor') return <ParserEditor key={d.id} visible={d === current} onState={(state) => editorChanged(d.id, state)} />;
           const common = { lost: isLost(d), visible: d === current, settings };
-          return d.kind === 'messages' ? (
-            <MessageListView key={d.id} qm={d.qm} queue={d.queue} {...common} />
-          ) : (
-            <QueueManagerView key={d.id} doc={d.qm} onBrowse={(queue) => browse(d.qm, queue)} blocked={settingsOpen} {...common} />
+          return (
+            <TabId key={d.id} value={d.id}>
+              {d.kind === 'messages' ? (
+                <MessageListView qm={d.qm} queue={d.queue} {...common} />
+              ) : (
+                <QueueManagerView doc={d.qm} onBrowse={(queue) => browse(d.qm, queue)} blocked={settingsOpen} {...common} />
+              )}
+            </TabId>
           );
         })}
         {!current && (
@@ -195,7 +230,7 @@ export function App() {
             )}
             {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
             {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
-            <Welcome
+            <StartPage
               savedPasswords={state.savedPasswords}
               cannotSavePasswords={state.cannotSavePasswords}
               status={status}
@@ -230,22 +265,40 @@ export function App() {
           }}
         />
       )}
-      {discarding && (
+      {tabMenu && (
+        <Menu
+          label="Tab"
+          at={tabMenu.at}
+          onClose={() => setTabMenu(undefined)}
+          items={[
+            { label: 'Close', disabled: !tabMenu.doc, onSelect: () => tabMenu.doc && askToClose([tabMenu.doc]) },
+            { label: 'Close All', disabled: documents.length === 0, onSelect: () => askToClose(documents) },
+            {
+              label: 'Close All But This',
+              disabled: documents.every((d) => d === tabMenu.doc),
+              onSelect: () => askToClose(documents.filter((d) => d !== tabMenu.doc), tabMenu.doc?.id ?? 'start'),
+            },
+          ]}
+        />
+      )}
+      {closing && (
         <Dialog
-          title="Close the parser editor"
-          onClose={() => setDiscarding(undefined)}
+          title={closing.all.length === 1 ? `Close ${closing.all[0]?.title}` : `Close ${closing.all.length} tabs`}
+          onClose={() => setClosing(undefined)}
           onSubmit={() => {
-            close(discarding);
-            setDiscarding(undefined);
+            close(closing.all, closing.next);
+            setClosing(undefined);
           }}
         >
-          <p>The changes in {discarding.title} are not saved and will be lost.</p>
+          {closing.warnings.map((w) => (
+            <p key={w}>{w}</p>
+          ))}
           <div className="dialog-buttons">
-            <button type="button" autoFocus onClick={() => setDiscarding(undefined)}>
-              Keep editing
+            <button type="button" autoFocus onClick={() => setClosing(undefined)}>
+              Keep open
             </button>
             <button type="submit" className="danger">
-              Close without saving
+              Close anyway
             </button>
           </div>
         </Dialog>

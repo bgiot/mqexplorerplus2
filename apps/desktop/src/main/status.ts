@@ -7,6 +7,8 @@ import type { AppStatus, ClientChoice } from '../shared/types.ts';
 import {
   bundledClientFolder,
   resolveLocalInstallation,
+  listCommand,
+  preferredQueueManager,
   readVersion,
   resolveRemoteClient,
   versionCommand,
@@ -42,6 +44,15 @@ export function installedVersion(location: ClientLocation): Promise<string | und
   const { file, args } = versionCommand(location, process.platform);
   return new Promise((resolve) => {
     execFile(file, args, { timeout: 10_000, windowsHide: true }, (error, stdout) => resolve(error ? undefined : readVersion(stdout)));
+  });
+}
+
+/** The queue manager of this computer to propose (CON-003). Undefined when there is none, or when MQ cannot tell in time. */
+export function localQueueManager(location: ClientLocation): Promise<string | undefined> {
+  const { file, args } = listCommand(location, process.platform);
+  return new Promise((resolve) => {
+    // The page waits for this, so not for long.
+    execFile(file, args, { timeout: 3_000, windowsHide: true }, (error, stdout) => resolve(error ? undefined : preferredQueueManager(stdout)));
   });
 }
 

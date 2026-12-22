@@ -22,7 +22,7 @@ v2 is a full rewrite with the same purpose, running on Windows, Linux and macOS.
 - **G4 — File compatibility.** Dump files written by v1 (and by IBM `dmpmqmsg` / SupportPac MO03 `qload`) load in v2, and v2 dumps load in v1 and `dmpmqmsg`. Parser definitions (`.mpd`) from v1 open unchanged.
 - **G5 — Responsive UI.** Long MQ operations never freeze the window, show progress and can be cancelled.
 
-## 4. Non-goals (v2.0)
+## 4. Non-goals (1.0)
 
 - Creating, altering or deleting MQ object definitions (queues, channels, listeners, topics). v1 does not do it either.
 - Publish/subscribe, topics, subscriptions.

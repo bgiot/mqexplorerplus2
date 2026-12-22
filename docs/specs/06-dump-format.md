@@ -94,7 +94,7 @@ Dialog **Create Dump** **[P]**:
 
 | Group | Option | Default |
 |---|---|---|
-| Source info | Queue name, depth, "only selected messages (N)" (enabled when messages are selected) | off |
+| Source info | Queue name, depth, "only selected messages (N)" (enabled when messages are selected) | on when messages are selected **[C]** (v1: off) |
 | Read settings | **Leave messages on queue** (browse) or remove them | leave |
 | | Use transaction (only when removing), transaction size 1–999 999 999 | off, 100 |
 | | Convert on get (`MQGMO_CONVERT`) with target CCSID and Encoding (empty = CCSID 0 `MQCCSI_Q_MGR`, Encoding 546 `MQENC_NATIVE`) | off |

@@ -37,6 +37,22 @@ describe.runIf(enabled)('IbmQueueManagerConnection against the developer contain
     expect(qm.info.connectionInfo).toBe(`${admin.queueManager} (admin@${admin.host}:${admin.port}/DEV.ADMIN.SVRCONN)`);
   });
 
+  it('reads and changes queues without PCF when asked to (MQO-021)', async () => {
+    const mqi = await IbmQueueManagerConnection.connect(admin, { avoidPcf: true });
+    try {
+      const inhibited = async () => (await mqi.describeQueues(['DEV.QUEUE.3']))[0]?.putInhibited;
+      await mqi.changeQueue('DEV.QUEUE.3', { type: 'put', inhibited: true });
+      expect(await inhibited()).toBe(true);
+      await mqi.changeQueue('DEV.QUEUE.3', { type: 'put', inhibited: false });
+      expect(await inhibited()).toBe(false);
+      // Only a PCF command can tell this one, so it shows that none was used.
+      expect((await mqi.describeQueues(['DEV.QUEUE.3']))[0]?.uncommitted).toBe('unknown');
+      expect((await qm.describeQueues(['DEV.QUEUE.3']))[0]?.uncommitted).toBe(0);
+    } finally {
+      await mqi.disconnect();
+    }
+  });
+
   it('lists queue names over PCF, without temporary dynamic queues', async () => {
     const names = await qm.listQueueNames({ kind: 'prefix', prefix: '' });
     expect(names).toEqual(expect.arrayContaining(['DEV.QUEUE.1', 'DEV.QUEUE.2', 'SYSTEM.ADMIN.COMMAND.QUEUE']));

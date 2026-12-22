@@ -91,6 +91,8 @@ export interface MqxApi {
   clearRecentConnections(): Promise<Result<null>>;
   /** Native folder dialog for a custom MQ client; null when cancelled. */
   chooseMqClientFolder(): Promise<Result<string | null>>;
+  /** Tells whether closing the app would lose changes. */
+  setUnsaved(unsaved: boolean): Promise<Result<null>>;
   /** Imports settings and recent connections of v1 (SET-020), from its usual place or a chosen file; null when cancelled. */
   importV1(choose: boolean): Promise<Result<V1Import | null>>;
   /** Do not offer it again. */

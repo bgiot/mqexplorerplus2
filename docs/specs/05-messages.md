@@ -31,15 +31,16 @@ A **message list document** shows messages of one queue. It is opened from the q
 
 ## 3. Browse and search
 
-- **MSG-020 [P]** "Browse limit" field, default from settings (500). Browsing opens the queue with `MQOO_BROWSE` and reads with `MQGMO_BROWSE_FIRST` then `MQGMO_BROWSE_NEXT` (no destructive get), stopping at the limit, at the end of the queue (`MQRC_NO_MSG_AVAILABLE`), or on cancel.
+- **MSG-020 [P]** "Browse limit" field, default from settings (500); it is joined to the two buttons it counts for, with a tooltip instead of a label. Browsing opens the queue with `MQOO_BROWSE` and reads with `MQGMO_BROWSE_FIRST` then `MQGMO_BROWSE_NEXT` (no destructive get), stopping at the limit, at the end of the queue (`MQRC_NO_MSG_AVAILABLE`), or on cancel.
 - **MSG-021 [P]** **Search queue from top (F5)**: clears the grid and browses from the first message. When search criteria are set, only matching messages are shown, but the limit counts *every browsed message*, matched or not.
 - **MSG-022 [P]** **Continue search from last found**: positions the browse cursor on the last message in the grid (browse with `MQMO_MATCH_MSG_ID` on its MsgId), then continues with `BROWSE_NEXT`, appending to the grid. v2 continues after the last message *read*, matching or not, and matches on MsgId and CorrelId **[C]**. If that message no longer exists, browsing restarts from the top and the grid is emptied first.
-- **MSG-023 [P]** **Search in cache (last resultset)**: applies the criteria to the messages already loaded, without reading the queue. The first in-cache search keeps a copy of the full result set; later in-cache searches filter that copy; a new browse discards it. The UI shows that results come from the cache, with "Show all" to go back. v2 keeps summaries only (ARC-033), so for a text criterion the worker reads just the loaded messages again; one that is no longer on the queue is judged by its preview **[C]**.
+- **MSG-023 [P]** **Search in cache (last resultset)**: applies the criteria to the messages already loaded, without reading the queue. The first in-cache search keeps a copy of the full result set; later in-cache searches filter that copy; a new browse discards it. The UI shows that results come from the cache, with "Show all loaded" to go back. v2 keeps summaries only (ARC-033), so for a text criterion the worker reads just the loaded messages again; one that is no longer on the queue is judged by its preview **[C]**.
 - **MSG-024 [P]** Search criteria (AND):
   - **Text**: regular expression, case-insensitive, matched against the message text. Messages without text (non-`MQSTR` format) are **not** excluded by the text criterion. [P — keep, but the UI must state it]
   - **Priority**: exact value.
   - **Put timestamp from / to**: dates; `to` is inclusive of the whole day.
 - **MSG-025 [P]** "Apply" re-runs the search; "Clear" empties the criteria.
+- **Layout [C]:** the criteria and the search buttons are together in a panel above the list: the criteria first, each with its label above it, then the search buttons, the note about messages without text (when searching for text) and Clear. The selection and action buttons are below the panel, next to the list.
 - **MSG-026 [P]** Progress during browse shows "Browsing messages… [n]" and can be cancelled (UI-030). The total is the queue depth or the limit, whichever is lower; it is not known for Continue. Before each browse the queue details (depth, get/put) are refreshed.
 - **MSG-027 [C]** The text criterion is evaluated in the MQ worker on the decoded text so that only matches and summaries cross IPC (ARC-033).
 - **MSG-028 [N]** Optional search on hex bytes (`MsgId`, `CorrelId`, body contains hex sequence).
@@ -58,6 +59,8 @@ A **message list document** shows messages of one queue. It is opened from the q
 - **MSG-036 [N]** A **Properties** tab shows the full MQMD and message properties (MQRFH2 / named properties retrieved with `MQGMO_PROPERTIES_IN_HANDLE`). v1 did not show them.
 
 ## 5. Message actions
+
+The buttons that open a dialog about the messages of the queue (Put, Delete, Forward, Export, Unload, Load) form one group, after the selection buttons. The Queue menu has the rest.
 
 | Action | Targets | Behaviour |
 |---|---|---|

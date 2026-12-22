@@ -14,6 +14,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 | Queue depth warning threshold | `80%` | required; `^\d+$` or `^\d{1,2}%$` or `^100%$` ("Can be expressed in absolute value or percentage") | EXP-030 |
 | Max recent connections | 10 | required, 1–20 ("Number of items shown in the recent connections list") | CON-031 |
 | Connection timeout (s) **[N]** | 60 | required, 5–600 | CON-053 |
+| Avoid PCF commands for queues | off | applies to new connections | MQO-021 |
 | EBCDIC code page | `CP500` | required; a supported EBCDIC code page | MSG-051, DMP-050 |
 
 - **SET-000 [C]** v1 shows the settings as a property grid with descriptions. v2 uses a regular form with the same descriptions as help text.
@@ -21,7 +22,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 - **SET-001 [P]** "Save" writes the settings and applies them immediately to open documents (threshold, refresh interval). Save failure shows "Failed to save settings."
 - **SET-002 [N]** Advanced settings: MQ client for remote connections, one of bundled (default where available), installed, or a custom path (ARC-021), `avoidPCFWhenPossible` (MQO-021), message body size warning (MSG-035), log level, theme (light/dark/system).
 
-- **SET-003 [N]** A setting appears in the dialog together with the feature that uses it. M1 has auto refresh interval, default port and channel, depth threshold, max recent connections, MQ client and theme. M2 adds browse limit and EBCDIC code page with browsing, and put priority with the put dialog; `avoidPCFWhenPossible` and log level are still to be scheduled.
+- **SET-003 [N]** A setting appears in the dialog together with the feature that uses it. M1 has auto refresh interval, default port and channel, depth threshold, max recent connections, MQ client and theme. M2 adds browse limit and EBCDIC code page with browsing, and put priority with the put dialog; M7 adds `avoidPCFWhenPossible` as "Avoid PCF commands for queues". The log level is not a setting yet.
 - **SET-004 [N]** A custom MQ client folder is accepted only when picked in the native folder dialog, because the app loads native libraries from it (ARC-014).
 
 ## 2. Storage locations
@@ -41,7 +42,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 
 ## 3. Import from v1 [N]
 
-- **SET-020 [N]** If the v1 file exists, offer to import it (settings and recent connections) until the user imports or declines. File → Import Settings of Version 1… imports a chosen file at any time, for example one copied from another computer. Values that v2 does not accept are left out and listed. Connections of v2 stay on top of the imported ones. v1's file is only read.
+- **SET-020 [N]** If the v1 file exists, offer to import it (settings and recent connections) until the user imports or declines. File → Import Settings of MQ Explorer Plus 1… imports a chosen file at any time, for example one copied from another computer. Values that v2 does not accept are left out and listed. Connections of v2 stay on top of the imported ones. v1's file is only read.
 - **SET-021 [N]** v1 XML layout to map:
 
 ```xml

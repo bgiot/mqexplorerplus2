@@ -104,6 +104,19 @@ export function versionCommand(location: ClientLocation, platform: NodeJS.Platfo
 /** The version in the output of that command. */
 export const readVersion = (output: string): string | undefined => /^\s*(\d+(?:\.\d+){1,3})\s*$/mu.exec(output)?.[1];
 
+/** MQ command that lists the queue managers of this computer. */
+export function listCommand(location: ClientLocation, platform: NodeJS.Platform): { file: string; args: string[] } {
+  const file = platform === 'win32' ? path.win32.join(location.root, 'bin64', 'dspmq.exe') : path.posix.join(location.root, 'bin', 'dspmq');
+  return { file, args: ['-o', 'default', '-o', 'status'] };
+}
+
+/** From the output of that command, the queue manager to propose: the default one, else a running one, else the first (CON-003). */
+export function preferredQueueManager(output: string): string | undefined {
+  const lines = output.split(/\r?\n/u).filter((l) => /^\s*QMNAME\(/u.test(l));
+  const line = lines.find((l) => /\bDEFAULT\(yes\)/iu.test(l)) ?? lines.find((l) => /\bSTATUS\(Running\b/iu.test(l)) ?? lines[0];
+  return line && /QMNAME\(([^)]+)\)/u.exec(line)?.[1]?.trim();
+}
+
 /** Environment for an MQ worker so `ibmmq` loads the chosen library (ARC-025). Never contains secrets. */
 export function workerEnvironment(
   location: ClientLocation,

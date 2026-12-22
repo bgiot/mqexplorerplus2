@@ -4,7 +4,7 @@
 
 | ID | Requirement |
 |---|---|
-| NFR-001 | Cold start to usable Welcome screen ≤ 3 s on a mid-range laptop |
+| NFR-001 | Cold start to usable Start page ≤ 3 s on a mid-range laptop |
 | NFR-002 | Queue list of 5 000 queues: names listed ≤ 2 s after connect on a LAN; details fill in progressively without blocking scrolling |
 | NFR-003 | Browsing 500 messages of 10 KiB on a LAN ≤ 2 s; grid stays responsive (virtualised) with 50 000 rows |
 | NFR-004 | Unload/load throughput ≥ 1 000 msg/s for 1 KiB messages on a LAN; memory stays flat (streamed, no full-queue buffering) |
@@ -40,11 +40,11 @@
 | Manual | Windows identity (CON-040) and SSPI exit (CON-052) against a Windows queue manager, with the bundled client and with an installed client; z/OS connections with RACF password check (option A) when a z/OS queue manager is available, checking `MCAUSER` in channel status | Checklist per release |
 
 - **NFR-040** CI builds and tests on Windows, Linux and macOS for every pull request; integration and e2e tests on Linux, using the bundled client.
-- **NFR-041** Packaging CI checks that the Windows and Linux installers contain the pinned bundled client version and that the app starts and connects with it from the installed location (ARC-041, ARC-045).
+- **NFR-041** The installers of a platform are made only after its own checks and the tests against IBM MQ have passed; a release needs all tests on all platforms. Packaging CI checks that the Windows and Linux installers contain the pinned bundled client version and that the app starts and connects with it from the installed location (ARC-041, ARC-045).
 
 ## 6. Internationalisation
 
-- **NFR-050** UI text in English for 2.0, all strings in resource files so translations can be added (French is a likely second language, Q-14).
+- **NFR-050** UI text in English for 1.0, all strings in resource files so translations can be added (French is a likely second language, Q-14).
 - **NFR-051** Dates and numbers shown in the OS locale; files (CSV, dump) always use the invariant formats defined in specs 05 and 06.
 
 ## 7. Compatibility

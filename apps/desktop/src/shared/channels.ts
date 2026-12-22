@@ -38,6 +38,7 @@ export const Channels = {
   clearRecentConnections: 'settings.clearRecent',
   chooseMqClientFolder: 'settings.chooseMqClientFolder',
   settingsChanged: 'settings.changed',
+  setUnsaved: 'app.setUnsaved',
   importV1: 'settings.importV1',
   declineV1: 'settings.declineV1',
   menuCommand: 'app.menuCommand',
