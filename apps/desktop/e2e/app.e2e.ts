@@ -627,6 +627,7 @@ test.describe('against the developer queue manager', () => {
       await list.getByRole('button', { name: 'Search from top' }).click();
       await expect(status.locator('progress')).toBeVisible();
       await expect(popup).toContainText(/Browsing messages….*\d+ \/ 12000/u);
+      await page.screenshot({ path: 'test-results/progress.png' });
       await expect(status).toContainText(`of ${count} selected`, { timeout: 30_000 });
       await expect(popup).toHaveCount(0);
       await expect(status).toHaveAttribute('aria-busy', 'false');
@@ -642,11 +643,10 @@ test.describe('against the developer queue manager', () => {
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
         await dialog.getByRole('button', { name: 'Forward' }).click();
         await expect(dialog).toHaveCount(0);
-        await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
-        await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
       };
       await forward();
-      await page.screenshot({ path: 'test-results/progress.png' });
+      await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
+      await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
       await popup.getByRole('button', { name: 'Cancel' }).click();
       const notice = list.locator('.job-errors');
       await expect(notice).toContainText(/Stopped: \d+ of 12000 messages were moved to MQX\.E2E\.B/u);
@@ -656,7 +656,7 @@ test.describe('against the developer queue manager', () => {
       await expect(status).toContainText(`of ${count - moved} selected`, { timeout: 30_000 }); // none lost, none twice
       await expect(status).toHaveAttribute('aria-busy', 'false');
 
-      await forward();
+      await forward(); // what is left can be done before the pop-up shows
       await expect(status).toContainText('of 0 selected', { timeout: 30_000 });
       await expect(status).toContainText('Depth: 0');
       await expect(notice).toHaveCount(0);
