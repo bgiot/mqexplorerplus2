@@ -108,32 +108,44 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
 
   return (
     <div className="object-tab" hidden={!visible}>
-      <div className="toolbar">
-        <button onClick={() => void list.reload()} disabled={busy || lost || acting} title="Read the list again, to find new and deleted objects">
-          Reload
-        </button>
-        <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title="Read the details of the objects shown (F5)">
-          Refresh
-        </button>
-        <SelectionButtons selected={selected.size} total={shown.length} onSelectAll={selectAll} onInvert={invert} />
-        {menuItems(buttons, chosen, ready).map((a) => (
-          <button key={a.label} disabled={a.disabled} title={a.title} onClick={a.onSelect}>
-            {a.label}
+      <div className="search-panel" role="group" aria-label="Filters">
+        <div className="toolbar criteria">
+          <label className="filter text-filter">
+            Name contains
+            <input type="search" value={criteria.nameContains} onChange={(e) => change({ nameContains: e.target.value } as Partial<C>)} />
+          </label>
+          {props.filters(criteria, change)}
+          {hasSystem && (
+            <Check label="System objects" checked={criteria.includeSystem} onChange={(includeSystem) => change({ includeSystem } as Partial<C>)} />
+          )}
+          <button type="button" className="link" onClick={() => setCriteria(props.initialCriteria)} title="Set the filters back to what they were when the list opened">
+            Clear
           </button>
-        ))}
-        {others.length > 0 && <MenuButton label="More" items={menuItems(others, chosen, ready)} disabled={!ready || chosen.length === 0} />}
-        <input
-          type="search"
-          aria-label="Name contains"
-          placeholder="Name contains…"
-          value={criteria.nameContains}
-          onChange={(e) => change({ nameContains: e.target.value } as Partial<C>)}
-        />
-        {props.filters(criteria, change)}
-        {hasSystem && (
-          <Check label="System objects" checked={criteria.includeSystem} onChange={(includeSystem) => change({ includeSystem } as Partial<C>)} />
+        </div>
+      </div>
+      <div className="toolbar" role="group" aria-label="Actions">
+        <SelectionButtons selected={selected.size} total={shown.length} onSelectAll={selectAll} onInvert={invert} />
+        {buttons.length > 0 && (
+          <span className="joined" role="group" aria-label={`Selected ${props.label.toLowerCase()}`}>
+            {menuItems(buttons, chosen, ready).map((a) => (
+              <button key={a.label} disabled={a.disabled} title={a.title} onClick={a.onSelect}>
+                {a.label}
+              </button>
+            ))}
+          </span>
         )}
-        <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
+        {others.length > 0 && <MenuButton label="More" items={menuItems(others, chosen, ready)} disabled={!ready || chosen.length === 0} />}
+        <span className="refresh">
+          <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
+          <span className="joined" role="group" aria-label="Read again">
+            <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title="Read the details of the objects shown (F5)">
+              Refresh
+            </button>
+            <button onClick={() => void list.reload()} disabled={busy || lost || acting} title="Read the list again, to find new and deleted objects">
+              Reload
+            </button>
+          </span>
+        </span>
       </div>
       <JobPanel {...props.job} />
       <ErrorText error={state.error} />
@@ -188,10 +200,10 @@ export function Choice<T extends string>(props: { label: string; hideLabel?: boo
   );
 }
 
-export function Check(props: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+export function Check(props: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="filter">
-      <input type="checkbox" checked={props.checked} onChange={(e) => props.onChange(e.target.checked)} />
+    <label className="filter check">
+      <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
       {props.label}
     </label>
   );

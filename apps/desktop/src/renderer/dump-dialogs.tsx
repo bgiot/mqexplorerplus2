@@ -67,7 +67,7 @@ export function CreateDumpDialog(props: {
   onCreate: (file: DumpFile, options: UnloadOptions, onlySelected: boolean) => void;
 }) {
   const { queue, selected, settings } = props;
-  const [onlySelected, setOnlySelected] = useState(false);
+  const [onlySelected, setOnlySelected] = useState(selected > 0);
   const [leave, setLeave] = useState(true);
   const transaction = useTransaction(false);
   const [convert, setConvert] = useState(false);
@@ -119,7 +119,7 @@ export function CreateDumpDialog(props: {
         <p>
           {queue} on {props.queueManager}, {props.depth ?? '?'} message(s)
         </p>
-        {selected > 0 && <Check label={`Only selected messages (${selected})`} checked={onlySelected} onChange={setOnlySelected} />}
+        <Check label={`Only selected messages (${selected})`} checked={onlySelected} disabled={selected === 0} onChange={setOnlySelected} />
       </fieldset>
       <fieldset>
         <legend>Destination file</legend>

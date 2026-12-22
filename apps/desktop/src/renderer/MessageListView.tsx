@@ -51,7 +51,7 @@ function messageColumns(displayCcsid: number): Column<MessageSummary>[] {
     {
       key: 'putTime',
       label: 'Put timestamp',
-      width: 190,
+      width: 205,
       value: (m) => m.putTime,
       render: (m) => (m.putTime === undefined ? null : timestamp.format(m.putTime)),
     },
@@ -264,66 +264,81 @@ export function MessageListView(props: {
         </div>
       )}
       <form
-        className="toolbar"
+        className="search-panel"
+        aria-label="Search messages"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           search('top');
         }}
       >
-        <button type="submit" className="plain" disabled={!ready} title="Read the queue from the first message (F5)">
-          Search from top
-        </button>
-        <button type="button" onClick={() => search('continue')} disabled={!ready || state.ended === undefined} title="Read on after the last message read">
-          Continue
-        </button>
-        <button type="button" onClick={() => search('loaded')} disabled={!ready || (rows.length === 0 && state.loaded === undefined)} title="Search only the messages already loaded, without browsing the queue again">
-          Search loaded
-        </button>
-        <label className="filter">
-          Limit
-          <input className="limit" inputMode="numeric" value={form.limit} onChange={(e) => change({ limit: e.target.value.trim() })} />
-        </label>
-        <input
-          type="search"
-          aria-label="Text"
-          placeholder="Text (regular expression)…"
-          title="Messages without text are always listed"
-          value={form.text}
-          onChange={(e) => change({ text: e.target.value })}
-        />
-        <Choice label="Priority" value={form.priority} options={PRIORITIES} onChange={(priority) => change({ priority })} />
-        <label className="filter">
-          Put from
-          <input type="date" value={form.from} onChange={(e) => change({ from: e.target.value })} />
-        </label>
-        <label className="filter">
-          to
-          <input type="date" value={form.to} onChange={(e) => change({ to: e.target.value })} />
-        </label>
-        <button type="button" className="link" onClick={() => change({ text: '', priority: '', from: '', to: '' })}>
-          Clear
-        </button>
+        <div className="toolbar criteria">
+          <label className="filter text-filter" title="Text or regular expression to find. Messages without text are always listed">
+            Text
+            <input type="search" placeholder="Regex…" value={form.text} onChange={(e) => change({ text: e.target.value })} />
+          </label>
+          <Choice label="Priority" value={form.priority} options={PRIORITIES} onChange={(priority) => change({ priority })} />
+          <label className="filter">
+            Put from
+            <input type="date" value={form.from} onChange={(e) => change({ from: e.target.value })} />
+          </label>
+          <label className="filter">
+            Put to
+            <input type="date" value={form.to} onChange={(e) => change({ to: e.target.value })} />
+          </label>
+        </div>
+        <div className="toolbar">
+          <span className="joined" role="group" aria-label="Search the queue">
+            <button type="submit" className="plain" disabled={!ready} title="Read the queue from the first message (F5)">
+              Search from top
+            </button>
+            <button type="button" onClick={() => search('continue')} disabled={!ready || state.ended === undefined} title="Read on after the last message read">
+              Continue
+            </button>
+            <input
+              className="limit"
+              aria-label="Limit"
+              title="How many messages Search from top and Continue read at a time"
+              inputMode="numeric"
+              value={form.limit}
+              onChange={(e) => change({ limit: e.target.value.trim() })}
+            />
+          </span>
+          <span className="joined" role="group" aria-label="Search the loaded messages">
+            <button type="button" onClick={() => search('loaded')} disabled={!ready || (rows.length === 0 && state.loaded === undefined)} title="Search only the messages already loaded, without browsing the queue again">
+              Search loaded
+            </button>
+            <button type="button" disabled={state.loaded === undefined} onClick={() => list.showLoaded()} title="End the search in the loaded messages: list them all again">
+              Show all loaded
+            </button>
+          </span>
+          {searched && <span className="muted">Messages without text are listed too.</span>}
+          <button type="button" className="link" onClick={() => change({ text: '', priority: '', from: '', to: '' })}>
+            Clear
+          </button>
+        </div>
       </form>
       <div className="toolbar" role="group" aria-label="Actions">
-        <button type="button" onClick={() => setDialog('put')} disabled={!canAct}>
-          Put message…
-        </button>
         <SelectionButtons selected={selected.size} total={rows.length} onSelectAll={selectAll} onInvert={invert} />
-        <button type="button" onClick={() => setDialog('delete')} disabled={!canAct || chosen.length === 0}>
-          Delete…
-        </button>
-        <button type="button" onClick={() => setDialog('forward')} disabled={!canAct || chosen.length === 0}>
-          Forward…
-        </button>
-        <button type="button" onClick={() => setDialog('export')} disabled={!canAct || rows.length === 0}>
-          Export…
-        </button>
-        <button type="button" onClick={() => setDialog('unload')} disabled={!canAct} title="Write messages to a dump file">
-          Unload…
-        </button>
-        <button type="button" onClick={() => setDialog('load')} disabled={!canAct} title="Put the messages of a dump file on this queue">
-          Load…
-        </button>
+        <span className="joined" role="group" aria-label="Messages of the queue">
+          <button type="button" onClick={() => setDialog('put')} disabled={!canAct} title="Put a message on this queue">
+            Put…
+          </button>
+          <button type="button" onClick={() => setDialog('delete')} disabled={!canAct || chosen.length === 0}>
+            Delete…
+          </button>
+          <button type="button" onClick={() => setDialog('forward')} disabled={!canAct || chosen.length === 0}>
+            Forward…
+          </button>
+          <button type="button" onClick={() => setDialog('export')} disabled={!canAct || rows.length === 0}>
+            Export…
+          </button>
+          <button type="button" onClick={() => setDialog('unload')} disabled={!canAct} title="Write the selected messages, or the whole queue, to a dump file">
+            Unload…
+          </button>
+          <button type="button" onClick={() => setDialog('load')} disabled={!canAct} title="Put the messages of a dump file on this queue">
+            Load…
+          </button>
+        </span>
         <MenuButton
           label="Queue"
           items={menuItems(
@@ -333,12 +348,8 @@ export function MessageListView(props: {
           )}
           disabled={!canAct || !state.queue}
         />
-        <button type="button" disabled={state.loaded === undefined} onClick={() => list.showLoaded()} title="End the search in the loaded messages: list them all again">
-          Show all
-        </button>
       </div>
       {problem && <p className="error">{problem}</p>}
-      {searched && <p className="muted">Messages without text are listed too, whatever text you search for.</p>}
       <JobPanel {...job} />
       {reading && <ProgressPopup info={reading} onCancel={() => list.cancel()} />}
       <ErrorText error={state.error} />

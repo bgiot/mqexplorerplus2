@@ -34,7 +34,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 | Logs | `%LOCALAPPDATA%\Dot Consulting\MQ Explorer Plus\Logs\<date>.log` (NLog, Info+) | `<userData>/logs/<date>.log` |
 | Window state | not stored | `<userData>/window-state.json` |
 
-`<userData>` = Electron `app.getPath('userData')` (Windows `%APPDATA%\MQ Explorer Plus`, macOS `~/Library/Application Support/MQ Explorer Plus`, Linux `~/.config/MQ Explorer Plus`).
+`<userData>` = Electron `app.getPath('userData')` (Windows `%APPDATA%\MQ Explorer Plus 2`, macOS `~/Library/Application Support/MQ Explorer Plus 2`, Linux `~/.config/MQ Explorer Plus 2`).
 
 - **SET-010 [N]** `settings.json` has a `schemaVersion`; the app migrates older versions on load and keeps a backup of the previous file.
 - **SET-011 [N]** Writes are atomic (write temp file, then rename).

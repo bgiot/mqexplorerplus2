@@ -6,6 +6,7 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 
 - **EXP-001 [P]** Load: list object names with PCF (spec 08), then inquire each object's details. Names are trimmed and filtered by the document filter (CON-012). Default sort: name ascending. Columns are sortable by clicking the header.
 - **EXP-002 [P]** Ribbon/toolbar groups: **Content** (Reload, Refresh F5), **Filtering** (filter fields, Apply Ctrl+F5), **Selection** (All, None, Invert), **Actions** (tab specific), **Statistics** (total and selected counts).
+  **Layout [C]:** as in the message list (spec 05), the filters are together in a panel above the list, each with its label above it, with Clear on the right. Below the panel, next to the list: the selection buttons, the actions, and on the right Auto refresh, Refresh and Reload.
 - **EXP-003 [P]** *Reload* re-reads the names (finds new/deleted objects). *Refresh (F5)* re-inquires details of the currently shown objects only. Client-side filters apply as they are changed **[C]**, so v2 has no Apply button here; v1 needed *Apply (Ctrl+F5)*.
 - **EXP-004 [P]** Every row has a selection checkbox. Bulk actions apply to the checked rows. A checked row hidden by a filter does not count as selected **[C]**. The checkbox in the header selects all or none; *All*, *None* and *Invert* are one group of buttons just before the actions, as in v1, in all three lists. Right-click a row: context menu with the same actions for that single row, whatever is selected.
 - **EXP-005 [P]** Bulk actions show a progress bar with "x / n" and a Cancel button; cancellation stops after the current object. Errors on one object are reported (error panel, spec 10) and do not stop the remaining objects unless the connection is broken. While an action runs, its tab does not refresh and starts no other action.
@@ -15,7 +16,7 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 
 ### 1.1 Automatic refresh
 
-- **EXP-010 [P]** A toggle in the status bar turns automatic refresh on/off for the active document; a countdown shows seconds until the next refresh. Interval = "auto refresh interval" setting (default 15 s).
+- **EXP-010 [P]** A checkbox next to Refresh (v1: in the status bar) turns automatic refresh on/off for the active document; a countdown shows seconds until the next refresh. Interval = "auto refresh interval" setting (default 15 s).
 - **EXP-011 [P]** When the countdown elapses, the active tab of the active queue manager document is refreshed (same as F5) only if the app is idle (no running operation, no modal dialog). Then the countdown restarts. Manual F5 also restarts it. It is off when a document opens.
 - **EXP-012 [P]** Message list documents do not auto-refresh.
 

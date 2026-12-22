@@ -13,6 +13,10 @@ let app: ElectronApplication;
 let page: Page;
 let userData: string;
 
+// The window is invisible, to leave the person running the tests in peace. On Linux an invisible window draws 1.5 frames
+// a second and every click waits for frames, so on the virtual screen of CI it is shown.
+const invisible = !process.env['MQX_E2E_SHOW'] && !(process.platform === 'linux' && process.env['CI']);
+
 async function start() {
   // Own user data folder: tests never touch the settings of the person running them.
   // colorScheme: null keeps Playwright from forcing a light scheme, so the app's own theme switch is tested.
@@ -20,7 +24,7 @@ async function start() {
     // The window may be behind others, or invisible: keep it running at full speed.
     args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--use-mock-keychain'],
     colorScheme: null,
-    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: process.env['MQX_E2E_SHOW'] ? '' : '1' },
+    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '' },
   });
   page = await app.firstWindow();
   // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
@@ -478,10 +482,25 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
 /** Sends a signal to every MQ worker. Electron reports the serviceName option of a utilityProcess as the metric's `name`. */
 const signalWorkers = (signal: NodeJS.Signals): Promise<number> =>
   app.evaluate(({ app: electronApp }, sent) => {
+    const { slowed } = globalThis as { slowed?: NodeJS.Timeout };
+    clearInterval(slowed);
     const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
     for (const m of workers) process.kill(m.pid, sent);
     return workers.length;
   }, signal);
+
+/** Lets the MQ workers run a small part of the time, until the next signal: a fast queue manager is done before a test can look. */
+const slowWorkers = () =>
+  app.evaluate(({ app: electronApp }) => {
+    const pids = electronApp.getAppMetrics().flatMap((m) => (m.type === 'Utility' && m.name?.startsWith('MQ worker') ? [m.pid] : []));
+    const slowed = setInterval(() => {
+      for (const pid of pids) process.kill(pid, 'SIGCONT');
+      const until = performance.now() + 5;
+      while (performance.now() < until); // no timer: a signal sent meanwhile must have the last word
+      for (const pid of pids) process.kill(pid, 'SIGSTOP');
+    }, 50);
+    Object.assign(globalThis, { slowed });
+  });
 
 test.describe('against the developer queue manager', () => {
   test.skip(!host, 'MQX_E2E_HOST not set');
@@ -524,7 +543,8 @@ test.describe('against the developer queue manager', () => {
     await page.getByLabel('Type', { exact: true }).selectOption('remote');
     await expect(grid.getByRole('row')).toHaveCount(2); // header and SYSTEM.DEFAULT.REMOTE.QUEUE
     await page.getByLabel('Type', { exact: true }).selectOption('any');
-    await page.getByLabel('Name contains').fill('');
+    await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Clear' }).click();
+    await expect(page.getByLabel('Name contains')).toHaveValue('');
     await page.getByRole('button', { name: 'Depth', exact: true }).click();
     await page.getByRole('button', { name: /^Depth/u }).click();
     await expect(grid.getByRole('columnheader', { name: /^Depth/u })).toHaveAttribute('aria-sort', 'descending');
@@ -729,7 +749,7 @@ test.describe('against the developer queue manager', () => {
     await expect(status).toContainText('of 0 selected');
 
     // Put one message, refused first: the text does not fit in the code page.
-    await list.getByRole('button', { name: 'Put message…' }).click();
+    await list.getByRole('button', { name: 'Put…' }).click();
     const put = page.getByRole('dialog', { name: 'Put message to DEV.QUEUE.1' });
     await expect(put.getByLabel('Priority')).toHaveValue('5');
     await expect(put.getByLabel('CCSID')).toHaveValue(/^\d+$/u);
@@ -756,7 +776,8 @@ test.describe('against the developer queue manager', () => {
     // Search in what is loaded, and back (MSG-023).
     await search(`${marker} ("two"|10)`, 'Search loaded');
     await expect(status).toContainText('of 2 selected (from 3)');
-    await list.getByRole('button', { name: 'Show all' }).click();
+    await page.screenshot({ path: 'test-results/search-loaded.png' });
+    await list.getByRole('button', { name: 'Show all loaded' }).click();
     await expect(status).toContainText('of 3 selected');
 
     // Export without a selection takes the whole list.
@@ -826,6 +847,7 @@ test.describe('against the developer queue manager', () => {
 
   test.describe('admin actions', () => {
     const removeObjects = [
+      'ALTER QMGR MAXUMSGS(10000)', // the default
       '-STOP CHANNEL(MQX.E2E.SDR) MODE(TERMINATE) STATUS(INACTIVE)',
       '-STOP LISTENER(MQX.E2E.LISTENER)',
       '-DELETE CHANNEL(MQX.E2E.SDR)',
@@ -930,8 +952,8 @@ test.describe('against the developer queue manager', () => {
     });
 
     test('shows the progress of a long action, which can be cancelled (UI-030)', async () => {
-      const count = 12_000; // more than MQ takes in one unit of work (MAXUMSGS)
-      mqsc('ALTER QLOCAL(MQX.E2E.A) MAXDEPTH(20000)', 'ALTER QLOCAL(MQX.E2E.B) MAXDEPTH(20000)');
+      const count = 1000; // more than MQ takes in one unit of work here
+      mqsc('ALTER QMGR MAXUMSGS(500)');
       putMessages('MQX.E2E.A', [{ text: 'bulk', count }]);
       await connect(adminPassword);
       await rowOf('Queues', 'MQX.E2E.A').getByText('MQX.E2E.A').dblclick();
@@ -939,6 +961,11 @@ test.describe('against the developer queue manager', () => {
       const status = list.locator('.list-status');
       const popup = list.locator('.progress-popup');
       await expect(status).toHaveAttribute('aria-busy', 'false');
+      // Waits for the first messages, then stops the worker, so that the pop-up shows.
+      const holdWorker = async () => {
+        await expect.poll(() => status.locator('progress').getAttribute('value', { timeout: 1000 }), { intervals: [20] }).toMatch(/^[1-9]/u);
+        expect(await signalWorkers('SIGSTOP')).toBe(1);
+      };
       await list.getByLabel('Limit').fill(String(count));
       // Nothing in the footer or above the list may move while the numbers grow.
       await page.evaluate(() => {
@@ -951,16 +978,19 @@ test.describe('against the developer queue manager', () => {
         };
         look();
       });
+      await slowWorkers();
       await list.getByRole('button', { name: 'Search from top' }).click();
       await expect(status.locator('progress')).toBeVisible();
-      await expect(popup).toContainText(/Browsing messages….*\d+ \/ 12000/u);
+      await holdWorker();
+      await expect(popup).toContainText(/Browsing messages….*\d+ \/ 1000/u);
       await page.screenshot({ path: 'test-results/progress.png' });
+      await signalWorkers('SIGCONT');
       await expect(status).toContainText(`of ${count} selected`, { timeout: 30_000 });
       await expect(popup).toHaveCount(0);
       await expect(status).toHaveAttribute('aria-busy', 'false');
       expect(await page.evaluate(() => [...(window as unknown as { seenPlaces: Set<string> }).seenPlaces])).toHaveLength(1);
 
-      const forward = async () => {
+      const forward = async (beforeStart?: () => Promise<void>) => {
         await list.getByLabel('Select all shown').check();
         await list.getByRole('button', { name: 'Forward…' }).click();
         const dialog = page.getByRole('dialog', { name: 'Forward messages' });
@@ -968,14 +998,13 @@ test.describe('against the developer queue manager', () => {
         await dialog.getByRole('button', { name: 'Forward' }).click();
         await expect(dialog.getByRole('alert')).toContainText('does not exist');
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
+        await beforeStart?.();
         await dialog.getByRole('button', { name: 'Forward' }).click();
         await expect(dialog).toHaveCount(0);
       };
-      await forward();
+      await forward(slowWorkers);
       await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
-      // A fast queue manager would be done before the next steps: once some are moved, hold the worker until Cancel.
-      await expect.poll(() => status.locator('progress').getAttribute('value'), { intervals: [20] }).toMatch(/^[1-9]/u);
-      expect(await signalWorkers('SIGSTOP')).toBe(1);
+      await holdWorker(); // until Cancel
       await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
       // CON-061: closing the tab would stop it.
       await page.getByRole('button', { name: 'Close MQX.E2E.A@QM1' }).click();
@@ -985,7 +1014,7 @@ test.describe('against the developer queue manager', () => {
       await popup.getByRole('button', { name: 'Cancel' }).click();
       await signalWorkers('SIGCONT');
       const notice = list.locator('.job-errors');
-      await expect(notice).toContainText(/Stopped: \d+ of 12000 messages were moved to MQX\.E2E\.B/u);
+      await expect(notice).toContainText(/Stopped: \d+ of 1000 messages were moved to MQX\.E2E\.B/u);
       const moved = Number(/Stopped: (\d+)/u.exec(await notice.innerText())?.[1]);
       expect(moved).toBeGreaterThan(0);
       expect(moved).toBeLessThan(count);
@@ -1113,7 +1142,7 @@ test.describe('against the developer queue manager', () => {
       const create = page.getByRole('dialog', { name: 'Create Dump' });
       await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
       await create.getByRole('button', { name: 'Choose file…' }).click();
-      await create.getByLabel('Only selected messages (1)').check();
+      await expect(create.getByLabel('Only selected messages (1)')).toBeChecked();
       await create.getByLabel('Write text as ASCII, not hex').check();
       await page.screenshot({ path: 'test-results/create-dump.png' });
       await create.getByRole('button', { name: 'OK' }).click();
@@ -1122,7 +1151,9 @@ test.describe('against the developer queue manager', () => {
 
       // All messages, taken off the queue.
       await files(all, bad);
+      await selectMessage(2).uncheck();
       await button('Unload…').click();
+      await expect(create.getByLabel('Only selected messages (0)')).toBeDisabled();
       await create.getByRole('button', { name: 'Choose file…' }).click();
       await create.getByLabel('Leave messages in the queue').uncheck();
       await create.getByLabel('Use transactions').check();

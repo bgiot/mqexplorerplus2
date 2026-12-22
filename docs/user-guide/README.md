@@ -81,7 +81,9 @@ list of queues and turn on *Avoid PCF commands for queues* in Settings.
 An open queue manager has one tab for each. In every tab you can filter, sort by clicking a column, and select rows with
 the checkboxes. Actions work on the selected rows; a right-click works on that row only.
 
-- **Reload** reads the names again; **Refresh** (F5) reads the details of the rows shown. The footer can refresh automatically.
+- **Reload** reads the names again; **Refresh** (F5) reads the details of the rows shown.
+  **Auto refresh** does that regularly, with a countdown in the footer.
+- **Clear** sets the filters back to what they were when the list opened.
 - **Queues:** browse, put a message, allow or inhibit get and put, and clear. Clear can *delete* message by message, or
   *truncate*, which is faster but refused by MQ while a program has the queue open.
 - **Channels:** start, stop, reset and resolve. **Listeners:** start and stop.
@@ -93,13 +95,15 @@ Long actions show their progress and can be cancelled. Right-click a tab to clos
 
 Browsing never removes messages.
 
-- **Search from top** (F5) reads up to the *browse limit*. **Continue** goes on after the last message read.
-- Criteria are a text (a regular expression), a priority and the put dates. The limit counts every message read, matching
-  or not. Messages that are not text always pass the text criterion.
+- Fill in the criteria at the top of the search panel: a text (a regular expression), a priority and the put dates.
+  **Clear** empties them. Messages that are not text always pass the text criterion.
+- **Search from top** (F5) reads the first messages, as many as the number next to it says. **Continue** reads that many more.
+- **Search loaded** looks only through the messages already listed; **Show all loaded** lists them all again.
+- The limit counts every message read, matching or not.
 - Below the list, the message shows as Raw, Hex, XML, Json or Parser. In the footer, choose Windows or EBCDIC for hex data and IDs.
 - **Messages** menu: delete, forward to another queue of the same queue manager, export to CSV.
 - **Queue** menu: put, clear, allow or inhibit, unload and load.
-- **Put message:** one message, or a text file with one message per line.
+- **Put…:** one message, or a text file with one message per line.
 
 Forwarding *moves* messages, in groups of 100. After an error, the current group stays in the original queue.
 
@@ -107,7 +111,8 @@ Forwarding *moves* messages, in groups of 100. After an error, the current group
 
 A dump (`.qdump`) holds messages with their descriptors, as version 1 and IBM's `qload` write them.
 
-- **Unload** copies messages to a file. It leaves them in the queue unless you turn off *Leave messages in the queue*.
+- **Unload** copies the selected messages to a file, or the whole queue when none is selected. *Only selected messages*
+  changes that. It leaves them in the queue unless you turn off *Leave messages in the queue*.
 - **Load** checks the file, then puts its messages in a queue. *Set all* keeps the original user and time, and needs that
   authority on the queue.
 
@@ -153,9 +158,9 @@ Settings are in the File menu (on macOS, in the application menu).
 
 | | Settings and logs |
 |---|---|
-| Windows | `%APPDATA%\MQ Explorer Plus` |
-| macOS | `~/Library/Application Support/MQ Explorer Plus` |
-| Linux | `~/.config/MQ Explorer Plus` |
+| Windows | `%APPDATA%\MQ Explorer Plus 2` |
+| macOS | `~/Library/Application Support/MQ Explorer Plus 2` |
+| Linux | `~/.config/MQ Explorer Plus 2` |
 
 *Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
 queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.
