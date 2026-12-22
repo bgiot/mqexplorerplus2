@@ -17,6 +17,8 @@ import {
   type EmptyProgress,
   type ListenerChange,
   type ListenerRow,
+  type LoadRequest,
+  type LoadSession,
   type MessageBody,
   type MessageKey,
   type MqError,
@@ -26,6 +28,8 @@ import {
   type QueueManagerConnection,
   type QueueManagerInfo,
   type QueueRow,
+  type UnloadRequest,
+  type UnloadSession,
 } from '@mqx/mq-core';
 import { UnencodableTextError, UnsupportedCcsidError } from '@mqx/codepages';
 import { getString, getStringListOrEmpty, MQ, PcfError, type PcfParameterInput } from '@mqx/pcf';
@@ -42,6 +46,7 @@ import {
   queueStatus,
   type SendPcf,
 } from './details.ts';
+import { openLoad, openUnload } from './dump-sessions.ts';
 import { toMqError } from './errors.ts';
 import { deleteMessages, encodeTexts, forwardMessages, putMessages, readBodies } from './message-actions.ts';
 import { close, connect, disconnect, inquire, MQC, mq, open, type HConn } from './mqi.ts';
@@ -478,6 +483,38 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
         e.error.message = 'The command was sent, but the connection ended before the answer';
       }
       throw e;
+    }
+  }
+
+  openUnload(request: UnloadRequest): Promise<UnloadSession> {
+    return this.ownConnection('Cannot unload the queue', request.queue, (hConn) => openUnload(hConn, request));
+  }
+
+  openLoad(request: LoadRequest): Promise<LoadSession> {
+    return this.ownConnection('Cannot load the messages', request.queue, (hConn) => openLoad(hConn, request));
+  }
+
+  /** ARC-011: a second connection, so a unit of work holds the messages of this session only. */
+  private ownConnection<T extends { close(): void }>(what: string, queue: string, start: (hConn: HConn) => T): Promise<T> {
+    const wrap = (e: unknown) => new MqOperationError(toMqError(e, what, { Connection: this.info.connectionInfo, Queue: queue }), e);
+    const checked =
+      <A extends unknown[], R>(call: (...args: A) => R) =>
+      (...args: A): R => {
+        try {
+          return call(...args);
+        } catch (e) {
+          throw wrap(e);
+        }
+      };
+    let hConn: HConn | undefined;
+    try {
+      hConn = connect(this.params.queueManager, buildCno(this.params));
+      const session = start(hConn);
+      const calls = Object.fromEntries(Object.entries(session).map(([name, call]) => [name, checked(call as (...args: unknown[]) => unknown)]));
+      return Promise.resolve(calls as unknown as T);
+    } catch (e) {
+      if (hConn) safeDisconnect(hConn);
+      return Promise.reject(wrap(e));
     }
   }
 

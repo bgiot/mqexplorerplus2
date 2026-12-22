@@ -4,7 +4,7 @@ import { MQFMT_STRING, type MessageBody, type MessageKey, type PutRequest } from
 import { openForBrowse, readBody } from './browse.ts';
 import { back, close, commit, get, getGrowing, isIbmMqError, MQC, mq, open, put, type HConn, type HObj } from './mqi.ts';
 
-function openQueue(hConn: HConn, name: string, options: number): HObj {
+export function openQueue(hConn: HConn, name: string, options: number): HObj {
   const od = new mq.MQOD();
   od.ObjectName = name;
   return open(hConn, od, options | MQC.MQOO_FAIL_IF_QUIESCING);
@@ -34,7 +34,7 @@ function matching(key: MessageKey): mq.MQMD {
   return md;
 }
 
-const isGone = (e: unknown): boolean => isIbmMqError(e) && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE;
+export const isGone = (e: unknown): boolean => isIbmMqError(e) && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE;
 
 /** Text of the messages in the CCSID of the request. Throws before anything is put when a character does not fit. */
 export function encodeTexts(request: PutRequest): Buffer[] {

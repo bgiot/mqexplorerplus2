@@ -38,6 +38,11 @@ const api: MqxApi = {
   exportMessages: (exportId, connectionId, queue, messages) =>
     ipcRenderer.invoke(Channels.exportMessages, { exportId, connectionId, queue, messages }),
   finishExport: (exportId, save) => ipcRenderer.invoke(Channels.finishExport, { exportId, save }),
+  chooseDumpTarget: (suggestedName) => ipcRenderer.invoke(Channels.chooseDumpTarget, { suggestedName }),
+  chooseDumpSource: () => ipcRenderer.invoke(Channels.chooseDumpSource),
+  startDump: (connectionId, request) => ipcRenderer.invoke(Channels.startDump, { connectionId, request }),
+  stepDump: (connectionId, jobId) => ipcRenderer.invoke(Channels.stepDump, { connectionId, jobId }),
+  stopDump: (connectionId, jobId) => ipcRenderer.invoke(Channels.stopDump, { connectionId, jobId }),
   closeQueueManager: (connectionId) => ipcRenderer.invoke(Channels.closeQueueManager, connectionId),
   getSettings: () => ipcRenderer.invoke(Channels.getSettings),
   saveSettings: (settings) => ipcRenderer.invoke(Channels.saveSettings, settings),

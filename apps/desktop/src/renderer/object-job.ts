@@ -9,11 +9,21 @@ import type { Result } from '../shared/types.ts';
 const CHUNK_SIZE = 100;
 
 export interface JobState {
-  running: { title: string; done: number; total: number; detail?: string } | undefined;
+  running: { title: string; done: number; total?: number | undefined; detail?: string } | undefined;
   errors: readonly { name: string; error: MqError }[];
   /** How far a job got that did not finish. */
   notice?: string | undefined;
+  /** What a job has to tell that went well. */
+  result?: string | undefined;
 }
+
+export interface TaskEnd {
+  error?: MqError | undefined;
+  notice?: string | undefined;
+  result?: string | undefined;
+}
+
+const NOTHING_TO_TELL = { errors: [], notice: undefined, result: undefined };
 
 export interface JobControl {
   /** Extra text next to the progress, for a step that takes long. */
@@ -44,7 +54,7 @@ export class ObjectJob {
   async run(title: string, names: readonly string[], step: JobStep): Promise<string[]> {
     if (this.state.running) return [];
     this.stopping = false;
-    this.set({ errors: [], notice: undefined });
+    this.set(NOTHING_TO_TELL);
     const handled: string[] = [];
     for (const name of names) {
       if (this.stopping) break;
@@ -77,7 +87,7 @@ export class ObjectJob {
   ): Promise<boolean> {
     if (this.state.running) return false;
     this.stopping = false;
-    this.set({ errors: [], notice: undefined });
+    this.set(NOTHING_TO_TELL);
     let handled = 0;
     for (let done = 0; done < items.length; done += CHUNK_SIZE) {
       if (this.stopping) {
@@ -96,10 +106,27 @@ export class ObjectJob {
     return true;
   }
 
+  /** Runs work that keeps its own count. It tells how it ended. False when another job is running. */
+  async runTask(
+    title: string,
+    name: string,
+    task: (control: { progress: (done: number, total?: number, title?: string) => void; stopped: () => boolean }) => Promise<TaskEnd>,
+  ): Promise<boolean> {
+    if (this.state.running) return false;
+    this.stopping = false;
+    this.set({ ...NOTHING_TO_TELL, running: { title, done: 0 } });
+    const { error, ...end } = await task({
+      progress: (done, total, newTitle) => this.set({ running: { title: newTitle ?? title, done, total } }),
+      stopped: () => this.stopping,
+    });
+    this.set({ ...end, errors: error ? [{ name, error }] : [], running: undefined });
+    return true;
+  }
+
   /** Ends the job after the current object or chunk, or earlier when the step looks at `stopped`. */
   readonly stop = (): void => {
     this.stopping = true;
   };
 
-  readonly clearErrors = (): void => this.set({ errors: [], notice: undefined });
+  readonly clearErrors = (): void => this.set(NOTHING_TO_TELL);
 }

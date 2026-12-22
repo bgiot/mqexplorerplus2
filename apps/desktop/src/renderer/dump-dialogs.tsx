@@ -1,0 +1,250 @@
+/** The Create Dump and Load Dump dialogs (spec 06 §2, §3). The work itself runs in the document. */
+import { formatMqError, type LoadContext, type MqError } from '@mqx/mq-core';
+import { useEffect, useRef, useState } from 'react';
+import { MAX_CCSID, MAX_TRANSACTION_SIZE } from '../shared/dump.ts';
+import { ebcdicCcsid } from '../shared/settings.ts';
+import type { DumpFile, LoadOptions, Settings, UnloadOptions } from '../shared/types.ts';
+import { ErrorText } from './common.tsx';
+import { checkDump, dumpFileName, type DumpCheck } from './dump.ts';
+import { Dialog, Field, TextField, toNumber } from './form.tsx';
+import { Check } from './ObjectTab.tsx';
+
+const DEFAULT_TRANSACTION_SIZE = 100;
+
+const wholeNumber = (text: string, min: number, max: number): string | undefined => {
+  const n = toNumber(text);
+  return Number.isInteger(n) && n >= min && n <= max ? undefined : `Enter a whole number from ${min} to ${max}`;
+};
+
+/** Transactions, with their size while they are used. */
+function useTransaction(initially: boolean) {
+  const [used, setUsed] = useState(initially);
+  const [size, setSize] = useState(String(DEFAULT_TRANSACTION_SIZE));
+  const problem = used ? wholeNumber(size, 1, MAX_TRANSACTION_SIZE) : undefined;
+  return {
+    problem,
+    options: used ? { transactionSize: toNumber(size) } : {},
+    fields: (
+      <>
+        <Check label="Use transactions" checked={used} onChange={setUsed} />
+        {used && <TextField label="Messages per transaction" error={problem} inputMode="numeric" value={size} onChange={(v) => setSize(v.trim())} />}
+      </>
+    ),
+  };
+}
+
+function FileChoice({ file, disabled, onChoose }: { file: DumpFile | undefined; disabled?: boolean; onChoose: () => void }) {
+  return (
+    <div className="folder">
+      <button type="button" disabled={disabled} onClick={onChoose}>
+        Choose file…
+      </button>
+      <span className="path">{file?.name ?? 'No file chosen'}</span>
+    </div>
+  );
+}
+
+function Buttons({ disabled, danger = false, onClose }: { disabled: boolean; danger?: boolean; onClose: () => void }) {
+  return (
+    <div className="dialog-buttons">
+      <button type="button" onClick={onClose}>
+        Cancel
+      </button>
+      <button type="submit" className={danger ? 'danger' : undefined} disabled={disabled}>
+        OK
+      </button>
+    </div>
+  );
+}
+
+export function CreateDumpDialog(props: {
+  queueManager: string;
+  queue: string;
+  depth: number | undefined;
+  selected: number;
+  settings: Settings;
+  onClose: () => void;
+  onCreate: (file: DumpFile, options: UnloadOptions, onlySelected: boolean) => void;
+}) {
+  const { queue, selected, settings } = props;
+  const [onlySelected, setOnlySelected] = useState(false);
+  const [leave, setLeave] = useState(true);
+  const transaction = useTransaction(false);
+  const [convert, setConvert] = useState(false);
+  const [ccsid, setCcsid] = useState('');
+  const [encoding, setEncoding] = useState('');
+  const [header, setHeader] = useState(true);
+  const [messageIndex, setMessageIndex] = useState(false);
+  const [descriptor, setDescriptor] = useState(true);
+  const [asciiFile, setAsciiFile] = useState(false);
+  const [asciiColumn, setAsciiColumn] = useState(false);
+  const [convertIds, setConvertIds] = useState(false);
+  const [file, setFile] = useState<DumpFile | undefined>();
+  const [error, setError] = useState<MqError | undefined>();
+
+  const ccsidError = convert && ccsid !== '' ? wholeNumber(ccsid, 0, MAX_CCSID) : undefined;
+  const encodingError = convert && encoding !== '' ? wholeNumber(encoding, 0, 2 ** 31 - 1) : undefined;
+  const valid = file !== undefined && !ccsidError && !encodingError && (leave || !transaction.problem);
+
+  async function choose() {
+    const r = await window.mqx.chooseDumpTarget(dumpFileName(props.queueManager, queue, new Date()));
+    setError(r.ok ? undefined : r.error);
+    if (r.ok && r.value) setFile(r.value);
+  }
+
+  function create() {
+    if (!file || !valid) return;
+    props.onCreate(
+      file,
+      {
+        remove: !leave,
+        ...(leave ? {} : transaction.options),
+        // Left empty: MQCCSI_Q_MGR and MQENC_NATIVE.
+        ...(convert ? { convert: { ccsid: ccsid === '' ? 0 : Number(ccsid), encoding: encoding === '' ? 546 : Number(encoding) } } : {}),
+        header,
+        messageIndex,
+        descriptor,
+        asciiFile,
+        asciiColumn,
+        ...(descriptor && convertIds ? { idCcsid: ebcdicCcsid(settings.ebcdicCodePage) } : {}),
+      },
+      onlySelected,
+    );
+  }
+
+  return (
+    <Dialog title="Create Dump" onClose={props.onClose} onSubmit={create}>
+      <fieldset>
+        <legend>Source</legend>
+        <p>
+          {queue} on {props.queueManager}, {props.depth ?? '?'} message(s)
+        </p>
+        {selected > 0 && <Check label={`Only selected messages (${selected})`} checked={onlySelected} onChange={setOnlySelected} />}
+      </fieldset>
+      <fieldset>
+        <legend>Destination file</legend>
+        <FileChoice file={file} onChoose={() => void choose()} />
+      </fieldset>
+      <fieldset>
+        <legend>Read settings</legend>
+        <Check label="Leave messages in the queue" checked={leave} onChange={setLeave} />
+        {!leave && (
+          <>
+            <p className="warn-text">The messages will be removed from the queue: the file will be the only copy.</p>
+            {transaction.fields}
+          </>
+        )}
+        <Check label="Use conversion" checked={convert} onChange={setConvert} />
+        {convert && (
+          <>
+            <TextField label="CCSID" placeholder="Queue manager's" error={ccsidError} inputMode="numeric" value={ccsid} onChange={(v) => setCcsid(v.trim())} />
+            <TextField label="Encoding" placeholder="546 (native)" error={encodingError} inputMode="numeric" value={encoding} onChange={(v) => setEncoding(v.trim())} />
+          </>
+        )}
+      </fieldset>
+      <fieldset className="columns">
+        <legend>Write settings</legend>
+        <Check label="Write file header" checked={header} onChange={setHeader} />
+        <Check label="Write message index" checked={messageIndex} onChange={setMessageIndex} />
+        <Check label="Write text as ASCII, not hex" checked={asciiFile} onChange={setAsciiFile} />
+        <Check label="Add ASCII column to hex" checked={asciiColumn} onChange={setAsciiColumn} />
+        <Check label="Write message descriptor" checked={descriptor} onChange={setDescriptor} />
+        {descriptor && <Check label="Convert IDs from EBCDIC to ASCII" checked={convertIds} onChange={setConvertIds} />}
+        {descriptor && convertIds && (
+          <p className="warn-text wide">Only for IDs that are {settings.ebcdicCodePage} text. Other IDs are damaged, such as those the queue manager generates.</p>
+        )}
+      </fieldset>
+      <ErrorText error={error} />
+      <Buttons disabled={!valid} danger={!leave} onClose={props.onClose} />
+    </Dialog>
+  );
+}
+
+const CONTEXTS: readonly (readonly [LoadContext, string])[] = [
+  ['all', 'Set all context'],
+  ['identity', 'Set identity context'],
+  ['default', 'Default context'],
+  ['none', 'No context'],
+];
+
+export function LoadDumpDialog(props: {
+  connectionId: string;
+  queueManager: string;
+  queue: string;
+  settings: Settings;
+  onClose: () => void;
+  onLoad: (file: DumpFile, options: LoadOptions) => void;
+}) {
+  const { connectionId, queue, settings } = props;
+  const [file, setFile] = useState<DumpFile | undefined>();
+  const [checked, setChecked] = useState<DumpCheck | undefined>();
+  const [checking, setChecking] = useState<number | undefined>();
+  const [context, setContext] = useState<LoadContext>('all');
+  const transaction = useTransaction(true);
+  const [convertIds, setConvertIds] = useState(false);
+  const [error, setError] = useState<MqError | undefined>();
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => {
+      closed.current = true;
+    };
+  }, []);
+
+  async function choose() {
+    const r = await window.mqx.chooseDumpSource();
+    setError(r.ok ? undefined : r.error);
+    if (!r.ok || !r.value) return;
+    setFile(r.value);
+    setChecked(undefined);
+    setChecking(0);
+    setChecked(await checkDump(window.mqx, connectionId, r.value, setChecking, () => closed.current));
+    setChecking(undefined);
+  }
+
+  const valid = checked?.valid === true && checked.messages > 0 && !transaction.problem;
+  return (
+    <Dialog
+      title="Load Dump"
+      onClose={props.onClose}
+      onSubmit={() => {
+        if (file && valid) props.onLoad(file, { context, ...transaction.options, ...(convertIds ? { idCcsid: ebcdicCcsid(settings.ebcdicCodePage) } : {}) });
+      }}
+    >
+      <fieldset>
+        <legend>Destination</legend>
+        <p>
+          {queue} on {props.queueManager}
+        </p>
+      </fieldset>
+      <fieldset>
+        <legend>Source file</legend>
+        <FileChoice file={file} disabled={checking !== undefined} onChoose={() => void choose()} />
+        <p role="status" className={checked?.valid === false ? 'error' : 'muted'}>
+          {checking !== undefined && `Checking dump… ${checking || ''}`}
+          {checked?.valid === true && `Dump file OK. It contains ${checked.messages} message(s).`}
+          {checked?.valid === false && `Dump file Invalid! ${formatMqError(checked.error)}.`}
+        </p>
+      </fieldset>
+      <fieldset>
+        <legend>Write settings</legend>
+        <Field label="Context">
+          {(id) => (
+            <select id={id} value={context} onChange={(e) => setContext(e.target.value as LoadContext)}>
+              {CONTEXTS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {transaction.fields}
+        <Check label={`Convert IDs from ASCII to EBCDIC (${settings.ebcdicCodePage})`} checked={convertIds} onChange={setConvertIds} />
+        {convertIds && <p className="warn-text">Only for IDs that are ASCII text. Other IDs are damaged, such as those the queue manager generates.</p>}
+      </fieldset>
+      <ErrorText error={error} />
+      <Buttons disabled={!valid} onClose={props.onClose} />
+    </Dialog>
+  );
+}

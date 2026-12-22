@@ -21,11 +21,19 @@ export function jobProgress({ running }: JobState): ProgressInfo | undefined {
 
 /** Pop-up of the running action, and what the last one left to tell (UI-030, UI-032). */
 export function JobPanel({ job, state }: { job: ObjectJob; state: JobState }) {
-  const { errors, notice } = state;
+  const { errors, notice, result } = state;
   const progress = jobProgress(state);
   return (
     <>
       {progress && <ProgressPopup info={progress} onCancel={job.stop} />}
+      {result !== undefined && (
+        <div className="job-result" role="status">
+          <span>{result}</span>
+          <button type="button" className="plain" onClick={job.clearErrors}>
+            Close
+          </button>
+        </div>
+      )}
       {(errors.length > 0 || notice !== undefined) && (
         <div className="job-errors" role="alert">
           <ul>

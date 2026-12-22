@@ -1,7 +1,9 @@
 /** zod schemas for everything that crosses a process boundary (ARC-030, ARC-014: validate on receipt). */
+import { EBCDIC_CCSIDS } from '@mqx/codepages';
 import { compileTextCriterion, MAX_SEQUENCE_NUMBER } from '@mqx/mq-core';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, validateSettings } from './settings.ts';
+import { MAX_CCSID, MAX_TRANSACTION_SIZE } from './dump.ts';
+import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
 import type { RecentConnection, Settings } from './types.ts';
 
 const mqName = z.string().max(48);
@@ -138,6 +140,37 @@ export const ExportMessagesSchema = z.object({
 });
 export const FinishExportSchema = z.object({ exportId, save: z.boolean() });
 
+// Dumps (spec 06)
+const transactionSize = z.number().int().min(1).max(MAX_TRANSACTION_SIZE).optional();
+const idCcsid = z
+  .number()
+  .refine((n) => EBCDIC_CCSIDS.includes(n), 'Not an EBCDIC CCSID')
+  .optional();
+const MAX_INT = 2 ** 31 - 1;
+const UnloadOptionsSchema = z.object({
+  remove: z.boolean(),
+  transactionSize,
+  convert: z.object({ ccsid: z.number().int().min(0).max(MAX_CCSID), encoding: z.number().int().min(0).max(MAX_INT) }).optional(),
+  header: z.boolean(),
+  messageIndex: z.boolean(),
+  descriptor: z.boolean(),
+  asciiColumn: z.boolean(),
+  asciiFile: z.boolean(),
+  idCcsid,
+});
+const LoadOptionsSchema = z.object({ context: z.enum(['all', 'identity', 'default', 'none']), transactionSize, idCcsid });
+/** `file` is an id for the page and a path for the worker. */
+const dumpRequest = <F extends z.ZodRawShape>(file: F) =>
+  z.discriminatedUnion('type', [
+    z.object({ type: z.literal('unload'), queue: queueName, keys: messageKeys.max(MAX_BROWSE_LIMIT).optional(), options: UnloadOptionsSchema, ...file }),
+    z.object({ type: z.literal('load'), queue: queueName, options: LoadOptionsSchema, ...file }),
+    z.object({ type: z.literal('check'), ...file }),
+  ]);
+const jobId = z.string().uuid();
+export const ChooseDumpTargetSchema = z.object({ suggestedName: z.string().max(200) });
+export const StartDumpSchema = z.object({ ...onConnection, request: dumpRequest({ fileId: z.string().uuid() }) });
+export const DumpJobSchema = z.object({ ...onConnection, jobId });
+
 const ClientChoiceSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('auto') }),
   z.object({ mode: z.literal('installed') }),
@@ -212,6 +245,8 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('emptyQueue'), name: objectName }),
   z.object({ id: z.number(), type: z.literal('changeChannel'), name: objectName, change: ChannelChangeSchema }),
   z.object({ id: z.number(), type: z.literal('changeListener'), name: objectName, change: ListenerChangeSchema }),
+  z.object({ id: z.number(), type: z.literal('startDump'), jobId, request: dumpRequest({ path: z.string().min(1) }) }),
+  z.object({ id: z.number(), type: z.enum(['stepDump', 'stopDump']), jobId }),
   z.object({ id: z.number(), type: z.literal('disconnect') }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>;

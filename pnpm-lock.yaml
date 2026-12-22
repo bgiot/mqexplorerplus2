@@ -215,6 +215,9 @@ importers:
       '@mqx/codepages':
         specifier: workspace:*
         version: link:../../packages/codepages
+      '@mqx/dump':
+        specifier: workspace:*
+        version: link:../../packages/dump
       '@mqx/mq-core':
         specifier: workspace:*
         version: link:../../packages/mq-core
@@ -260,6 +263,15 @@ importers:
         version: 8.4.4(@types/node@24.19.5)
 
   packages/codepages: {}
+
+  packages/dump:
+    dependencies:
+      '@mqx/codepages':
+        specifier: workspace:*
+        version: link:../codepages
+      '@mqx/mq-core':
+        specifier: workspace:*
+        version: link:../mq-core
 
   packages/mq-core: {}
 

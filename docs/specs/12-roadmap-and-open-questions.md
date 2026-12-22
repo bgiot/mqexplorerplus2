@@ -30,7 +30,7 @@
 | Q-09 | CSV export with nothing selected: all shown messages or disabled? | v1: selected only. **Built as proposed in M2**: selected, or all shown when none selected, with the count in the dialog |
 | Q-10 | Double-byte EBCDIC (930, 939, 1390, …) support | Proposal: later, on demand |
 | Q-11 | Allow priority 0 in the put dialog? | MQ allows 0–9; v1 settings allow 0, dialog 1–9. **Built as proposed in M2**: 0–9 |
-| Q-12 | `dmpmqmsg` property records in dump files | Collect sample files; proposal: preserve them on load when properties are supported, skip with a warning before that |
+| Q-12 | `dmpmqmsg` property records in dump files | **Answered (M4):** `dmpmqmsg` 10.0.1 writes properties as an MQRFH2 header in the body, not as records; v2 does the same (DMP-037) |
 | Q-13 | Byte-level parser for binary/EBCDIC records | Proposal: after 2.0 |
 | Q-14 | Languages besides English | Proposal: French after 2.0 |
 | Q-15 | Product name and IBM trademark use | "MQ Explorer Plus 2"; avoid implying IBM endorsement; v1 was "MQ Explorer Plus for Websphere" |
@@ -45,6 +45,10 @@
 | .NET security exit asserting `MCAUserIdentifier` | C client cannot load .NET exits; replaced by an opt-in, deprecated C exit and documented RACF/CHLAUTH options | CON-042, 03 §5.5 |
 | Unload stops silently on `MQRC_NOT_CONVERTED` | Silent data loss in the dump | DMP-035 |
 | `AID` attribute read as 3 bytes | Bug | 06 §1.3 |
+| Dump without descriptors had no message separator, and v1 could not read it back | Bug | DMP-004 |
+| Escaped `~"` and `~~` in `S` lines read wrongly | Bug | 06 §1.4 |
+| Attribute values not checked before a load | A load could fail halfway on a file called valid | DMP-040 |
+| Dump files with CR LF line ends | Rejected by `dmpmqmsg` on Linux | DMP-007 |
 | Whole message bodies kept in memory | Memory with big queues | ARC-033 |
 | PCF reply queue opened per command | Many temporary queues | MQO-054 |
 | Ribbon / custom window chrome | Native look per platform | UI-002 |

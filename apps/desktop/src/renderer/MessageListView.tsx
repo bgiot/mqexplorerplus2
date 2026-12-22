@@ -2,9 +2,11 @@ import { decodeForDisplay } from '@mqx/codepages';
 import { compileTextCriterion, sortRows, type MessageCriteria, type MessageKey, type MessageSummary, type MqError } from '@mqx/mq-core';
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ebcdicCcsid, MAX_BROWSE_LIMIT } from '../shared/settings.ts';
-import type { QueueManagerDocument, Result, Settings } from '../shared/types.ts';
+import type { DumpFile, LoadOptions, QueueManagerDocument, Result, Settings, UnloadOptions } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { QUEUE_TYPES } from './explorer-tabs.tsx';
+import { checkDump, loadEnd, runDump, unloadEnd } from './dump.ts';
+import { CreateDumpDialog, LoadDumpDialog } from './dump-dialogs.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
 import { isDialogOpen } from './form.tsx';
 import { fromHex } from './hex.ts';
@@ -136,7 +138,7 @@ export function MessageListView(props: {
   const [display, setDisplay] = useState<'cp1252' | 'ebcdic'>('cp1252');
   const [current, setCurrent] = useState<string | undefined>();
   const [viewer, setViewer] = useState<Viewer>('raw');
-  const [dialog, setDialog] = useState<'put' | 'delete' | 'forward' | 'export' | undefined>();
+  const [dialog, setDialog] = useState<'put' | 'delete' | 'forward' | 'export' | 'unload' | 'load' | undefined>();
 
   const displayCcsid = display === 'cp1252' ? CP1252 : ebcdicCcsid(settings.ebcdicCodePage);
   const columns = useMemo(() => messageColumns(displayCcsid), [displayCcsid]);
@@ -198,6 +200,40 @@ export function MessageListView(props: {
     if (found.value[0]?.deleted) return { message: `Queue ${destination} does not exist`, details: {} };
     runOnChosen('Forwarding messages…', `moved to ${destination}`, (keys) => window.mqx.forwardMessages(connectionId, queue, keys, destination));
     return undefined;
+  }
+
+  function unload(file: DumpFile, options: UnloadOptions, onlySelected: boolean) {
+    setDialog(undefined);
+    const inQueueOrder = [...chosen].sort((a, b) => a.index - b.index);
+    const keys = onlySelected ? inQueueOrder.map(({ msgId, correlId }) => ({ msgId, correlId })) : undefined;
+    const total = keys?.length ?? state.queue?.depth;
+    void job.job
+      .runTask('Generating queue dump…', queue, async ({ progress, stopped }) => {
+        progress(0, total);
+        const r = await runDump(window.mqx, connectionId, { type: 'unload', queue, fileId: file.fileId, keys, options }, (n) => progress(n, total), stopped);
+        return r.ok ? unloadEnd(file.name, options.remove, r.value) : { error: r.error };
+      })
+      .then((ran) => {
+        if (ran && options.remove) void list.refresh();
+      });
+  }
+
+  function load(file: DumpFile, options: LoadOptions) {
+    setDialog(undefined);
+    void job.job
+      .runTask('Checking dump…', queue, async ({ progress, stopped }) => {
+        // The file may have changed since it was chosen. As in v1, nothing is loaded from a file with an error.
+        const check = await checkDump(window.mqx, connectionId, file, (n) => progress(n), stopped);
+        if (!check) return { notice: 'Stopped: no message was loaded.' };
+        if (!check.valid) return { error: check.error };
+        const { messages: total } = check;
+        progress(0, total, 'Loading dump…');
+        const r = await runDump(window.mqx, connectionId, { type: 'load', queue, fileId: file.fileId, options }, (n) => progress(n, total, 'Loading dump…'), stopped);
+        return r.ok ? loadEnd(total, r.value) : { error: r.error };
+      })
+      .then((ran) => {
+        if (ran) void list.refresh();
+      });
   }
 
   // UI-024: F5 searches from the top.
@@ -276,6 +312,12 @@ export function MessageListView(props: {
         </button>
         <button type="button" onClick={() => setDialog('export')} disabled={!canAct || rows.length === 0}>
           Export…
+        </button>
+        <button type="button" onClick={() => setDialog('unload')} disabled={!canAct} title="Write messages to a dump file">
+          Unload…
+        </button>
+        <button type="button" onClick={() => setDialog('load')} disabled={!canAct} title="Put the messages of a dump file on this queue">
+          Load…
         </button>
         <MenuButton
           label="Queue"
@@ -363,6 +405,20 @@ export function MessageListView(props: {
           selected={chosen.length > 0}
           onClose={() => closeDialog(false)}
         />
+      )}
+      {dialog === 'unload' && (
+        <CreateDumpDialog
+          queueManager={qm.info.name}
+          queue={queue}
+          depth={info?.depth}
+          selected={chosen.length}
+          settings={settings}
+          onClose={() => closeDialog(false)}
+          onCreate={unload}
+        />
+      )}
+      {dialog === 'load' && (
+        <LoadDumpDialog connectionId={connectionId} queueManager={qm.info.name} queue={queue} settings={settings} onClose={() => closeDialog(false)} onLoad={load} />
       )}
       {dialog === 'forward' && (
         <QueuePicker

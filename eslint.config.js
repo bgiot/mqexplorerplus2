@@ -30,7 +30,7 @@ export default tseslint.config(
   },
   {
     // Pure packages: no Electron, React, ibmmq or Node I/O (ARC-001).
-    files: ['packages/{pcf,mq-core,codepages}/src/**/*.ts'],
+    files: ['packages/{pcf,mq-core,codepages,dump}/src/**/*.ts'],
     rules: restrict(
       { group: ['electron', 'react', 'react-dom', 'ibmmq', '@mqx/mq-ibm'], message: 'Pure package: see ARC-001.' },
       { group: NODE_BUILTINS, message: 'Pure package: no Node I/O (ARC-001).' },

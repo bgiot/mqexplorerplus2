@@ -90,6 +90,8 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'changeChannel',
     'changeListener',
     'changeQueue',
+    'chooseDumpSource',
+    'chooseDumpTarget',
     'chooseMqClientFolder',
     'chooseTextFile',
     'clearRecentConnections',
@@ -114,8 +116,11 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'rememberQueue',
     'saveSettings',
     'startBrowse',
+    'startDump',
     'startExport',
+    'stepDump',
     'stopBrowse',
+    'stopDump',
   ]);
   await page.screenshot({ path: 'test-results/welcome.png' });
 });
@@ -735,6 +740,97 @@ test.describe('against the developer queue manager', () => {
       await visible('Stop…').click();
       await page.getByRole('dialog', { name: 'Stop listener' }).getByRole('button', { name: 'Yes' }).click();
       await expect(listener).toContainText('Stopped', { timeout: 10_000 });
+    });
+  });
+
+  test.describe('dumps', () => {
+    test.beforeEach(() => mqsc('-DELETE QLOCAL(MQX.E2E.DUMP) PURGE', 'DEFINE QLOCAL(MQX.E2E.DUMP) REPLACE'));
+    test.afterEach(() => mqsc('-DELETE QLOCAL(MQX.E2E.DUMP) PURGE'));
+
+    test('unloads messages to a file and loads them back (spec 06)', async () => {
+      const marker = randomUUID().slice(0, 8);
+      const all = join(userData, 'all.qdump');
+      const one = join(userData, 'one.qdump');
+      const bad = join(userData, 'bad.qdump');
+      writeFileSync(bad, 'N\nX 41\n\nN\nX 4G\n');
+      const files = (save: string, open: string) =>
+        app.evaluate(
+          ({ dialog }, [s, o]) => {
+            dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: s ?? '' });
+            dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [o ?? ''] });
+          },
+          [save, open],
+        );
+      putMessages('MQX.E2E.DUMP', [{ text: `${marker} "one" ~` }, { text: `${marker} two` }, { base64: 'AAH/', format: '' }]);
+
+      await menu('File', 'Open Remote Queue…');
+      await connect(adminPassword);
+      const picker = page.getByRole('dialog', { name: 'Open queue on QM1' });
+      await picker.getByLabel('Queue', { exact: true }).fill('MQX.E2E.DUMP');
+      await picker.getByRole('button', { name: 'Open' }).click();
+      const list = page.locator('section.messages');
+      const rows = list.getByRole('table', { name: 'Messages' }).getByRole('row');
+      const selectMessage = (n: number) => list.getByLabel(`Select message ${n}`, { exact: true });
+      const result = list.locator('.job-result');
+      const button = (name: string) => list.getByRole('button', { name, exact: true });
+      await expect(selectMessage(3)).toBeVisible();
+
+      // One selected message, which stays on the queue, as text and with a column.
+      await files(one, bad);
+      await selectMessage(2).check();
+      await button('Unload…').click();
+      const create = page.getByRole('dialog', { name: 'Create Dump' });
+      await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await create.getByRole('button', { name: 'Choose file…' }).click();
+      await create.getByLabel('Only selected messages (1)').check();
+      await create.getByLabel('Write text as ASCII, not hex').check();
+      await page.screenshot({ path: 'test-results/create-dump.png' });
+      await create.getByRole('button', { name: 'OK' }).click();
+      await expect(result).toContainText("File 'one.qdump' generated. It contains 1 message(s).");
+      expect(readFileSync(one, 'utf8')).toMatch(new RegExp(`^S "${marker} two"$`, 'mu'));
+
+      // All messages, taken off the queue.
+      await files(all, bad);
+      await button('Unload…').click();
+      await create.getByRole('button', { name: 'Choose file…' }).click();
+      await create.getByLabel('Leave messages in the queue').uncheck();
+      await create.getByLabel('Use transactions').check();
+      await create.getByLabel('Messages per transaction').fill('0');
+      await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await create.getByLabel('Messages per transaction').fill('2');
+      await create.getByLabel('Use conversion').check();
+      await create.getByLabel('Convert IDs from EBCDIC to ASCII').check();
+      await page.screenshot({ path: 'test-results/create-dump-remove.png' });
+      await create.getByLabel('Convert IDs from EBCDIC to ASCII').uncheck();
+      await create.getByLabel('Use conversion').uncheck();
+      await create.getByRole('button', { name: 'OK' }).click();
+      await expect(result).toContainText("File 'all.qdump' generated. It contains 3 message(s).");
+      await expect(selectMessage(1)).toHaveCount(0);
+      expect(readdirSync(userData).filter((f) => f.endsWith('.part'))).toEqual([]);
+
+      // A file with an error cannot be loaded.
+      await button('Load…').click();
+      const load = page.getByRole('dialog', { name: 'Load Dump' });
+      await load.getByRole('button', { name: 'Choose file…' }).click();
+      await expect(load.getByRole('status')).toHaveText('Dump file Invalid! Badly formed HEX string on line 5.');
+      await expect(load.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await files(all, all);
+      await load.getByRole('button', { name: 'Choose file…' }).click();
+      await expect(load.getByRole('status')).toHaveText('Dump file OK. It contains 3 message(s).');
+      await load.getByLabel('Convert IDs from ASCII to EBCDIC (CP500)').check();
+      await expect(load).toContainText('Other IDs are damaged');
+      await page.screenshot({ path: 'test-results/load-dump.png' });
+      await load.getByLabel('Convert IDs from ASCII to EBCDIC (CP500)').uncheck();
+      await load.getByRole('button', { name: 'OK' }).click();
+      await expect(result).toContainText('3 message(s) loaded.');
+      await expect(selectMessage(3)).toBeVisible();
+      await expect(rows.filter({ hasText: `${marker} "one" ~` })).toHaveCount(1);
+      await page.screenshot({ path: 'test-results/dump-loaded.png' });
+
+      // The page can only use files that were chosen in a dialog.
+      const id = randomUUID();
+      const refused = await page.evaluate((fileId) => window.mqx.startDump(fileId, { type: 'check', fileId }), id);
+      expect(refused).toEqual({ ok: false, error: { message: 'Choose the dump file first', details: {} } });
     });
   });
 
