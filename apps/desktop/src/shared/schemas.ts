@@ -27,6 +27,15 @@ export const ObjectKindSchema = z.enum(['queues', 'channels', 'listeners']);
 export const ThemeSchema = z.enum(['system', 'light', 'dark']);
 export const ListObjectsRequestSchema = z.object({ connectionId: ConnectionIdSchema, kind: ObjectKindSchema });
 
+/** One describe request holds the MQ worker for its whole duration, so the renderer asks in small batches. */
+export const MAX_DESCRIBE_NAMES = 200;
+const ObjectNamesSchema = z.array(mqName.min(1)).min(1).max(MAX_DESCRIBE_NAMES);
+export const DescribeObjectsRequestSchema = z.object({
+  connectionId: ConnectionIdSchema,
+  kind: ObjectKindSchema,
+  names: ObjectNamesSchema,
+});
+
 export const MqErrorSchema = z.object({
   message: z.string(),
   completionCode: z.number().optional(),
@@ -39,6 +48,7 @@ export const MqErrorSchema = z.object({
 export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('connect'), params: ConnectionParamsSchema }),
   z.object({ id: z.number(), type: z.literal('list'), kind: ObjectKindSchema, filter: ObjectNameFilterSchema }),
+  z.object({ id: z.number(), type: z.literal('describe'), kind: ObjectKindSchema, names: ObjectNamesSchema }),
   z.object({ id: z.number(), type: z.literal('disconnect') }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>;

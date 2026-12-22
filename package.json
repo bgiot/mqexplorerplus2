@@ -9,10 +9,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @mqx/desktop dev",
-    "build": "pnpm --filter @mqx/desktop build",
+    "dev": "cd apps/desktop && node --run dev",
+    "build": "cd apps/desktop && node --run build",
     "lint": "eslint .",
-    "typecheck": "pnpm -r --parallel typecheck",
+    "typecheck": "corepack pnpm -r --parallel typecheck",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "fetch:mq-client": "node scripts/fetch-mq-client.mjs"

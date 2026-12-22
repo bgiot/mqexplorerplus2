@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 24 and corepack (`corepack enable`, or prefix commands with `corepack`). pnpm version comes from `package.json`.
+- Node.js 24 and corepack. Run `corepack enable pnpm` once, or write `corepack pnpm` wherever this page says `pnpm`. pnpm version comes from `package.json`.
 - Docker, for integration and end-to-end tests against IBM MQ.
 - For running the app against MQ on your own machine:
   - **Windows x64, Linux x64:** `pnpm fetch:mq-client` downloads IBM's redistributable MQ client pinned in `mq-client.json`

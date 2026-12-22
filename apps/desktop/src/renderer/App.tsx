@@ -56,11 +56,11 @@ export function App() {
       </nav>
 
       <main className="content">
-        {current ? (
-          <QueueManagerView key={current.connectionId} doc={current} lost={lost.has(current.connectionId)} />
-        ) : (
-          <Welcome status={status} onOpened={opened} />
-        )}
+        {/* Documents stay mounted while hidden, so each keeps its lists, filters and sorting. */}
+        {documents.map((d) => (
+          <QueueManagerView key={d.connectionId} doc={d} lost={lost.has(d.connectionId)} visible={d === current} />
+        ))}
+        {!current && <Welcome status={status} onOpened={opened} />}
       </main>
 
       <footer className="statusbar">{current ? current.info.connectionInfo : status ? `v${status.version} · ${status.platform}` : ''}</footer>

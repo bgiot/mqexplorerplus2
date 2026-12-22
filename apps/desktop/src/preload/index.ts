@@ -10,6 +10,7 @@ const api: MqxApi = {
   getStatus: () => ipcRenderer.invoke(Channels.getStatus),
   openQueueManager: (request) => ipcRenderer.invoke(Channels.openQueueManager, request),
   listObjects: (connectionId, kind) => ipcRenderer.invoke(Channels.listObjects, { connectionId, kind }),
+  describeObjects: (connectionId, kind, names) => ipcRenderer.invoke(Channels.describeObjects, { connectionId, kind, names }),
   closeQueueManager: (connectionId) => ipcRenderer.invoke(Channels.closeQueueManager, connectionId),
   getTheme: () => ipcRenderer.invoke(Channels.getTheme),
   setTheme: (theme) => ipcRenderer.invoke(Channels.setTheme, theme),

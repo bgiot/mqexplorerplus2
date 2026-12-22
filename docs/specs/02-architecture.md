@@ -8,7 +8,7 @@
 | Language | TypeScript, `strict: true`, everywhere | No plain JS sources |
 | Build | electron-vite (Vite) | Fast dev loop, separate main/preload/renderer builds |
 | UI | React | Specified in spec 10; component library is open question Q-07 |
-| Grids | Virtualised data grid (e.g. TanStack Table + TanStack Virtual) | Message lists of 10k+ rows must scroll smoothly |
+| Grids | Own small virtualised grid with fixed row height (`DataGrid`); TanStack Table + Virtual if column resizing or variable heights need it | Message lists of 10k+ rows must scroll smoothly |
 | Text/XML/JSON viewers & editors | Monaco editor | Replaces v1 AvalonEdit-based XML editor (folding, formatting, search) |
 | IBM MQ access | IBM `ibmmq` npm package (MQI for Node.js) on top of the **native IBM MQ C client** | See §4: this is what keeps Windows identity behaviour working |
 | PCF | Own TypeScript PCF codec (port of v1 `Dotc.MQ.Websphere/PCF`) | `ibmmq` does not ship a PCF message builder |
@@ -120,6 +120,11 @@ Exact MQI options and PCF commands per call are in spec 08.
 - **ARC-031 [N]** Request/response calls use `ipcRenderer.invoke`. Streaming operations (browse, dump, bulk actions) use a `MessagePort` carrying `progress`, `item`, `done`, `error` events; the renderer can send `cancel`.
 - **ARC-032 [N]** Errors cross IPC as a serialisable `MqError { message, reasonCode?, reasonName?, completionCode?, details: Record<string,string> }`. `details` carries context like v1 `Exception.Data` (Queue, Connection, PCFError). See spec 08 §6.
 - **ARC-033 [C]** Message lists transfer **summaries** (MQMD fields + first N bytes for preview, default 1 KiB). The full body is fetched on demand when a message is selected or exported. v1 kept every full message in memory.
+
+### 5.1 Renderer structure
+
+- **ARC-034 [N]** Data flows one way. State that outlives a render or runs MQ requests lives in a plain TypeScript class without React (for example `ObjectList`), which components read with `useSyncExternalStore`. Components only render and forward user actions. Filter, sort and threshold rules are pure functions in `mq-core`. Both can be unit tested without a DOM.
+- **ARC-035 [N]** Object lists load names first, then details in batches of at most 200 names per request, so the list is usable at once and a newer request or closing the document takes effect after the current batch (NFR-002, NFR-010).
 
 ## 6. Packaging & distribution
 

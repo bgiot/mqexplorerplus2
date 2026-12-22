@@ -1,11 +1,11 @@
 // Plain data types shared by main, preload and renderer. Structured-clone safe only.
-import type { MqError, ObjectNameFilter, QueueManagerInfo, ConnectionParams } from '@mqx/mq-core';
+import type { MqError, ObjectNameFilter, ObjectRows, QueueManagerInfo, ConnectionParams } from '@mqx/mq-core';
 
-export type { ConnectionParams, MqError, ObjectNameFilter, QueueManagerInfo };
+export type { ConnectionParams, MqError, ObjectNameFilter, ObjectRows, QueueManagerInfo };
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: MqError };
 
-export type ObjectKind = 'queues' | 'channels' | 'listeners';
+export type ObjectKind = keyof ObjectRows;
 
 /** SET-002: 'system' follows the OS light/dark setting. */
 export type ThemeSetting = 'system' | 'light' | 'dark';

@@ -4,9 +4,15 @@ import { join } from 'node:path';
 import type { z } from 'zod';
 import { describeConnection, documentTitle, filterId } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
-import { ConnectionIdSchema, ConnectRequestSchema, ListObjectsRequestSchema, ThemeSchema } from '../shared/schemas.ts';
+import {
+  ConnectionIdSchema,
+  ConnectRequestSchema,
+  DescribeObjectsRequestSchema,
+  ListObjectsRequestSchema,
+  ThemeSchema,
+} from '../shared/schemas.ts';
 import { applyTheme, loadTheme, saveTheme } from './preferences.ts';
-import type { ConnectRequest, ObjectKind, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
+import type { ConnectRequest, ObjectKind, ObjectRows, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
 import { detectClients, type ClientState } from './status.ts';
@@ -86,6 +92,13 @@ async function listObjects(connectionId: string, kind: ObjectKind): Promise<Resu
   return result.ok ? { ok: true, value: result.value as string[] } : result;
 }
 
+async function describeObjects(connectionId: string, kind: ObjectKind, names: string[]): Promise<Result<ObjectRows[ObjectKind][]>> {
+  const open = documents.get(connectionId);
+  if (!open) return fail('This queue manager is not connected');
+  const result = await open.worker.request({ type: 'describe', kind, names });
+  return result.ok ? { ok: true, value: result.value as ObjectRows[ObjectKind][] } : result;
+}
+
 async function closeQueueManager(connectionId: string): Promise<Result<null>> {
   const open = documents.get(connectionId);
   documents.delete(connectionId);
@@ -133,6 +146,7 @@ app.whenReady().then(() => {
   });
   handle(Channels.openQueueManager, ConnectRequestSchema, openQueueManager);
   handle(Channels.listObjects, ListObjectsRequestSchema, (r) => listObjects(r.connectionId, r.kind));
+  handle(Channels.describeObjects, DescribeObjectsRequestSchema, (r) => describeObjects(r.connectionId, r.kind, r.names));
   handle(Channels.closeQueueManager, ConnectionIdSchema, closeQueueManager);
   ipcMain.handle(Channels.getTheme, (event) => {
     assertTrustedSender(event, appOrigin(rendererDir));

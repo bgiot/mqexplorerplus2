@@ -1,37 +1,23 @@
-import { useEffect, useState } from 'react';
-import type { MqError } from '@mqx/mq-core';
+import { useState } from 'react';
 import type { ObjectKind, QueueManagerDocument } from '../shared/types.ts';
-import { ErrorText, OBJECT_KINDS } from './common.tsx';
+import { OBJECT_KINDS } from './common.tsx';
+import { ExplorerTab } from './explorer-tabs.tsx';
 
-type ListState = { status: 'loading' } | { status: 'done'; names: string[] } | { status: 'error'; error: MqError };
-
-/** Queue manager document (spec 04), M0: object names per tab. Details and actions arrive in M1 and M3. */
-export function QueueManagerView({ doc, lost }: { doc: QueueManagerDocument; lost: boolean }) {
+/** Queue manager document (spec 04). Actions on the objects arrive in M3. */
+export function QueueManagerView({ doc, lost, visible }: { doc: QueueManagerDocument; lost: boolean; visible: boolean }) {
   // CON-013: a static queue list hides the Channels and Listeners tabs.
   const kinds = doc.filter.kind === 'static' ? OBJECT_KINDS.filter((k) => k.kind === 'queues') : OBJECT_KINDS;
   const [tab, setTab] = useState<ObjectKind>('queues');
-  const [list, setList] = useState<ListState>({ status: 'loading' });
-  const [reload, setReload] = useState(0);
+  // Each tab loads the first time it is shown, then stays mounted.
+  const [visited, setVisited] = useState<ReadonlySet<ObjectKind>>(new Set(['queues']));
 
-  useEffect(() => {
-    if (lost) return;
-    let current = true;
-    void window.mqx.listObjects(doc.connectionId, tab).then((result) => {
-      if (current) setList(result.ok ? { status: 'done', names: result.value } : { status: 'error', error: result.error });
-    });
-    return () => {
-      current = false;
-    };
-  }, [doc.connectionId, tab, lost, reload]);
-
-  const show = (next: ObjectKind | 'refresh') => {
-    setList({ status: 'loading' });
-    if (next === 'refresh') setReload((n) => n + 1);
-    else setTab(next);
+  const show = (kind: ObjectKind) => {
+    setTab(kind);
+    setVisited((v) => (v.has(kind) ? v : new Set(v).add(kind)));
   };
 
   return (
-    <section className="qm">
+    <section className="qm" hidden={!visible}>
       {lost && (
         <div className="banner warn" role="alert">
           Connection lost. Close this tab and open the queue manager again.
@@ -43,28 +29,18 @@ export function QueueManagerView({ doc, lost }: { doc: QueueManagerDocument; los
           CCSID {doc.info.ccsid} · command queue {doc.info.commandInputQueue}
         </span>
       </div>
-      <div className="subtabs" role="tablist">
+      <div className="subtabs" role="tablist" aria-label="Object types">
         {kinds.map((k) => (
           <button key={k.kind} role="tab" aria-selected={tab === k.kind} onClick={() => show(k.kind)}>
             {k.label}
           </button>
         ))}
-        <button className="refresh" onClick={() => show('refresh')} disabled={lost || list.status === 'loading'} title="Refresh (F5)">
-          Refresh
-        </button>
       </div>
-      {list.status === 'loading' && <p className="muted">Loading…</p>}
-      {list.status === 'error' && <ErrorText error={list.error} />}
-      {list.status === 'done' && (
-        <>
-          <p className="muted">{list.names.length} object(s)</p>
-          <ul className="names">
-            {list.names.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-        </>
-      )}
+      {kinds
+        .filter((k) => visited.has(k.kind))
+        .map((k) => (
+          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost} />
+        ))}
     </section>
   );
 }

@@ -33,7 +33,16 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
   }));
   expect(probe.require).toBe('undefined');
   expect(probe.process).toBe('undefined');
-  expect(probe.api).toEqual(['closeQueueManager', 'getStatus', 'getTheme', 'listObjects', 'onConnectionLost', 'openQueueManager', 'setTheme']);
+  expect(probe.api).toEqual([
+    'closeQueueManager',
+    'describeObjects',
+    'getStatus',
+    'getTheme',
+    'listObjects',
+    'onConnectionLost',
+    'openQueueManager',
+    'setTheme',
+  ]);
   await page.screenshot({ path: 'test-results/welcome.png' });
 });
 
@@ -80,8 +89,42 @@ test.describe('against the developer queue manager', () => {
     await page.getByRole('tab', { name: 'Channels' }).click();
     await expect(page.getByText('DEV.APP.SVRCONN', { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Listeners' }).click();
+    await page.getByLabel('System objects').locator('visible=true').check(); // the container has only SYSTEM.* listeners
     await expect(page.getByText('SYSTEM.DEFAULT.LISTENER.TCP', { exact: true })).toBeVisible();
     await page.screenshot({ path: 'test-results/connected.png' });
+  });
+
+  test('shows details, filters, sorts and refreshes the queue list (spec 04 §1-2)', async () => {
+    await connect(adminPassword);
+    const grid = page.getByRole('table', { name: 'Queues' });
+    const row = (name: string) => grid.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
+    await expect(row('DEV.QUEUE.1')).toContainText('Local');
+    await expect(row('DEV.QUEUE.1')).toContainText('5000');
+    await expect(page.getByRole('status').locator('visible=true')).toContainText('Updated');
+
+    // EXP-007: system objects only on request.
+    await expect(grid.getByText(/^SYSTEM\./u)).toHaveCount(0);
+    await page.getByLabel('System objects').check();
+    await page.getByLabel('Name contains').fill('system.default');
+    await expect(row('SYSTEM.DEFAULT.ALIAS.QUEUE')).toContainText('Alias');
+    await page.getByLabel('Type', { exact: true }).selectOption('remote');
+    await expect(grid.getByRole('row')).toHaveCount(2); // header and SYSTEM.DEFAULT.REMOTE.QUEUE
+    await page.getByLabel('Type', { exact: true }).selectOption('any');
+    await page.getByLabel('Name contains').fill('');
+    await page.getByRole('button', { name: 'Depth', exact: true }).click();
+    await page.getByRole('button', { name: /^Depth/u }).click();
+    await expect(grid.getByRole('columnheader', { name: /^Depth/u })).toHaveAttribute('aria-sort', 'descending');
+    await page.screenshot({ path: 'test-results/queues.png' });
+
+    // The tab keeps its filters while another one shows; F5 refreshes the visible tab.
+    await page.getByLabel('Name contains').fill('DEV.QUEUE.1');
+    await page.getByRole('tab', { name: 'Channels' }).click();
+    await expect(page.getByRole('table', { name: 'Channels' }).getByRole('row').filter({ hasText: 'DEV.ADMIN.SVRCONN' })).toContainText('Running');
+    await page.screenshot({ path: 'test-results/channels.png' });
+    await page.getByRole('tab', { name: 'Queues' }).click();
+    await expect(grid.getByRole('row')).toHaveCount(2);
+    await page.keyboard.press('F5');
+    await expect(row('DEV.QUEUE.1')).toBeVisible();
   });
 
   test('shows the MQ reason when the password is wrong (CON-010)', async () => {
