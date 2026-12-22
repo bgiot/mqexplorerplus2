@@ -58,4 +58,8 @@ before buying one, or use a signing service. IBM's programs in the package are l
    ```bash
    git tag v<version> && git push origin v<version>
    ```
-5. The *Release* workflow runs all tests again. Only if they all pass, on every platform, it makes a **draft** release with the installers and `SHA256SUMS.txt`. Look at it and publish it.
+5. The *Release* workflow runs all tests again. Only if they pass on Windows and Linux, it makes a **draft** release with
+   their installers and `SHA256SUMS.txt`. The macOS installer is added when its own checks have passed, which can take
+   long or fail because GitHub has no Mac runner available: then use *Re-run failed jobs*, or publish without it and take
+   macOS out of the notes. After publishing, the workflow no longer adds it.
+6. Look at the draft and publish it.
