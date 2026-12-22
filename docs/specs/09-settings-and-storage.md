@@ -27,7 +27,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 
 | Data | v1 | v2 |
 |---|---|---|
-| Settings + recent connections | `%LOCALAPPDATA%\MQ Explorer Plus\MQExplorerPlus.settings` (XML) | `<userData>/settings.json` |
+| Settings, recent connections, last parser definition per queue (PRS-022) | `%LOCALAPPDATA%\MQ Explorer Plus\MQExplorerPlus.settings` (XML) | `<userData>/settings.json` |
 | Secrets | not stored | OS keychain via `safeStorage`, `<userData>/secrets.bin` (encrypted blobs only) |
 | Logs | `%LOCALAPPDATA%\Dot Consulting\MQ Explorer Plus\Logs\<date>.log` (NLog, Info+) | `<userData>/logs/<date>.log` |
 | Window state | not stored | `<userData>/window-state.json` |

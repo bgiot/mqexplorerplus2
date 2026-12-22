@@ -1,0 +1,574 @@
+[
+ {
+  "name": "spec example",
+  "definition": "<parser>\n   <parts>\n      <part id=\"address\">\n         <field label=\"Street\" length=\"30\" />\n         <field label=\"Zip\" length=\"5\" />\n      </part>\n   </parts>\n   <message>\n      <const label=\"Record type\" value=\"ORD\" />\n      <field label=\"Count\" length=\"2\" id=\"N\" />\n      <loop label=\"Lines\" from=\"1\" to=\"{N}\">\n         <field label=\"Item\" length=\"10\" />\n      </loop>\n      <field label=\"Kind\" length=\"1\" id=\"K\" />\n      <switch label=\"Details\" on=\"{K}\">\n         <case label=\"Person\" when=\"P\"> <partRef label=\"Home\" partId=\"address\" /> </case>\n         <else label=\"Other\"> <field label=\"Raw\" length=\"20\" /> </else>\n      </switch>\n   </message>\n</parser>\n",
+  "messages": [
+   "ORD02item 1    item 2    PMain street                   1000 ",
+   "ORD00Xsome other text",
+   "ORD01item 1    Xother text          ",
+   "ORD01item 1    Xother text          !!",
+   "ORD02item 1",
+   "XXX",
+   "OR",
+   "",
+   "ORDxxP"
+  ]
+ },
+ {
+  "name": "v1 test: fields",
+  "definition": "<parser><message><field label=\"Field01\" length=\"5\"/><const label=\"space\" value=\" \"/><field label=\"Field02\" length=\"6\"/><group label=\"group01\"><field label=\"subfield01\" length=\"1\"/><field label=\"subfield02\" length=\"1\"/></group></message></parser>",
+  "messages": [
+   "Hello World!$*"
+  ]
+ },
+ {
+  "name": "v1 test: loop",
+  "definition": "<parser><message><field label=\"From\" length=\"1\" id=\"F\"/><field label=\"To\" length=\"1\" id=\"T\"/><loop label=\"test\" from=\"{F}\" to=\"{T}\"><field label=\"char\" length=\"1\"/></loop></message></parser>",
+  "messages": [
+   "15ABCDE",
+   "51ABC",
+   "15AB",
+   "33A"
+  ]
+ },
+ {
+  "name": "v1 test: switch",
+  "definition": "<parser><message><field label=\"X\" length=\"1\" id=\"X\"/><field label=\"Y\" length=\"1\" id=\"Y\"/><field label=\"SW\" length=\"1\" id=\"SW\"/><switch label=\"test\" on=\"{SW}\"><case label=\"case1\" when=\"{X}\"><field label=\"case1_f1\" length=\"1\"/></case><case label=\"case2\" when=\"{Y}\"><field label=\"case2_f1\" length=\"1\"/></case><else label=\"else\"><field label=\"else_f1\" length=\"1\"/></else></switch></message></parser>",
+  "messages": [
+   "abad",
+   "abbd",
+   "abzd",
+   "aaad"
+  ]
+ },
+ {
+  "name": "v1 test: part",
+  "definition": "<parser><parts><part id=\"part1\"><field label=\"f1\" length=\"1\"/><field label=\"f2\" length=\"1\"/></part></parts><message><partRef label=\"p1\" partId=\"part1\"/><partRef label=\"p2\" partId=\"part1\"/></message></parser>",
+  "messages": [
+   "abcd",
+   "abc"
+  ]
+ },
+ {
+  "name": "v1 test: loop and id ref",
+  "definition": "<parser><message><loop label=\"test\" from=\"1\" to=\"2\"><field label=\"val\" length=\"1\" id=\"V\"/></loop><loop label=\"test2\" from=\"{V}\" to=\"{V}\"><field label=\"x\" length=\"1\"/></loop></message></parser>",
+  "messages": [
+   "123"
+  ]
+ },
+ {
+  "name": "loop steps",
+  "definition": "<parser><message><loop label=\"down\" from=\"3\" to=\"1\" step=\"-1\"><field label=\"a\" length=\"1\"/></loop><loop label=\"two\" from=\"0\" to=\"5\" step=\"2\"><field label=\"b\" length=\"1\"/></loop></message></parser>",
+  "messages": [
+   "abcdef"
+  ]
+ },
+ {
+  "name": "loop step 0",
+  "definition": "<parser><message><loop label=\"l\" from=\"1\" to=\"2\" step=\"0\"><field label=\"a\" length=\"1\"/></loop></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "loop wrong way",
+  "definition": "<parser><message><loop label=\"l\" from=\"1\" to=\"2\" step=\"-1\"><field label=\"a\" length=\"1\"/></loop><field label=\"after\" length=\"1\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "loop negative and spaces",
+  "definition": "<parser><message><loop label=\"l\" from=\" -1 \" to=\"+1\"><field label=\"a\" length=\"1\"/></loop></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "loop not a number",
+  "definition": "<parser><message><loop label=\"l\" from=\"x\" to=\"2\"><field label=\"a\" length=\"1\"/></loop></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "unknown id",
+  "definition": "<parser><message><switch label=\"s\" on=\"{no}\"><else label=\"e\"><field label=\"a\" length=\"1\"/></else></switch></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "switch without else",
+  "definition": "<parser><message><field label=\"k\" length=\"1\" id=\"K\"/><switch label=\"s\" on=\"{K}\"><case label=\"a\" when=\"1\"><field label=\"a\" length=\"1\"/></case></switch></message></parser>",
+  "messages": [
+   "1x",
+   "2x"
+  ]
+ },
+ {
+  "name": "switch without else in a loop",
+  "definition": "<parser><message><loop label=\"l\" from=\"1\" to=\"2\"><field label=\"k\" length=\"1\" id=\"K\"/><switch label=\"s\" on=\"{K}\"><case label=\"a\" when=\"1\"><field label=\"a\" length=\"1\"/></case></switch></loop></message></parser>",
+  "messages": [
+   "1x1y"
+  ]
+ },
+ {
+  "name": "else before case",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"><else label=\"e\"><field label=\"e\" length=\"1\"/></else><case label=\"a\" when=\"1\"><field label=\"a\" length=\"1\"/></case></switch></message></parser>",
+  "messages": [
+   "x"
+  ]
+ },
+ {
+  "name": "two else",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"><else label=\"e\"><field label=\"e\" length=\"1\"/></else><else label=\"f\"><field label=\"e\" length=\"1\"/></else></switch></message></parser>",
+  "messages": [
+   "x"
+  ]
+ },
+ {
+  "name": "same when twice",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"><case label=\"a\" when=\"1\"><field label=\"a\" length=\"1\"/></case><case label=\"b\" when=\"1\"><field label=\"b\" length=\"1\"/></case></switch></message></parser>",
+  "messages": [
+   "x"
+  ]
+ },
+ {
+  "name": "empty switch",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"/></message></parser>",
+  "messages": [
+   "x"
+  ]
+ },
+ {
+  "name": "nested",
+  "definition": "<parser><parts><part id=\"P\"><field label=\"p\" length=\"2\"/></part></parts><message><loop label=\"o\" from=\"1\" to=\"2\"><field label=\"n\" length=\"1\" id=\"N\"/><group label=\"g\"><loop label=\"i\" from=\"1\" to=\"{N}\"><switch label=\"s\" on=\"{N}\"><case label=\"one\" when=\"1\"><field label=\"x\" length=\"1\"/></case><else label=\"many\"><partRef label=\"p\" partId=\"P\"/></else></switch></loop></group></loop></message></parser>",
+  "messages": [
+   "1a2bbcc",
+   "2bbcc1a"
+  ]
+ },
+ {
+  "name": "id star and reuse",
+  "definition": "<parser><message><field label=\"a\" length=\"1\" id=\"*\"/><field label=\"b\" length=\"1\" id=\"I\"/><field label=\"c\" length=\"1\" id=\"I\"/><switch label=\"s\" on=\"{I}\"><case label=\"c\" when=\"c\"><field label=\"d\" length=\"1\"/></case><else label=\"e\"><field label=\"d\" length=\"1\"/></else></switch></message></parser>",
+  "messages": [
+   "abcd"
+  ]
+ },
+ {
+  "name": "unknown part",
+  "definition": "<parser><message><partRef label=\"p\" partId=\"none\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "unknown part in a case not used",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"><case label=\"a\" when=\"2\"><partRef label=\"p\" partId=\"none\"/></case><else label=\"e\"/></switch></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "same part id twice",
+  "definition": "<parser><parts><part id=\"a\"><field label=\"x\" length=\"1\"/></part><part id=\"a\"><field label=\"y\" length=\"2\"/></part></parts><message><partRef label=\"p\" partId=\"a\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "loop in part",
+  "definition": "<parser><parts><part id=\"a\"><loop label=\"l\" from=\"1\" to=\"2\"><field label=\"x\" length=\"1\"/></loop></part></parts><message><partRef label=\"p\" partId=\"a\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "switch in part",
+  "definition": "<parser><parts><part id=\"a\"><switch label=\"s\" on=\"1\"><else label=\"e\"/></switch></part></parts><message><partRef label=\"p\" partId=\"a\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "partRef in part",
+  "definition": "<parser><parts><part id=\"b\"><field label=\"x\" length=\"1\"/></part><part id=\"a\"><partRef label=\"q\" partId=\"b\"/></part></parts><message><partRef label=\"p\" partId=\"a\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "partRef in group in part",
+  "definition": "<parser><parts><part id=\"b\"><field label=\"x\" length=\"1\"/></part><part id=\"a\"><group label=\"g\"><partRef label=\"q\" partId=\"b\"/></group></part></parts><message><partRef label=\"p\" partId=\"a\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "part without id",
+  "definition": "<parser><parts><part><field label=\"x\" length=\"1\"/></part></parts><message><field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "empty part, group and loop",
+  "definition": "<parser><parts><part id=\"a\"/></parts><message><partRef label=\"p\" partId=\"a\"/><group label=\"g\"/><loop label=\"l\" from=\"1\" to=\"3\"/></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "no message element",
+  "definition": "<parser><parts/></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "empty message element",
+  "definition": "<parser><message></message></parser>",
+  "messages": [
+   "ab",
+   ""
+  ]
+ },
+ {
+  "name": "message before parts",
+  "definition": "<parser><message><partRef label=\"p\" partId=\"a\"/></message><parts><part id=\"a\"><field label=\"x\" length=\"1\"/></part></parts></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "two message elements",
+  "definition": "<parser><message><field label=\"x\" length=\"1\"/></message><message><field label=\"y\" length=\"1\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "two parts elements",
+  "definition": "<parser><parts><part id=\"a\"><field label=\"x\" length=\"1\"/></part></parts><parts><part id=\"b\"><field label=\"y\" length=\"1\"/></part></parts><message><partRef label=\"1\" partId=\"a\"/><partRef label=\"2\" partId=\"b\"/></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "another root",
+  "definition": "<other><message/></other>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "unknown element",
+  "definition": "<parser><message><foo label=\"x\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "unknown element in root",
+  "definition": "<parser><foo/><message/></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "field with content",
+  "definition": "<parser><message><field label=\"x\" length=\"1\"><field label=\"y\" length=\"1\"/></field></message></parser>",
+  "messages": [
+   "ab"
+  ]
+ },
+ {
+  "name": "unknown attribute",
+  "definition": "<parser><message><field label=\"x\" length=\"1\" foo=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "unknown root attribute",
+  "definition": "<parser version=\"1\"><message/></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "schema location",
+  "definition": "<parser xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"ParserSchema.xsd\"><message/></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "xmlns",
+  "definition": "<parser xmlns=\"http://x\"><message/></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "attribute on message",
+  "definition": "<parser><message foo=\"1\"/></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "length \"0\"",
+  "definition": "<parser><message><field label=\"x\" length=\"0\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"-1\"",
+  "definition": "<parser><message><field label=\"x\" length=\"-1\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"x\"",
+  "definition": "<parser><message><field label=\"x\" length=\"x\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"\"",
+  "definition": "<parser><message><field label=\"x\" length=\"\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \" 2 \"",
+  "definition": "<parser><message><field label=\"x\" length=\" 2 \"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"0x2\"",
+  "definition": "<parser><message><field label=\"x\" length=\"0x2\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"2.0\"",
+  "definition": "<parser><message><field label=\"x\" length=\"2.0\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"+2\"",
+  "definition": "<parser><message><field label=\"x\" length=\"+2\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "length \"99999999999\"",
+  "definition": "<parser><message><field label=\"x\" length=\"99999999999\"/></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "no length",
+  "definition": "<parser><message><field label=\"x\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "no label",
+  "definition": "<parser><message><field length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "empty label",
+  "definition": "<parser><message><field label=\"\" length=\"1\"/><const label=\"\" value=\"b\"/><group label=\"\"><field label=\"c\" length=\"1\"/></group></message></parser>",
+  "messages": [
+   "abc"
+  ]
+ },
+ {
+  "name": "empty const",
+  "definition": "<parser><message><const label=\"c\" value=\"\"/></message></parser>",
+  "messages": [
+   "",
+   "a"
+  ]
+ },
+ {
+  "name": "const without value",
+  "definition": "<parser><message><const label=\"c\"/></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "no on",
+  "definition": "<parser><message><switch label=\"s\"><else label=\"e\"/></switch></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "no from",
+  "definition": "<parser><message><loop label=\"l\" to=\"1\"/></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "no when",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"><case label=\"c\"/></switch></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "else without label",
+  "definition": "<parser><message><switch label=\"s\" on=\"1\"><else/></switch></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "comments, declaration and text",
+  "definition": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- top -->\n<parser><!-- c --><message><!-- c --><field label=\"x\" length=\"1\"/><?pi x?></message></parser><!-- end -->",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "text in message",
+  "definition": "<parser><message>text<field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "text in group",
+  "definition": "<parser><message><group label=\"g\">text<field label=\"x\" length=\"1\"/></group></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "entities",
+  "definition": "<parser><message><const label=\"&lt;&#65;&quot;\" value=\"&amp;&#x42;&#9;\"/><const label=\"t\" value=\"a\tb\"/></message></parser>",
+  "messages": [
+   "&B\ta\tb"
+  ]
+ },
+ {
+  "name": "case matters",
+  "definition": "<parser><message><Field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "not closed",
+  "definition": "<parser><message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "not xml",
+  "definition": "hello",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "blank",
+  "definition": " \n",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "non-ascii",
+  "definition": "<parser><message><const label=\"é\" value=\"é€\"/><field label=\"emoji\" length=\"2\"/></message></parser>",
+  "messages": [
+   "é€😀"
+  ]
+ },
+ {
+  "name": "braces only",
+  "definition": "<parser><message><switch label=\"s\" on=\"{}\"><else label=\"e\"/></switch></message></parser>",
+  "messages": [
+   ""
+  ]
+ },
+ {
+  "name": "declaration",
+  "definition": "<?xml version=\"1.0\" encoding=\"utf-8\"?><parser><message><field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "comment on top",
+  "definition": "<!-- c --><parser><message><field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "comment in parser",
+  "definition": "<parser><!-- c --><message><field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "comment in message",
+  "definition": "<parser><message><!-- c --><field label=\"x\" length=\"1\"/><!-- d --></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "comment in group",
+  "definition": "<parser><message><group label=\"g\"><!-- c --><field label=\"x\" length=\"1\"/></group></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "comment in field",
+  "definition": "<parser><message><field label=\"x\" length=\"1\"><!-- c --></field></message></parser>",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "comment at the end",
+  "definition": "<parser><message><field label=\"x\" length=\"1\"/></message></parser><!-- c -->",
+  "messages": [
+   "a"
+  ]
+ },
+ {
+  "name": "cdata",
+  "definition": "<parser><message><![CDATA[x]]><field label=\"x\" length=\"1\"/></message></parser>",
+  "messages": [
+   "a"
+  ]
+ }
+]

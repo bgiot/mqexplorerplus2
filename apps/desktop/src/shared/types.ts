@@ -85,7 +85,7 @@ export interface SettingsState {
 }
 
 /** What the application menu asks the page to do. */
-export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' };
+export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' };
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 
@@ -112,6 +112,19 @@ export interface ConnectRequest {
   filter: ObjectNameFilter;
   /** For a queue, the page adds it to the recent connections itself once the queue is known (CON-030). */
   target: OpenTarget;
+}
+
+/** A message parser definition (spec 07). The page sees only the name of the file, not its folder. */
+export interface ParserFile {
+  name: string;
+  text: string;
+}
+
+/** The definition last used for a queue (PRS-022). Kept in settings.json, never sent to the page. */
+export interface QueueParser {
+  queueManagerId: string;
+  queue: string;
+  path: string;
 }
 
 export interface TextFile {

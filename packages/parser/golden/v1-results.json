@@ -1,0 +1,3403 @@
+{
+  "spec example": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "ORD",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": 3,
+          "length": 2,
+          "value": "02",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Item",
+                  "id": null,
+                  "start": 5,
+                  "length": 10,
+                  "value": "item 1    ",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Item",
+                  "id": null,
+                  "start": 15,
+                  "length": 10,
+                  "value": "item 2    ",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": 25,
+          "length": 1,
+          "value": "P",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "Person",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "P",
+              "error": false,
+              "children": [
+                {
+                  "type": "Group",
+                  "label": "Home",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Value",
+                      "label": "Street",
+                      "id": null,
+                      "start": 26,
+                      "length": 30,
+                      "value": "Main street                   ",
+                      "error": false,
+                      "children": []
+                    },
+                    {
+                      "type": "Value",
+                      "label": "Zip",
+                      "id": null,
+                      "start": 56,
+                      "length": 5,
+                      "value": "1000 ",
+                      "error": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "ORD",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": 3,
+          "length": 2,
+          "value": "00",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": null,
+          "length": 1,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "ORD",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": 3,
+          "length": 2,
+          "value": "01",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Item",
+                  "id": null,
+                  "start": 5,
+                  "length": 10,
+                  "value": "item 1    ",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": 15,
+          "length": 1,
+          "value": "X",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "Other",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Raw",
+                  "id": null,
+                  "start": 16,
+                  "length": 20,
+                  "value": "other text          ",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": "!!",
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "ORD",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": 3,
+          "length": 2,
+          "value": "01",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Item",
+                  "id": null,
+                  "start": 5,
+                  "length": 10,
+                  "value": "item 1    ",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": 15,
+          "length": 1,
+          "value": "X",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "Other",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Raw",
+                  "id": null,
+                  "start": 16,
+                  "length": 20,
+                  "value": "other text          ",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "ORD",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": 3,
+          "length": 2,
+          "value": "02",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Item",
+                  "id": null,
+                  "start": 5,
+                  "length": 10,
+                  "value": "item 1",
+                  "error": true,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "Item",
+                  "id": null,
+                  "start": null,
+                  "length": 10,
+                  "value": null,
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": null,
+          "length": 1,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "XXX",
+          "error": true,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": null,
+          "length": 2,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": null,
+          "length": 1,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "OR",
+          "error": true,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": null,
+          "length": 2,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": null,
+          "length": 1,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "Record type",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "",
+          "error": true,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Count",
+          "id": "N",
+          "start": null,
+          "length": 2,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "Lines",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Kind",
+          "id": "K",
+          "start": null,
+          "length": 1,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "Details",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "crash": "FormatException"
+    }
+  ],
+  "v1 test: fields": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "Field01",
+          "id": null,
+          "start": 0,
+          "length": 5,
+          "value": "Hello",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Constant",
+          "label": "space",
+          "id": null,
+          "start": 5,
+          "length": 1,
+          "value": " ",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Field02",
+          "id": null,
+          "start": 6,
+          "length": 6,
+          "value": "World!",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Group",
+          "label": "group01",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "subfield01",
+              "id": null,
+              "start": 12,
+              "length": 1,
+              "value": "$",
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Value",
+              "label": "subfield02",
+              "id": null,
+              "start": 13,
+              "length": 1,
+              "value": "*",
+              "error": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "v1 test: loop": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "From",
+          "id": "F",
+          "start": 0,
+          "length": 1,
+          "value": "1",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "To",
+          "id": "T",
+          "start": 1,
+          "length": 1,
+          "value": "5",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 2,
+                  "length": 1,
+                  "value": "A",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "B",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "3",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 4,
+                  "length": 1,
+                  "value": "C",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "4",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 5,
+                  "length": 1,
+                  "value": "D",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "5",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 6,
+                  "length": 1,
+                  "value": "E",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "From",
+          "id": "F",
+          "start": 0,
+          "length": 1,
+          "value": "5",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "To",
+          "id": "T",
+          "start": 1,
+          "length": 1,
+          "value": "1",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "From",
+          "id": "F",
+          "start": 0,
+          "length": 1,
+          "value": "1",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "To",
+          "id": "T",
+          "start": 1,
+          "length": 1,
+          "value": "5",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 2,
+                  "length": 1,
+                  "value": "A",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "B",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "3",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 4,
+                  "length": 1,
+                  "value": "",
+                  "error": true,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "4",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": null,
+                  "length": 1,
+                  "value": null,
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "5",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": null,
+                  "length": 1,
+                  "value": null,
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "From",
+          "id": "F",
+          "start": 0,
+          "length": 1,
+          "value": "3",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "To",
+          "id": "T",
+          "start": 1,
+          "length": 1,
+          "value": "3",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "3",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "char",
+                  "id": null,
+                  "start": 2,
+                  "length": 1,
+                  "value": "A",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "v1 test: switch": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "X",
+          "id": "X",
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Y",
+          "id": "Y",
+          "start": 1,
+          "length": 1,
+          "value": "b",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "SW",
+          "id": "SW",
+          "start": 2,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{SW}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "case1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "{X}",
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "case1_f1",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "d",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "X",
+          "id": "X",
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Y",
+          "id": "Y",
+          "start": 1,
+          "length": 1,
+          "value": "b",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "SW",
+          "id": "SW",
+          "start": 2,
+          "length": 1,
+          "value": "b",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{SW}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "case2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "{Y}",
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "case2_f1",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "d",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "X",
+          "id": "X",
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Y",
+          "id": "Y",
+          "start": 1,
+          "length": 1,
+          "value": "b",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "SW",
+          "id": "SW",
+          "start": 2,
+          "length": 1,
+          "value": "z",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{SW}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "else",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "else_f1",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "d",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "X",
+          "id": "X",
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "Y",
+          "id": "Y",
+          "start": 1,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "SW",
+          "id": "SW",
+          "start": 2,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{SW}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "case1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "{X}",
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "case1_f1",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "d",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "v1 test: part": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "p1",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "f1",
+              "id": null,
+              "start": 0,
+              "length": 1,
+              "value": "a",
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Value",
+              "label": "f2",
+              "id": null,
+              "start": 1,
+              "length": 1,
+              "value": "b",
+              "error": false,
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "label": "p2",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "f1",
+              "id": null,
+              "start": 2,
+              "length": 1,
+              "value": "c",
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Value",
+              "label": "f2",
+              "id": null,
+              "start": 3,
+              "length": 1,
+              "value": "d",
+              "error": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "p1",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "f1",
+              "id": null,
+              "start": 0,
+              "length": 1,
+              "value": "a",
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Value",
+              "label": "f2",
+              "id": null,
+              "start": 1,
+              "length": 1,
+              "value": "b",
+              "error": false,
+              "children": []
+            }
+          ]
+        },
+        {
+          "type": "Group",
+          "label": "p2",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "f1",
+              "id": null,
+              "start": 2,
+              "length": 1,
+              "value": "c",
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Value",
+              "label": "f2",
+              "id": null,
+              "start": 3,
+              "length": 1,
+              "value": "",
+              "error": true,
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "v1 test: loop and id ref": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "test",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "val",
+                  "id": "V",
+                  "start": 0,
+                  "length": 1,
+                  "value": "1",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "val",
+                  "id": "V",
+                  "start": 1,
+                  "length": 1,
+                  "value": "2",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Loop",
+          "label": "test2",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "x",
+                  "id": null,
+                  "start": 2,
+                  "length": 1,
+                  "value": "3",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "loop steps": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "down",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "3",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 0,
+                  "length": 1,
+                  "value": "a",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 1,
+                  "length": 1,
+                  "value": "b",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 2,
+                  "length": 1,
+                  "value": "c",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "Loop",
+          "label": "two",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "0",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "b",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "d",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "b",
+                  "id": null,
+                  "start": 4,
+                  "length": 1,
+                  "value": "e",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "4",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "b",
+                  "id": null,
+                  "start": 5,
+                  "length": 1,
+                  "value": "f",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "loop step 0": [
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "l",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "loop wrong way": [
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "l",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "after",
+          "id": null,
+          "start": null,
+          "length": 1,
+          "value": null,
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "loop negative and spaces": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "l",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "-1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 0,
+                  "length": 1,
+                  "value": "a",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "0",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 1,
+                  "length": 1,
+                  "value": "b",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 2,
+                  "length": 1,
+                  "value": "c",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "loop not a number": [
+    {
+      "crash": "FormatException"
+    }
+  ],
+  "unknown id": [
+    {
+      "crash": "KeyNotFoundException"
+    }
+  ],
+  "switch without else": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "k",
+          "id": "K",
+          "start": 0,
+          "length": 1,
+          "value": "1",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "s",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "a",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "1",
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 1,
+                  "length": 1,
+                  "value": "x",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "k",
+          "id": "K",
+          "start": 0,
+          "length": 1,
+          "value": "2",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "s",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{K}",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "switch without else in a loop": [
+    {
+      "crash": "NullReferenceException"
+    }
+  ],
+  "else before case": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Switch",
+          "label": "s",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "1",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "a",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "1",
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "a",
+                  "id": null,
+                  "start": 0,
+                  "length": 1,
+                  "value": "x",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "two else": [
+    {
+      "refused": "ConfigurationErrorsException: Only one 'else' node can be set inside a 'switch' node"
+    }
+  ],
+  "same when twice": [
+    {
+      "refused": "ArgumentException: An item with the same key has already been added. Key: 1"
+    }
+  ],
+  "empty switch": [
+    {
+      "ok": false,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Switch",
+          "label": "s",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "1",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "nested": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "o",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "n",
+                  "id": "N",
+                  "start": 0,
+                  "length": 1,
+                  "value": "1",
+                  "error": false,
+                  "children": []
+                },
+                {
+                  "type": "Group",
+                  "label": "g",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Loop",
+                      "label": "i",
+                      "id": null,
+                      "start": null,
+                      "length": null,
+                      "value": null,
+                      "error": false,
+                      "children": [
+                        {
+                          "type": "Group",
+                          "label": "1",
+                          "id": null,
+                          "start": null,
+                          "length": null,
+                          "value": null,
+                          "error": false,
+                          "children": [
+                            {
+                              "type": "Switch",
+                              "label": "s",
+                              "id": null,
+                              "start": null,
+                              "length": null,
+                              "value": "{N}",
+                              "error": false,
+                              "children": [
+                                {
+                                  "type": "Group",
+                                  "label": "one",
+                                  "id": null,
+                                  "start": null,
+                                  "length": null,
+                                  "value": "1",
+                                  "error": false,
+                                  "children": [
+                                    {
+                                      "type": "Value",
+                                      "label": "x",
+                                      "id": null,
+                                      "start": 1,
+                                      "length": 1,
+                                      "value": "a",
+                                      "error": false,
+                                      "children": []
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "n",
+                  "id": "N",
+                  "start": 2,
+                  "length": 1,
+                  "value": "2",
+                  "error": false,
+                  "children": []
+                },
+                {
+                  "type": "Group",
+                  "label": "g",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Loop",
+                      "label": "i",
+                      "id": null,
+                      "start": null,
+                      "length": null,
+                      "value": null,
+                      "error": false,
+                      "children": [
+                        {
+                          "type": "Group",
+                          "label": "1",
+                          "id": null,
+                          "start": null,
+                          "length": null,
+                          "value": null,
+                          "error": false,
+                          "children": [
+                            {
+                              "type": "Switch",
+                              "label": "s",
+                              "id": null,
+                              "start": null,
+                              "length": null,
+                              "value": "{N}",
+                              "error": false,
+                              "children": [
+                                {
+                                  "type": "Group",
+                                  "label": "many",
+                                  "id": null,
+                                  "start": null,
+                                  "length": null,
+                                  "value": null,
+                                  "error": false,
+                                  "children": [
+                                    {
+                                      "type": "Group",
+                                      "label": "p",
+                                      "id": null,
+                                      "start": null,
+                                      "length": null,
+                                      "value": null,
+                                      "error": false,
+                                      "children": [
+                                        {
+                                          "type": "Value",
+                                          "label": "p",
+                                          "id": null,
+                                          "start": 3,
+                                          "length": 2,
+                                          "value": "bb",
+                                          "error": false,
+                                          "children": []
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "Group",
+                          "label": "2",
+                          "id": null,
+                          "start": null,
+                          "length": null,
+                          "value": null,
+                          "error": false,
+                          "children": [
+                            {
+                              "type": "Switch",
+                              "label": "s",
+                              "id": null,
+                              "start": null,
+                              "length": null,
+                              "value": "{N}",
+                              "error": false,
+                              "children": [
+                                {
+                                  "type": "Group",
+                                  "label": "many",
+                                  "id": null,
+                                  "start": null,
+                                  "length": null,
+                                  "value": null,
+                                  "error": false,
+                                  "children": [
+                                    {
+                                      "type": "Group",
+                                      "label": "p",
+                                      "id": null,
+                                      "start": null,
+                                      "length": null,
+                                      "value": null,
+                                      "error": false,
+                                      "children": [
+                                        {
+                                          "type": "Value",
+                                          "label": "p",
+                                          "id": null,
+                                          "start": 5,
+                                          "length": 2,
+                                          "value": "cc",
+                                          "error": false,
+                                          "children": []
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Loop",
+          "label": "o",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "n",
+                  "id": "N",
+                  "start": 0,
+                  "length": 1,
+                  "value": "2",
+                  "error": false,
+                  "children": []
+                },
+                {
+                  "type": "Group",
+                  "label": "g",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Loop",
+                      "label": "i",
+                      "id": null,
+                      "start": null,
+                      "length": null,
+                      "value": null,
+                      "error": false,
+                      "children": [
+                        {
+                          "type": "Group",
+                          "label": "1",
+                          "id": null,
+                          "start": null,
+                          "length": null,
+                          "value": null,
+                          "error": false,
+                          "children": [
+                            {
+                              "type": "Switch",
+                              "label": "s",
+                              "id": null,
+                              "start": null,
+                              "length": null,
+                              "value": "{N}",
+                              "error": false,
+                              "children": [
+                                {
+                                  "type": "Group",
+                                  "label": "many",
+                                  "id": null,
+                                  "start": null,
+                                  "length": null,
+                                  "value": null,
+                                  "error": false,
+                                  "children": [
+                                    {
+                                      "type": "Group",
+                                      "label": "p",
+                                      "id": null,
+                                      "start": null,
+                                      "length": null,
+                                      "value": null,
+                                      "error": false,
+                                      "children": [
+                                        {
+                                          "type": "Value",
+                                          "label": "p",
+                                          "id": null,
+                                          "start": 1,
+                                          "length": 2,
+                                          "value": "bb",
+                                          "error": false,
+                                          "children": []
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "Group",
+                          "label": "2",
+                          "id": null,
+                          "start": null,
+                          "length": null,
+                          "value": null,
+                          "error": false,
+                          "children": [
+                            {
+                              "type": "Switch",
+                              "label": "s",
+                              "id": null,
+                              "start": null,
+                              "length": null,
+                              "value": "{N}",
+                              "error": false,
+                              "children": [
+                                {
+                                  "type": "Group",
+                                  "label": "many",
+                                  "id": null,
+                                  "start": null,
+                                  "length": null,
+                                  "value": null,
+                                  "error": false,
+                                  "children": [
+                                    {
+                                      "type": "Group",
+                                      "label": "p",
+                                      "id": null,
+                                      "start": null,
+                                      "length": null,
+                                      "value": null,
+                                      "error": false,
+                                      "children": [
+                                        {
+                                          "type": "Value",
+                                          "label": "p",
+                                          "id": null,
+                                          "start": 3,
+                                          "length": 2,
+                                          "value": "cc",
+                                          "error": false,
+                                          "children": []
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "n",
+                  "id": "N",
+                  "start": 5,
+                  "length": 1,
+                  "value": "1",
+                  "error": false,
+                  "children": []
+                },
+                {
+                  "type": "Group",
+                  "label": "g",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Loop",
+                      "label": "i",
+                      "id": null,
+                      "start": null,
+                      "length": null,
+                      "value": null,
+                      "error": false,
+                      "children": [
+                        {
+                          "type": "Group",
+                          "label": "1",
+                          "id": null,
+                          "start": null,
+                          "length": null,
+                          "value": null,
+                          "error": false,
+                          "children": [
+                            {
+                              "type": "Switch",
+                              "label": "s",
+                              "id": null,
+                              "start": null,
+                              "length": null,
+                              "value": "{N}",
+                              "error": false,
+                              "children": [
+                                {
+                                  "type": "Group",
+                                  "label": "one",
+                                  "id": null,
+                                  "start": null,
+                                  "length": null,
+                                  "value": "1",
+                                  "error": false,
+                                  "children": [
+                                    {
+                                      "type": "Value",
+                                      "label": "x",
+                                      "id": null,
+                                      "start": 6,
+                                      "length": 1,
+                                      "value": "a",
+                                      "error": false,
+                                      "children": []
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "id star and reuse": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "a",
+          "id": null,
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "b",
+          "id": "I",
+          "start": 1,
+          "length": 1,
+          "value": "b",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "c",
+          "id": "I",
+          "start": 2,
+          "length": 1,
+          "value": "c",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Switch",
+          "label": "s",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": "{I}",
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "c",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": "c",
+              "error": false,
+              "children": [
+                {
+                  "type": "Value",
+                  "label": "d",
+                  "id": null,
+                  "start": 3,
+                  "length": 1,
+                  "value": "d",
+                  "error": false,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "unknown part": [
+    {
+      "refused": "ParserException: Invalid partRef: unknow part id 'none'"
+    }
+  ],
+  "unknown part in a case not used": [
+    {
+      "refused": "ParserException: Invalid partRef: unknow part id 'none'"
+    }
+  ],
+  "same part id twice": [
+    {
+      "refused": "ConfigurationErrorsException: The entry 'a' has already been added."
+    }
+  ],
+  "loop in part": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "p",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Loop",
+              "label": "l",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Group",
+                  "label": "1",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Value",
+                      "label": "x",
+                      "id": null,
+                      "start": 0,
+                      "length": 1,
+                      "value": "a",
+                      "error": false,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "type": "Group",
+                  "label": "2",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Value",
+                      "label": "x",
+                      "id": null,
+                      "start": 1,
+                      "length": 1,
+                      "value": "b",
+                      "error": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "switch in part": [
+    {
+      "refused": "ConfigurationErrorsException: Unsupported tag 'switch'"
+    }
+  ],
+  "partRef in part": [
+    {
+      "refused": "ConfigurationErrorsException: Unsupported tag 'partRef'"
+    }
+  ],
+  "partRef in group in part": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "p",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "g",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": [
+                {
+                  "type": "Group",
+                  "label": "q",
+                  "id": null,
+                  "start": null,
+                  "length": null,
+                  "value": null,
+                  "error": false,
+                  "children": [
+                    {
+                      "type": "Value",
+                      "label": "x",
+                      "id": null,
+                      "start": 0,
+                      "length": 1,
+                      "value": "a",
+                      "error": false,
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "part without id": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'id' not found."
+    }
+  ],
+  "empty part, group and loop": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "p",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Group",
+          "label": "g",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Loop",
+          "label": "l",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Group",
+              "label": "1",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Group",
+              "label": "2",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": []
+            },
+            {
+              "type": "Group",
+              "label": "3",
+              "id": null,
+              "start": null,
+              "length": null,
+              "value": null,
+              "error": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "no message element": [
+    {
+      "ok": false,
+      "unparsed": "ab",
+      "nodes": []
+    }
+  ],
+  "empty message element": [
+    {
+      "ok": false,
+      "unparsed": "ab",
+      "nodes": []
+    },
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": []
+    }
+  ],
+  "message before parts": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "p",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "x",
+              "id": null,
+              "start": 0,
+              "length": 1,
+              "value": "a",
+              "error": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "two message elements": [
+    {
+      "refused": "ConfigurationErrorsException: The element <message> may only appear once in this section."
+    }
+  ],
+  "two parts elements": [
+    {
+      "refused": "ConfigurationErrorsException: The element <parts> may only appear once in this section."
+    }
+  ],
+  "another root": [
+    {
+      "ok": false,
+      "unparsed": "a",
+      "nodes": []
+    }
+  ],
+  "unknown element": [
+    {
+      "refused": "ConfigurationErrorsException: Unsupported tag 'foo'"
+    }
+  ],
+  "unknown element in root": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized element 'foo'."
+    }
+  ],
+  "field with content": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized element 'field'."
+    }
+  ],
+  "unknown attribute": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized attribute 'foo'. Note that attribute names are case-sensitive."
+    }
+  ],
+  "unknown root attribute": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized attribute 'version'. Note that attribute names are case-sensitive."
+    }
+  ],
+  "schema location": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized attribute 'xmlns:xsi'. Note that attribute names are case-sensitive."
+    }
+  ],
+  "xmlns": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized attribute 'xmlns'. Note that attribute names are case-sensitive."
+    }
+  ],
+  "attribute on message": [
+    {
+      "refused": "ConfigurationErrorsException: Unrecognized attribute 'foo'. Note that attribute names are case-sensitive."
+    }
+  ],
+  "length \"0\"": [
+    {
+      "ok": false,
+      "unparsed": "abc",
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 0,
+          "value": "",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "length \"-1\"": [
+    {
+      "crash": "OverflowException"
+    }
+  ],
+  "length \"x\"": [
+    {
+      "refused": "ConfigurationErrorsException: The value of the property 'length' cannot be parsed. The error is: x is not a valid value for Int32. (Parameter 'value')"
+    }
+  ],
+  "length \"\"": [
+    {
+      "refused": "ConfigurationErrorsException: The value of the property 'length' cannot be parsed. The error is:  is not a valid value for Int32. (Parameter 'value')"
+    }
+  ],
+  "length \" 2 \"": [
+    {
+      "ok": false,
+      "unparsed": "c",
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 2,
+          "value": "ab",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "length \"0x2\"": [
+    {
+      "ok": false,
+      "unparsed": "c",
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 2,
+          "value": "ab",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "length \"2.0\"": [
+    {
+      "refused": "ConfigurationErrorsException: The value of the property 'length' cannot be parsed. The error is: 2.0 is not a valid value for Int32. (Parameter 'value')"
+    }
+  ],
+  "length \"+2\"": [
+    {
+      "ok": false,
+      "unparsed": "c",
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 2,
+          "value": "ab",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "length \"99999999999\"": [
+    {
+      "refused": "ConfigurationErrorsException: The value of the property 'length' cannot be parsed. The error is: 99999999999 is not a valid value for Int32. (Parameter 'value')"
+    }
+  ],
+  "no length": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'length' not found."
+    }
+  ],
+  "no label": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'label' not found."
+    }
+  ],
+  "empty label": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "",
+          "id": null,
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Constant",
+          "label": "",
+          "id": null,
+          "start": 1,
+          "length": 1,
+          "value": "b",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Group",
+          "label": "",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "c",
+              "id": null,
+              "start": 2,
+              "length": 1,
+              "value": "c",
+              "error": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "empty const": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "c",
+          "id": null,
+          "start": 0,
+          "length": 0,
+          "value": "",
+          "error": false,
+          "children": []
+        }
+      ]
+    },
+    {
+      "ok": false,
+      "unparsed": "a",
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "c",
+          "id": null,
+          "start": 0,
+          "length": 0,
+          "value": "",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "const without value": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'value' not found."
+    }
+  ],
+  "no on": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'on' not found."
+    }
+  ],
+  "no from": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'from' not found."
+    }
+  ],
+  "no when": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'when' not found."
+    }
+  ],
+  "else without label": [
+    {
+      "refused": "ConfigurationErrorsException: Required attribute 'label' not found."
+    }
+  ],
+  "comments, declaration and text": [
+    {
+      "refused": "ConfigurationErrorsException: Expected to find an element."
+    }
+  ],
+  "text in message": [
+    {
+      "refused": "ConfigurationErrorsException: The configuration section cannot contain a CDATA or text element."
+    }
+  ],
+  "text in group": [
+    {
+      "refused": "ConfigurationErrorsException: The configuration section cannot contain a CDATA or text element."
+    }
+  ],
+  "entities": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "<A\"",
+          "id": null,
+          "start": 0,
+          "length": 3,
+          "value": "&B\t",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Constant",
+          "label": "t",
+          "id": null,
+          "start": 3,
+          "length": 3,
+          "value": "a\tb",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "case matters": [
+    {
+      "refused": "ConfigurationErrorsException: Unsupported tag 'Field'"
+    }
+  ],
+  "not closed": [
+    {
+      "refused": "ParserException: The parsing definition is not a valid xml!"
+    }
+  ],
+  "not xml": [
+    {
+      "refused": "ParserException: The parsing definition is not a valid xml!"
+    }
+  ],
+  "blank": [
+    {
+      "refused": "ArgumentNullException: Value cannot be null. (Parameter 'data')"
+    }
+  ],
+  "non-ascii": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Constant",
+          "label": "é",
+          "id": null,
+          "start": 0,
+          "length": 2,
+          "value": "é€",
+          "error": false,
+          "children": []
+        },
+        {
+          "type": "Value",
+          "label": "emoji",
+          "id": null,
+          "start": 2,
+          "length": 2,
+          "value": "\uD83D\uDE00",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "braces only": [
+    {
+      "crash": "KeyNotFoundException"
+    }
+  ],
+  "declaration": [
+    {
+      "refused": "ConfigurationErrorsException: Expected to find an element."
+    }
+  ],
+  "comment on top": [
+    {
+      "refused": "ConfigurationErrorsException: Expected to find an element."
+    }
+  ],
+  "comment in parser": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "comment in message": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "comment in group": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Group",
+          "label": "g",
+          "id": null,
+          "start": null,
+          "length": null,
+          "value": null,
+          "error": false,
+          "children": [
+            {
+              "type": "Value",
+              "label": "x",
+              "id": null,
+              "start": 0,
+              "length": 1,
+              "value": "a",
+              "error": false,
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "comment in field": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "comment at the end": [
+    {
+      "ok": true,
+      "unparsed": null,
+      "nodes": [
+        {
+          "type": "Value",
+          "label": "x",
+          "id": null,
+          "start": 0,
+          "length": 1,
+          "value": "a",
+          "error": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "cdata": [
+    {
+      "refused": "ConfigurationErrorsException: The configuration section cannot contain a CDATA or text element."
+    }
+  ]
+}

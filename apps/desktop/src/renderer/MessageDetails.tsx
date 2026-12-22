@@ -2,6 +2,7 @@ import { compileTextCriterion, type MessageSummary } from '@mqx/mq-core';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MessageBody, MqError } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
+import { ParserTab, type QueueParserState } from './ParserTab.tsx';
 import { HexView } from './HexView.tsx';
 import { parseJson, parseXml } from './structure.tsx';
 import { Tree, type TreeNode } from './Tree.tsx';
@@ -13,12 +14,13 @@ const ALL_BYTES = 104_857_600;
 const MAX_SHOWN_TEXT = 2 * 1024 * 1024;
 const MAX_MATCHES = 1000;
 
-type Viewer = 'raw' | 'hex' | 'xml' | 'json';
+type Viewer = 'raw' | 'hex' | 'xml' | 'json' | 'parser';
 const VIEWERS: [Viewer, string][] = [
   ['raw', 'Raw'],
   ['hex', 'Hex'],
   ['xml', 'XML'],
   ['json', 'JSON'],
+  ['parser', 'Parser'],
 ];
 
 type Loaded = { status: 'loading' } | { status: 'gone' } | { status: 'error'; error: MqError } | { status: 'done'; body: MessageBody };
@@ -32,11 +34,12 @@ export interface DetailsProps {
   displayCcsid: number;
   /** Text criterion of the search, highlighted at first. */
   find: string;
+  parser: QueueParserState;
 }
 export type { Viewer };
 
 /** Details of one message (spec 05 §4). Give it a key per message: it loads the body once, when it appears. */
-export function MessageDetails({ connectionId, queue, message, viewer, onViewer, displayCcsid, find }: DetailsProps) {
+export function MessageDetails({ connectionId, queue, message, viewer, onViewer, displayCcsid, find, parser }: DetailsProps) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
   const [maxBytes, setMaxBytes] = useState(FIRST_BYTES);
   const { msgId, correlId } = message;
@@ -86,6 +89,8 @@ export function MessageDetails({ connectionId, queue, message, viewer, onViewer,
       {body?.text !== undefined && viewer === 'raw' && <RawView text={body.text} initialFind={find} />}
       {body?.text !== undefined && viewer === 'xml' && <Structure text={body.text} parse={parseXml} name="XML" />}
       {body?.text !== undefined && viewer === 'json' && <Structure text={body.text} parse={parseJson} name="JSON" />}
+      {/* The file can be chosen whatever the message is. */}
+      {viewer === 'parser' && <ParserTab parser={parser} text={body?.text} />}
     </section>
   );
 }

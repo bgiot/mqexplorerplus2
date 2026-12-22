@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path';
 import { SettingsFileSchema, ThemeSchema } from '../shared/schemas.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
-import type { RecentConnection, Settings } from '../shared/types.ts';
+import type { QueueParser, RecentConnection, Settings } from '../shared/types.ts';
 
 /** Raise it with every incompatible change, and convert older files in `load` keeping a backup (SET-010). */
 const SCHEMA_VERSION = 1;
@@ -13,7 +13,11 @@ const SCHEMA_VERSION = 1;
 interface StoredData {
   settings: Settings;
   recentConnections: RecentConnection[];
+  /** Last used first. */
+  queueParsers: QueueParser[];
 }
+
+const MAX_QUEUE_PARSERS = 200;
 
 export class SettingsStore {
   private data: StoredData;
@@ -36,6 +40,16 @@ export class SettingsStore {
     return this.data.recentConnections;
   }
 
+  /** PRS-022 */
+  queueParser(queueManagerId: string, queue: string): string | undefined {
+    return this.data.queueParsers.find((p) => p.queueManagerId === queueManagerId && p.queue === queue)?.path;
+  }
+
+  rememberQueueParser(parser: QueueParser): void {
+    const others = this.data.queueParsers.filter((p) => p.queueManagerId !== parser.queueManagerId || p.queue !== parser.queue);
+    this.update({ queueParsers: [parser, ...others].slice(0, MAX_QUEUE_PARSERS) });
+  }
+
   /** Writes first, then changes the values in memory; throws when the file cannot be written. */
   update(patch: Partial<StoredData>): void {
     const next = { ...this.data, ...patch };
@@ -45,11 +59,11 @@ export class SettingsStore {
   }
 
   private load(): { data: StoredData; notice?: string } {
-    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [] };
+    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [], queueParsers: [] };
     if (!existsSync(this.file)) return { data: defaults };
     try {
-      const { settings, recentConnections } = SettingsFileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
-      return { data: { settings, recentConnections } };
+      const { settings, recentConnections, queueParsers } = SettingsFileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));
+      return { data: { settings, recentConnections, queueParsers } };
     } catch {
       const kept = `settings.corrupt-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`;
       try {

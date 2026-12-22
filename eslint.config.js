@@ -25,12 +25,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.mjs', 'native/**/*.mjs', '*.config.{js,ts}', 'apps/desktop/*.config.ts'],
+    files: ['scripts/**/*.mjs', 'apps/desktop/scripts/*.mjs', 'native/**/*.mjs', '*.config.{js,ts}', 'apps/desktop/*.config.ts'],
     languageOptions: { globals: globals.node },
   },
   {
     // Pure packages: no Electron, React, ibmmq or Node I/O (ARC-001).
-    files: ['packages/{pcf,mq-core,codepages,dump}/src/**/*.ts'],
+    files: ['packages/{pcf,mq-core,codepages,dump,parser}/src/**/*.ts'],
     rules: restrict(
       { group: ['electron', 'react', 'react-dom', 'ibmmq', '@mqx/mq-ibm'], message: 'Pure package: see ARC-001.' },
       { group: NODE_BUILTINS, message: 'Pure package: no Node I/O (ARC-001).' },

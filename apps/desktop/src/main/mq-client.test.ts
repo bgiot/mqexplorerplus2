@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   bundledClientFolder,
+  readVersion,
   resolveLocalInstallation,
   resolveRemoteClient,
+  versionCommand,
   workerEnvironment,
   type ClientProbe,
 } from './mq-client.ts';
@@ -55,6 +57,20 @@ describe('resolveLocalInstallation (ARC-023, ARC-024)', () => {
     expect(resolveLocalInstallation(clientOnly)).toBeUndefined();
     const server = probe('linux', ['/opt/mqm/lib64/libmqm_r.so', '/opt/mqm/bin/strmqm'], { bundledRoot: bundled });
     expect(resolveLocalInstallation(server)?.root).toBe('/opt/mqm');
+  });
+});
+
+describe('version of an installed client (ARC-022)', () => {
+  it('asks dspmqver of that client', () => {
+    expect(versionCommand({ source: 'installed', root: '/opt/mqm', libDir: '/opt/mqm/lib64' }, 'darwin').file).toBe('/opt/mqm/bin/dspmqver');
+    expect(versionCommand({ source: 'custom', root: 'D:\\MQ', libDir: 'D:\\MQ\\bin64' }, 'win32').file).toBe('D:\\MQ\\bin64\\dspmqver.exe');
+  });
+
+  it('reads the version only', () => {
+    expect(readVersion('10.0.1.0\n')).toBe('10.0.1.0');
+    expect(readVersion('9.4.0.10\r\n')).toBe('9.4.0.10');
+    expect(readVersion('AMQ8595E: failed 1.2.3.4 here')).toBeUndefined();
+    expect(readVersion('')).toBeUndefined();
   });
 });
 

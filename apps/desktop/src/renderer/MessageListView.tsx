@@ -19,9 +19,11 @@ import { MessageDetails, type Viewer } from './MessageDetails.tsx';
 import { MessageList } from './message-list.ts';
 import { Choice } from './ObjectTab.tsx';
 import { ProgressPopup, type ProgressInfo } from './progress.tsx';
+import { useQueueParser } from './ParserTab.tsx';
 import { PutDialog } from './PutDialog.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { useSelection } from './selection.ts';
+import { SelectionButtons } from './SelectionButtons.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const CP1252 = 1252;
@@ -149,6 +151,8 @@ export function MessageListView(props: {
   const keys = useMemo(() => rows.map(rowKey), [rows]);
   const { selected, toggle, selectAll, invert } = useSelection(keys);
   const message = current === undefined ? undefined : rows.find((m) => rowKey(m) === current);
+
+  const parser = useQueueParser(connectionId, queue, viewer === 'parser' && message !== undefined);
 
   const start = useEffectEvent(() => void list.search({}, settings.browseLimit));
   useEffect(() => {
@@ -304,6 +308,7 @@ export function MessageListView(props: {
         <button type="button" onClick={() => setDialog('put')} disabled={!canAct}>
           Put message…
         </button>
+        <SelectionButtons selected={selected.size} total={rows.length} onSelectAll={selectAll} onInvert={invert} />
         <button type="button" onClick={() => setDialog('delete')} disabled={!canAct || chosen.length === 0}>
           Delete…
         </button>
@@ -328,9 +333,6 @@ export function MessageListView(props: {
           )}
           disabled={!canAct || !state.queue}
         />
-        <button type="button" disabled={rows.length === 0} onClick={invert} title="Select what is not selected, and the other way round">
-          Invert
-        </button>
         <button type="button" disabled={state.loaded === undefined} onClick={() => list.showLoaded()} title="End the search in the loaded messages: list them all again">
           Show all
         </button>
@@ -365,6 +367,7 @@ export function MessageListView(props: {
           onViewer={setViewer}
           displayCcsid={displayCcsid}
           find={searched}
+          parser={parser}
         />
       )}
       <StatusBar

@@ -1,16 +1,21 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { recentFilter, recentParams, recentQueue } from '../shared/recent.ts';
 import type { AppStatus, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
-import { isDialogOpen } from './form.tsx';
 import { MessageListView } from './MessageListView.tsx';
+import { NEW_PARSER, ParserEditor, type EditorState } from './ParserEditor.tsx';
+import { Dialog, isDialogOpen } from './form.tsx';
 import { QueueManagerView } from './QueueManagerView.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
-import { ThemeSelect } from './ThemeSelect.tsx';
 import { Welcome, type FormStart } from './Welcome.tsx';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
-type OpenDocument = { id: string; title: string; qm: QueueManagerDocument } & ({ kind: 'queueManager' } | { kind: 'messages'; queue: string });
+type OpenDocument = { id: string; title: string } & (
+  | { kind: 'queueManager'; qm: QueueManagerDocument }
+  | { kind: 'messages'; qm: QueueManagerDocument; queue: string }
+  | { kind: 'parserEditor'; changed: boolean }
+);
+const connectionOf = (d: OpenDocument): string | undefined => ('qm' in d ? d.qm.connectionId : undefined);
 
 export function App() {
   const [status, setStatus] = useState<AppStatus | undefined>();
@@ -21,6 +26,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
   const [opening, setOpening] = useState<string | undefined>();
+  /** An editor with changes that are not saved, about to be closed. */
+  const [discarding, setDiscarding] = useState<OpenDocument | undefined>();
   /** Connected to open a queue, which is still to be chosen (CON-020). */
   const [choosingOn, setChoosingOn] = useState<QueueManagerDocument | undefined>();
 
@@ -32,7 +39,7 @@ export function App() {
   };
   /** The connection stays as long as a tab uses it. */
   const release = (connectionId: string) => {
-    if (!latest.current.some((d) => d.qm.connectionId === connectionId)) void window.mqx.closeQueueManager(connectionId);
+    if (!latest.current.some((d) => connectionOf(d) === connectionId)) void window.mqx.closeQueueManager(connectionId);
   };
 
   const showForm = (start: Omit<FormStart, 'key'>) => {
@@ -49,6 +56,9 @@ export function App() {
     open({ kind: 'queueManager', id: doc.connectionId, title: doc.title, qm: doc });
     setFormStart((old) => ({ key: old.key + 1 })); // the next connection starts with an empty form
   };
+
+  const editorChanged = (id: string, { name, changed }: EditorState) =>
+    changeDocuments(latest.current.map((d) => (d.id === id && d.kind === 'parserEditor' ? { ...d, title: name ?? NEW_PARSER, changed } : d)));
 
   /** CON-023: a queue that is already open is activated, also when it was opened through another connection. */
   const browse = (qm: QueueManagerDocument, queue: string) => {
@@ -99,6 +109,7 @@ export function App() {
   const onCommand = useEffectEvent((command: MenuCommand) => {
     if (isDialogOpen()) return;
     if (command.type === 'settings') setSettingsOpen(true);
+    else if (command.type === 'parserEditor') open({ kind: 'parserEditor', id: crypto.randomUUID(), title: NEW_PARSER, changed: false });
     else if (command.type === 'open') showForm({ target: command.target, mode: command.mode });
     else {
       const recent = state?.recentConnections.find((r) => r.id === command.id);
@@ -122,29 +133,19 @@ export function App() {
 
   const close = (closing: OpenDocument) => {
     const left = latest.current.filter((d) => d.id !== closing.id);
-    const { connectionId } = closing.qm;
+    const connectionId = connectionOf(closing);
     changeDocuments(left);
-    if (active === closing.id) setActive(left.some((d) => d.id === connectionId) ? connectionId : 'welcome');
-    release(connectionId);
+    if (active === closing.id) setActive(left.find((d) => d.id === connectionId)?.id ?? 'welcome');
+    if (connectionId !== undefined) release(connectionId);
   };
 
   if (!status || !state) return null;
   const { settings, recentConnections, notice } = state;
   const current = documents.find((d) => d.id === active);
+  const isLost = (d: OpenDocument) => lost.has(connectionOf(d) ?? '');
 
   return (
     <div className="shell">
-      <header className="topbar">
-        <strong>MQ Explorer Plus</strong>
-        <div className="topbar-right">
-          <ClientBadge status={status} />
-          <ThemeSelect settings={settings} />
-          <button className="plain" onClick={() => setSettingsOpen(true)}>
-            Settings
-          </button>
-        </div>
-      </header>
-
       <nav className="doc-tabs" role="tablist" aria-label="Open documents">
         <button role="tab" aria-selected={active === 'welcome'} onClick={() => setActive('welcome')}>
           Welcome
@@ -153,9 +154,10 @@ export function App() {
           <span key={d.id} className="doc-tab">
             <button role="tab" aria-selected={active === d.id} onClick={() => setActive(d.id)}>
               {d.title}
-              {lost.has(d.qm.connectionId) ? ' (disconnected)' : ''}
+              {isLost(d) ? ' (disconnected)' : ''}
+              {d.kind === 'parserEditor' && d.changed ? ' *' : ''}
             </button>
-            <button className="close" aria-label={`Close ${d.title}`} onClick={() => close(d)}>
+            <button className="close" aria-label={`Close ${d.title}`} onClick={() => (d.kind === 'parserEditor' && d.changed ? setDiscarding(d) : close(d))}>
               ×
             </button>
           </span>
@@ -165,7 +167,8 @@ export function App() {
       <main className="content">
         {/* Documents stay mounted while hidden, so each keeps its lists, filters and sorting. */}
         {documents.map((d) => {
-          const common = { lost: lost.has(d.qm.connectionId), visible: d === current, settings };
+          if (d.kind === 'parserEditor') return <ParserEditor key={d.id} visible={d === current} onState={(state) => editorChanged(d.id, state)} />;
+          const common = { lost: isLost(d), visible: d === current, settings };
           return d.kind === 'messages' ? (
             <MessageListView key={d.id} qm={d.qm} queue={d.queue} {...common} />
           ) : (
@@ -194,7 +197,7 @@ export function App() {
       </main>
 
       {/* A document has its own status bar in this place. */}
-      {!current && <footer className="statusbar">{`v${status.version} · ${status.platform}`}</footer>}
+      {(!current || current.kind === 'parserEditor') && <AppFooter status={status} />}
       {choosingOn && (
         <QueuePicker
           title={`Open queue on ${choosingOn.info.name}`}
@@ -212,6 +215,26 @@ export function App() {
           }}
         />
       )}
+      {discarding && (
+        <Dialog
+          title="Close the parser editor"
+          onClose={() => setDiscarding(undefined)}
+          onSubmit={() => {
+            close(discarding);
+            setDiscarding(undefined);
+          }}
+        >
+          <p>The changes in {discarding.title} are not saved and will be lost.</p>
+          <div className="dialog-buttons">
+            <button type="button" autoFocus onClick={() => setDiscarding(undefined)}>
+              Keep editing
+            </button>
+            <button type="submit" className="danger">
+              Close without saving
+            </button>
+          </div>
+        </Dialog>
+      )}
       {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
     </div>
   );
@@ -226,11 +249,16 @@ async function checkQueue(connectionId: string, queue: string): Promise<MqError 
   return undefined; // anything else shows when browsing
 }
 
-function ClientBadge({ status }: { status: AppStatus }) {
-  const c = status.remoteClient;
+function AppFooter({ status }: { status: AppStatus }) {
+  const client = status.remoteClient;
   return (
-    <span className={`badge ${c ? 'ok' : 'warn'}`} title={c?.root ?? ''}>
-      {c ? `IBM MQ client: ${c.source}${c.version ? ` ${c.version}` : ''}` : 'IBM MQ client not found'}
-    </span>
+    <footer className="statusbar">
+      <span>{`v${status.version} · ${status.platform}`}</span>
+      {client ? (
+        <span className="ok" title={client.root}>{`IBM MQ client: ${client.source}${client.version ? ` ${client.version}` : ''}`}</span>
+      ) : (
+        <span className="warn">IBM MQ client not found</span>
+      )}
+    </footer>
   );
 }

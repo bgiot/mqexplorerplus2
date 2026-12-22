@@ -9,7 +9,7 @@
 | M2 | Messages | Browse, continue, search, cache search, Raw/Hex/XML/JSON viewers, put, delete, forward, CSV export | Spec 05 [P] items |
 | M3 | Admin actions | Get/put inhibit, clear (delete/truncate), channel start/stop/reset/resolve, listener start/stop | Spec 04 actions |
 | M4 | Dump | Unload/load, validation, ID conversion, golden-file suite | Spec 06, DMP-060 green |
-| M5 | Parser | Engine, message list tab, editor with schema | Spec 07, v1 parser tests ported |
+| M5 | Parser | Engine, message list tab, editor with schema | Spec 07, v1 parser tests ported, results compared with the parser code of v1 |
 | M6 | Security & migration | TLS, CCDT, security exit, keychain secrets, v1 settings import, z/OS legacy identity exit built and signed for 3 platforms | CON-050–055, CON-075–079, SET-020; z/OS connection verified with options A and compatibility mode |
 | M7 | Release 2.0 | Installers with the bundled MQ client on Windows and Linux and its licence notices (ARC-041, ARC-045), signing/notarisation, user docs incl. "Connecting to z/OS" (CON-070), release notes with the compatibility-mode deprecation (CON-080) | All [P] requirements pass |
 | Later | Improvements | Message properties tab, column chooser, list CSV export, hex search, copy-forward, byte parser, auto-update, translations | [N] items not in M0–M7 |

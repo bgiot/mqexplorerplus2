@@ -4,7 +4,7 @@ import { compileTextCriterion, MAX_SEQUENCE_NUMBER } from '@mqx/mq-core';
 import { z } from 'zod';
 import { MAX_CCSID, MAX_TRANSACTION_SIZE } from './dump.ts';
 import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
-import type { RecentConnection, Settings } from './types.ts';
+import type { QueueParser, RecentConnection, Settings } from './types.ts';
 
 const mqName = z.string().max(48);
 
@@ -171,6 +171,13 @@ export const ChooseDumpTargetSchema = z.object({ suggestedName: z.string().max(2
 export const StartDumpSchema = z.object({ ...onConnection, request: dumpRequest({ fileId: z.string().uuid() }) });
 export const DumpJobSchema = z.object({ ...onConnection, jobId });
 
+// Message parser (spec 07)
+export const MAX_PARSER_CHARS = 5_000_000;
+export const ChooseParserSchema = z.object({ ...onConnection, queue: queueName }).optional();
+export const QueueParserRequestSchema = z.object({ ...onConnection, queue: queueName });
+export const SaveParserSchema = z.object({ suggestedName: z.string().min(1).max(200), text: z.string().max(MAX_PARSER_CHARS) });
+const QueueParserSchema: z.ZodType<QueueParser> = z.object({ queueManagerId: z.string(), queue: queueName, path: z.string().min(1) });
+
 const ClientChoiceSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('auto') }),
   z.object({ mode: z.literal('installed') }),
@@ -217,6 +224,7 @@ export const SettingsFileSchema = z.object({
   schemaVersion: z.literal(1),
   settings: SettingsSchema,
   recentConnections: z.array(RecentConnectionSchema).default([]),
+  queueParsers: z.array(QueueParserSchema).default([]),
 });
 
 export const MqErrorSchema = z.object({

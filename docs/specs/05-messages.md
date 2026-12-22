@@ -26,7 +26,7 @@ A **message list document** shows messages of one queue. It is opened from the q
 | Group Id / Group Id (bytes) | Same for GroupId |
 | Logical Seq # | MQMD `MsgSeqNumber` |
 
-- **MSG-010 [P]** Columns are sortable. Selection: All, None, Invert.
+- **MSG-010 [P]** Columns are sortable. Selection: All, None, Invert, just before Delete, Forward and Export.
 - **MSG-011 [N]** Additional MQMD columns available through a column chooser: Persistence, Expiry, Backout count, Reply-to queue / queue manager, User ID, Put application name/type, Message type, Feedback, Report.
 
 ## 3. Browse and search

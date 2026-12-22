@@ -12,6 +12,7 @@ import { ObjectList } from './object-list.ts';
 import type { ProgressInfo } from './progress.tsx';
 import { menuItems, type RowAction } from './row-actions.ts';
 import { useSelection } from './selection.ts';
+import { SelectionButtons } from './SelectionButtons.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 /** What every tab's filter has in common (EXP-007). */
@@ -114,6 +115,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title="Read the details of the objects shown (F5)">
           Refresh
         </button>
+        <SelectionButtons selected={selected.size} total={shown.length} onSelectAll={selectAll} onInvert={invert} />
         {menuItems(buttons, chosen, ready).map((a) => (
           <button key={a.label} disabled={a.disabled} title={a.title} onClick={a.onSelect}>
             {a.label}
@@ -132,9 +134,6 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
           <Check label="System objects" checked={criteria.includeSystem} onChange={(includeSystem) => change({ includeSystem } as Partial<C>)} />
         )}
         <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
-        <button disabled={shown.length === 0} onClick={invert} title="Select what is not selected, and the other way round">
-          Invert
-        </button>
       </div>
       <JobPanel {...props.job} />
       <ErrorText error={state.error} />

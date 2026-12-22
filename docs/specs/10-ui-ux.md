@@ -3,9 +3,10 @@
 ## 1. Shell
 
 - **UI-001 [P]** Single main window with: menu bar, document tab area, global busy indicator, status bar.
-- **UI-002 [C]** v1 uses a custom chrome window with a ribbon per document. v2 uses the native window frame (macOS traffic lights, Windows/Linux title bar) and a **compact toolbar per document** organised in the same groups as the v1 ribbon (Content, Filtering, Selection, Actions, …). A ribbon look is not required.
-- **UI-003 [P]** On start, a **Welcome** document shows the product name, version and quick actions (open local/remote queue manager or queue, recent connections).
-- **UI-004 [N]** Light, dark and system themes.
+- **UI-002 [C]** v1 uses a custom chrome window with a ribbon per document. v2 uses the native window frame (macOS traffic lights, Windows/Linux title bar) and a **compact toolbar per document** organised in the same groups as the v1 ribbon (Content, Filtering, Selection, Actions, …). A ribbon look is not required. The product name is in the title bar only: the page starts with the document tabs.
+- **UI-003 [P]** On start, a **Welcome** document shows the version and the MQ client in use (footer), and quick actions (open local/remote queue manager or queue, recent connections).
+- **UI-006 [C]** The app is called "MQ Explorer Plus" and has a new icon in the purple of v1: a magnifier that is also a Q, with the messages of a queue in it. It is a vector (`apps/desktop/build/icon.svg`; `pnpm --filter @mqx/desktop icons` makes the `.icns`, `.ico` and `.png` files from it). While developing on macOS, `dev` and `preview` run a copy of Electron with this name and icon.
+- **UI-004 [N]** Light, dark and system themes, chosen in Settings.
 - **UI-005 [N]** Window size, position and maximised state are restored.
 
 ## 2. Menus

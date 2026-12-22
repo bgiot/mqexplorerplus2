@@ -95,6 +95,15 @@ export function resolveLocalInstallation(probe: ClientProbe): ClientLocation | u
   return undefined;
 }
 
+/** MQ command that prints only the version, for example 9.4.0.10. */
+export function versionCommand(location: ClientLocation, platform: NodeJS.Platform): { file: string; args: string[] } {
+  const file = platform === 'win32' ? path.win32.join(location.root, 'bin64', 'dspmqver.exe') : path.posix.join(location.root, 'bin', 'dspmqver');
+  return { file, args: ['-b', '-f', '2'] };
+}
+
+/** The version in the output of that command. */
+export const readVersion = (output: string): string | undefined => /^\s*(\d+(?:\.\d+){1,3})\s*$/mu.exec(output)?.[1];
+
 /** Environment for an MQ worker so `ibmmq` loads the chosen library (ARC-025). Never contains secrets. */
 export function workerEnvironment(
   location: ClientLocation,

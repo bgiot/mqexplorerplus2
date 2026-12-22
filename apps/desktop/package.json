@@ -1,26 +1,38 @@
 {
   "name": "@mqx/desktop",
+  "productName": "MQ Explorer Plus",
   "version": "2.0.0-dev",
   "private": true,
   "description": "MQ Explorer Plus 2 desktop app",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "node scripts/run.mjs dev",
     "build": "electron-vite build",
-    "preview": "electron-vite preview",
+    "preview": "node scripts/run.mjs preview",
+    "icons": "electron scripts/make-icons.mjs",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/lang-xml": "^6.1.0",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
     "@mqx/codepages": "workspace:*",
     "@mqx/dump": "workspace:*",
     "@mqx/mq-core": "workspace:*",
     "@mqx/mq-ibm": "workspace:*",
+    "@mqx/parser": "workspace:*",
     "@mqx/pcf": "workspace:*",
+    "codemirror": "^6.0.2",
     "ibmmq": "2.1.11",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.0.0",
@@ -28,7 +40,6 @@
     "electron-vite": "^6.0.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "vite": "^8.0.0",
-    "@playwright/test": "^1.60.0"
+    "vite": "^8.0.0"
   }
 }
