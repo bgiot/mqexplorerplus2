@@ -47,12 +47,12 @@ mkdirSync(app, { recursive: true });
 cpSync(join(desktop, 'out'), join(app, 'out'), { recursive: true });
 const { name: _, productName, version, description, main } = readJson(join(desktop, 'package.json'));
 const manifest = {
-  name: 'mq-explorer-plus',
+  name: 'mq-explorer-plus-2',
   productName,
   version,
   description,
   main,
-  desktopName: 'mq-explorer-plus.desktop', // ties the window to its launcher on Linux
+  desktopName: 'mq-explorer-plus-2.desktop', // ties the window to its launcher on Linux
   license: 'MIT',
   author: { name: 'Bertrand Giot', email: 'noreply@users.noreply.github.com' }, // Linux packages must have an address
   homepage: 'https://github.com/bgiot/mqexplorerplus2',
@@ -90,9 +90,9 @@ await build({
   config: {
     appId: 'be.dotconsulting.mqexplorerplus2',
     // On Linux this names the folder in /opt. Chromium's sandbox helper cannot start an app from a path with spaces.
-    productName: platform === 'linux' ? 'mq-explorer-plus' : productName,
+    productName: platform === 'linux' ? 'mq-explorer-plus-2' : productName,
     copyright: '© Bertrand Giot',
-    artifactName: 'MQ-Explorer-Plus-${version}-${os}-${arch}.${ext}',
+    artifactName: 'MQ-Explorer-Plus-2-${version}-${os}-${arch}.${ext}',
     directories: { app: `release/${platform}/app`, output: `release/${platform}/dist`, buildResources: 'build' },
     electronVersion: readJson(createRequire(join(desktop, 'package.json')).resolve('electron/package.json')).version,
     // The app folder is complete: no collecting of node_modules, which would take in the whole workspace.
@@ -125,7 +125,7 @@ await build({
       // Without a certificate the app still needs an ad-hoc signature to run on Apple silicon.
       ...(signsMac ? {} : { identity: '-', notarize: false }),
     },
-    linux: { executableName: 'mq-explorer-plus', syncDesktopName: true, icon: 'build/icon.png', category: 'Development', synopsis: 'Explorer for IBM MQ queue managers', desktop: { entry: { Name: productName } } },
+    linux: { executableName: 'mq-explorer-plus-2', syncDesktopName: true, icon: 'build/icon.png', category: 'Development', synopsis: 'Explorer for IBM MQ queue managers', desktop: { entry: { Name: productName } } },
     async afterPack({ appOutDir, packager }) {
       // NFR-041: the package has the pinned client.
       if (!bundled) return;

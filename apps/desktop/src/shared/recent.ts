@@ -68,7 +68,7 @@ export function addRecent(list: readonly RecentConnection[], entry: RecentConnec
   return [entry, ...list.filter((r) => identity(r) !== key)].slice(0, max);
 }
 
-/** Texts for the Welcome list and the menu. */
+/** Texts for the list on the Start page and the menu. */
 export function describeRecent(r: RecentConnection): { title: string; detail: string } {
   const suffix = 'queues' in r.filter ? ` (${r.filter.queues.length} queues)` : r.filter.prefix ? ` (${r.filter.prefix}*)` : '';
   const queue = recentQueue(r);

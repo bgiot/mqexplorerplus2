@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   bundledClientFolder,
   readVersion,
+  listCommand,
+  preferredQueueManager,
   resolveLocalInstallation,
   resolveRemoteClient,
   versionCommand,
@@ -57,6 +59,28 @@ describe('resolveLocalInstallation (ARC-023, ARC-024)', () => {
     expect(resolveLocalInstallation(clientOnly)).toBeUndefined();
     const server = probe('linux', ['/opt/mqm/lib64/libmqm_r.so', '/opt/mqm/bin/strmqm'], { bundledRoot: bundled });
     expect(resolveLocalInstallation(server)?.root).toBe('/opt/mqm');
+  });
+});
+
+describe('queue manager to propose (CON-003)', () => {
+  const line = (name: string, status: string, isDefault: string) => `QMNAME(${name})${' '.repeat(20)}STATUS(${status}) DEFAULT(${isDefault})\r\n`;
+
+  it('asks dspmq of the installation', () => {
+    expect(listCommand({ source: 'installed', root: '/opt/mqm', libDir: '/opt/mqm/lib64' }, 'linux').file).toBe('/opt/mqm/bin/dspmq');
+    expect(listCommand({ source: 'installed', root: 'C:\\MQ', libDir: 'C:\\MQ\\bin64' }, 'win32').file).toBe('C:\\MQ\\bin64\\dspmq.exe');
+  });
+
+  it('prefers the default one, then a running one, then the first', () => {
+    const ended = line('QM.A', 'Ended normally', 'no');
+    const running = line('QM.B', 'Running', 'no');
+    expect(preferredQueueManager(ended + running + line('QM.C', 'Ended immediately', 'yes'))).toBe('QM.C');
+    expect(preferredQueueManager(ended + running)).toBe('QM.B');
+    expect(preferredQueueManager(ended)).toBe('QM.A');
+  });
+
+  it('finds none in other output', () => {
+    expect(preferredQueueManager('')).toBeUndefined();
+    expect(preferredQueueManager('AMQ7048E: The queue manager name is either not valid or not known.')).toBeUndefined();
   });
 });
 

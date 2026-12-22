@@ -35,7 +35,7 @@ export function thirdPartyNotices(vrmf) {
 
   const line = '-'.repeat(78);
   return [
-    'MQ Explorer Plus contains the following third-party software.',
+    'MQ Explorer Plus 2 contains the following third-party software.',
     'Electron and Chromium: see LICENSE.electron.txt and LICENSES.chromium.html where the app is installed,\nor https://github.com/electron/electron',
     ...(vrmf
       ? [

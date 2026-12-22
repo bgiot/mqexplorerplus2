@@ -132,8 +132,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 .plain, .dialog-buttons button[type='button'], .folder button { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 4px 12px; cursor: pointer; font: inherit; }
 
-.welcome-columns { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.welcome-columns .connect { flex: 1 1 420px; }
+.start-columns { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.start-columns .connect { flex: 1 1 420px; }
 .recent { flex: 1 1 320px; max-width: 520px; }
 .recent-head { display: flex; justify-content: space-between; align-items: baseline; }
 .recent h2 { margin: 0 0 8px; font-size: 16px; }

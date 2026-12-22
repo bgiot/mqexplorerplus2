@@ -5,12 +5,14 @@ import { isRemote, recentQueue } from '../shared/recent.ts';
 import type { ConnectionParams, ObjectNameFilter, OpenTarget, QueueManagerDocument, Settings } from '../shared/types.ts';
 import { AdvancedFields, advancedParams, advancedValid, toAdvanced, type Advanced } from './AdvancedFields.tsx';
 import { ErrorText } from './common.tsx';
-import type { FormStart } from './Welcome.tsx';
+import type { FormStart } from './StartPage.tsx';
 
 /** Open queue manager or queue form, spec 03 §2 and §3. `start` fills it in from a recent connection (CON-032). */
 export function ConnectForm(props: {
   canRemote: boolean;
   canLocal: boolean;
+  /** A queue manager of this computer, when there is any: the form then starts with a local connection (CON-003). */
+  localQueueManager: string | undefined;
   settings: Settings;
   /** Ids of recent connections with a saved password. */
   savedPasswords: readonly string[];
@@ -24,10 +26,11 @@ export function ConnectForm(props: {
   const direct = remote?.ccdtUrl === undefined ? remote : undefined;
   const saved = recent !== undefined && props.savedPasswords.includes(recent.id);
   const wanted = recent ? (remote ? 'remote' : 'local') : props.start.mode;
-  const [mode, setMode] = useState<'remote' | 'local'>(wanted ?? (props.canRemote || !props.canLocal ? 'remote' : 'local'));
+  const local = props.localQueueManager ?? '';
+  const [mode, setMode] = useState<'remote' | 'local'>(wanted ?? (props.canLocal && (local !== '' || !props.canRemote) ? 'local' : 'remote'));
   const [target, setTarget] = useState<OpenTarget>(props.start.target ?? (recent && recentQueue(recent) !== undefined ? 'queue' : 'queueManager'));
   const [queue, setQueue] = useState((recent && recentQueue(recent)) ?? '');
-  const [queueManager, setQueueManager] = useState(recent?.queueManager ?? '');
+  const [queueManager, setQueueManager] = useState(recent?.queueManager ?? (mode === 'local' ? local : ''));
   const [host, setHost] = useState(direct?.host ?? '');
   const [port, setPort] = useState(String(direct?.port ?? props.settings.defaultPort));
   const [channel, setChannel] = useState(direct?.channel ?? props.settings.defaultChannel);
@@ -43,6 +46,13 @@ export function ConnectForm(props: {
   const [staticNames, setStaticNames] = useState(recent && 'queues' in recent.filter ? recent.filter.queues.join('\n') : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MqError | undefined>(props.start.error);
+
+  /** The proposed name goes with the local connection only; a name the user typed stays. */
+  const changeMode = (next: 'remote' | 'local') => {
+    setMode(next);
+    if (next === 'local' && queueManager === '') setQueueManager(local);
+    if (next === 'remote' && queueManager === local) setQueueManager('');
+  };
 
   const names = staticNames.split(/[\s,]+/u).filter((n) => n !== '');
   const portNumber = Number(port);
@@ -99,10 +109,10 @@ export function ConnectForm(props: {
       </div>
       <div className="segmented" role="radiogroup" aria-label="Connection type">
         <label>
-          <input type="radio" checked={mode === 'remote'} disabled={!props.canRemote} onChange={() => setMode('remote')} /> Remote
+          <input type="radio" checked={mode === 'remote'} disabled={!props.canRemote} onChange={() => changeMode('remote')} /> Remote
         </label>
         <label title={props.canLocal ? '' : 'No local IBM MQ installation found'}>
-          <input type="radio" checked={mode === 'local'} disabled={!props.canLocal} onChange={() => setMode('local')} /> Local
+          <input type="radio" checked={mode === 'local'} disabled={!props.canLocal} onChange={() => changeMode('local')} /> Local
         </label>
       </div>
 

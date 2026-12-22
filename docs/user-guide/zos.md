@@ -7,7 +7,7 @@ ways below with your z/OS MQ team.
 > **Not tested on z/OS.** The MQSC follows IBM's documentation, but nobody has tried this version with a real z/OS queue
 > manager. Try it on a test system first, and please [report](https://github.com/bgiot/mqexplorerplus2/issues) what you find.
 
-In the examples, `MQX.SVRCONN` is the channel used for MQ Explorer Plus. These commands change who can log on to the
+In the examples, `MQX.SVRCONN` is the channel used for MQ Explorer Plus 2. These commands change who can log on to the
 queue manager: the z/OS MQ team should adapt and run them.
 
 ## A. User ID and password (recommended)
@@ -27,7 +27,7 @@ REFRESH SECURITY TYPE(CONNAUTH)
 SET CHLAUTH('MQX.SVRCONN') TYPE(ADDRESSMAP) ADDRESS('*') USERSRC(CHANNEL) CHCKCLNT(REQUIRED)
 ```
 
-**In MQ Explorer Plus:** fill in *User ID* and *Password*. Passphrases work too. Use TLS on the channel, so that the
+**In MQ Explorer Plus 2:** fill in *User ID* and *Password*. Passphrases work too. Use TLS on the channel, so that the
 password is protected on the network.
 
 ## B. TLS client certificate
@@ -41,7 +41,7 @@ SET CHLAUTH('MQX.SVRCONN') TYPE(SSLPEERMAP) SSLPEER('CN=Jane Doe,O=Example') USE
 
 RACF certificate name filtering can replace one rule per user.
 
-**In MQ Explorer Plus:** leave *User ID* empty. Under *TLS and advanced options*, turn on *Use TLS*, choose the cipher
+**In MQ Explorer Plus 2:** leave *User ID* empty. Under *TLS and advanced options*, turn on *Use TLS*, choose the cipher
 and your key repository, and give the *Certificate label* of your certificate if there is more than one.
 
 ## C. Mapping the logon name
@@ -55,12 +55,12 @@ SET CHLAUTH('MQX.SVRCONN') TYPE(USERMAP) CLNTUSER('jane') ADDRESS('10.1.2.*') US
 Nothing proves that name: anyone who can choose their logon name on a computer in that address range can use this rule.
 Use it only in a network you control, and never for a user ID with administrator authority.
 
-**In MQ Explorer Plus:** leave *User ID* and *Password* empty.
+**In MQ Explorer Plus 2:** leave *User ID* and *Password* empty.
 
 ## When it does not work
 
 - **2035** means refused. The messages of the channel initiator (`CSQX…`) and RACF (`ICH408I`) on z/OS tell why.
-- MQ Explorer Plus lists objects with commands on `SYSTEM.COMMAND.INPUT`. The user needs the authority to put there, to open
+- MQ Explorer Plus 2 lists objects with commands on `SYSTEM.COMMAND.INPUT`. The user needs the authority to put there, to open
   a reply queue from `SYSTEM.DEFAULT.MODEL.QUEUE`, and to display the objects. If that cannot be given, connect with
   a fixed list of queues, and turn on *Avoid PCF commands for queues* in Settings.
 - Text that looks scrambled: choose *EBCDIC* in the footer, and set the right *EBCDIC code page* in Settings.

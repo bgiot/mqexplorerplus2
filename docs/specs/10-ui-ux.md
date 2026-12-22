@@ -4,8 +4,8 @@
 
 - **UI-001 [P]** Single main window with: menu bar, document tab area, global busy indicator, status bar.
 - **UI-002 [C]** v1 uses a custom chrome window with a ribbon per document. v2 uses the native window frame (macOS traffic lights, Windows/Linux title bar) and a **compact toolbar per document** organised in the same groups as the v1 ribbon (Content, Filtering, Selection, Actions, …). A ribbon look is not required. The product name is in the title bar only: the page starts with the document tabs.
-- **UI-003 [P]** On start, a **Welcome** document shows the version and the MQ client in use (footer), and quick actions (open local/remote queue manager or queue, recent connections).
-- **UI-006 [C]** The app is called "MQ Explorer Plus" and has a new icon in the purple of v1: a magnifier that is also a Q, with the messages of a queue in it. It is a vector (`apps/desktop/build/icon.svg`; `pnpm --filter @mqx/desktop icons` makes the `.icns`, `.ico` and `.png` files from it). While developing on macOS, `dev` and `preview` run a copy of Electron with this name and icon.
+- **UI-003 [P]** On start, a **Start** tab (v1: Welcome) shows the version and the MQ client in use (footer), and quick actions (open local/remote queue manager or queue, recent connections).
+- **UI-006 [C]** The app is called "MQ Explorer Plus 2", also in its installers, install folder, shortcuts and MQ connections (`APPLTAG`), so that it cannot be taken for v1, which can stay installed next to it. It has a new icon in the purple of v1: a magnifier that is also a Q, with the messages of a queue in it. It is a vector (`apps/desktop/build/icon.svg`; `pnpm --filter @mqx/desktop icons` makes the `.icns`, `.ico` and `.png` files from it). While developing on macOS, `dev` and `preview` run a copy of Electron with this name and icon.
 - **UI-004 [N]** Light, dark and system themes, chosen in Settings.
 - **UI-005 [N]** Window size, position and maximised state are restored.
 
@@ -23,14 +23,14 @@
 | Tools | Parser Editor… | |
 | Help | User Guide | |
 | | Open Log Folder (NFR-032) | |
-| | About MQ Explorer Plus | |
+| | About MQ Explorer Plus 2 | |
 
 - **UI-010 [C]** On macOS, ⌘Q must quit (platform rule), so the "open queue" shortcuts move as shown. Windows/Linux keep the v1 shortcuts. Settings and About go to the app menu on macOS.
 - **UI-011 [P]** Local commands are disabled when no local queue manager installation is detected (CON-001).
 
 ## 3. Documents (tabs)
 
-- **UI-020 [P]** Document kinds: Welcome, Queue manager (spec 04), Message list (spec 05), Parser editor (spec 07).
+- **UI-020 [P]** Document kinds: Start, Queue manager (spec 04), Message list (spec 05), Parser editor (spec 07).
 - **UI-021 [P]** Tab context menu: Close, Close All, Close All But This. When an action is running in a tab, or the parser editor has unsaved changes, one question covers all tabs to close: "Keep open" or "Close anyway".
 - **UI-022 [P]** Opening something already open activates its tab (CON-014, CON-023).
 - **UI-023 [N]** Tabs can be reordered by drag and drop; middle-click closes.

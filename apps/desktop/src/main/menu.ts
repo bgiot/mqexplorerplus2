@@ -113,7 +113,7 @@ export function installMenu(options: {
       submenu: [
         { label: 'User Guide', click: options.openGuide },
         { label: 'Open Log Folder', click: options.openLogs }, // NFR-032
-        ...(mac ? [] : ([{ type: 'separator' }, { role: 'about', label: 'About MQ Explorer Plus' }] satisfies MenuItemConstructorOptions[])),
+        ...(mac ? [] : ([{ type: 'separator' }, { role: 'about', label: 'About MQ Explorer Plus 2' }] satisfies MenuItemConstructorOptions[])),
       ],
     },
   ];

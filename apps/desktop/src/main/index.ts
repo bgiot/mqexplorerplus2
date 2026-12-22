@@ -42,6 +42,7 @@ import {
 } from '../shared/schemas.ts';
 import { addRecent, isRemote, recentParams, secretKey, toRecent } from '../shared/recent.ts';
 import type {
+  AppStatus,
   BrowseChunk,
   ConnectionFile,
   V1Import,
@@ -71,7 +72,7 @@ import { SecretStore, type Secrets } from './secrets.ts';
 import { readV1Settings } from './v1-settings.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
 import { SettingsStore } from './settings-store.ts';
-import { detectClients, installedVersion, type ClientState } from './status.ts';
+import { detectClients, installedVersion, localQueueManager, type ClientState } from './status.ts';
 import { decodeTextFile, splitLines } from './text-file.ts';
 import { MqWorker, type RequestBody } from './workers.ts';
 
@@ -718,9 +719,12 @@ app.whenReady().then(() => {
       `local installation: ${clients.status.localInstallation?.root ?? 'none'}`,
   );
 
-  ipcMain.handle(Channels.getStatus, (event) => {
+  const proposed = clients.local ? localQueueManager(clients.local) : Promise.resolve(undefined);
+  ipcMain.handle(Channels.getStatus, async (event): Promise<AppStatus> => {
     assertTrustedSender(event, appOrigin(rendererDir));
-    return clients.status;
+    const queueManager = await proposed;
+    const { status } = clients;
+    return status.localInstallation && queueManager ? { ...status, localInstallation: { ...status.localInstallation, queueManager } } : status;
   });
   handle(Channels.openQueueManager, ConnectRequestSchema, openQueueManager);
   handle(Channels.chooseConnectionFile, ConnectionFileSchema, chooseConnectionFile);

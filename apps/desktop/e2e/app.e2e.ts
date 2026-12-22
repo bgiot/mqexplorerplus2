@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,14 +17,14 @@ let userData: string;
 // a second and every click waits for frames, so on the virtual screen of CI it is shown.
 const invisible = !process.env['MQX_E2E_SHOW'] && !(process.platform === 'linux' && process.env['CI']);
 
-async function start() {
+async function start(env: Record<string, string> = {}) {
   // Own user data folder: tests never touch the settings of the person running them.
   // colorScheme: null keeps Playwright from forcing a light scheme, so the app's own theme switch is tested.
   app = await electron.launch({
     // The window may be behind others, or invisible: keep it running at full speed.
     args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--use-mock-keychain'],
     colorScheme: null,
-    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '' },
+    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '', ...env },
   });
   page = await app.firstWindow();
   // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
@@ -86,8 +86,8 @@ test.afterEach(async () => {
 });
 
 test('starts with the security baseline and reports the MQ client state (ARC-014, ARC-021)', async () => {
-  await expect(page).toHaveTitle('MQ Explorer Plus');
-  expect(await app.evaluate((electron) => electron.app.name)).toBe('MQ Explorer Plus');
+  await expect(page).toHaveTitle('MQ Explorer Plus 2');
+  expect(await app.evaluate((electron) => electron.app.name)).toBe('MQ Explorer Plus 2');
   const client = page.getByRole('contentinfo').getByText(/IBM MQ client/u);
   await expect(client).toBeVisible();
   // The version follows a little later (ARC-022).
@@ -285,7 +285,31 @@ test('has a tab menu, asks before leaving, and keeps a log (UI-021, CON-062, NFR
   await expect(tabs).toHaveCount(0);
 
   const [log] = readdirSync(join(userData, 'logs'));
-  expect(readFileSync(join(userData, 'logs', log ?? ''), 'utf8')).toMatch(/^\d{4}-\d\d-\d\d [\d:.]{12}::[^:]+::INFO::MQ Explorer Plus /u);
+  expect(readFileSync(join(userData, 'logs', log ?? ''), 'utf8')).toMatch(/^\d{4}-\d\d-\d\d [\d:.]{12}::[^:]+::INFO::MQ Explorer Plus 2 /u);
+});
+
+test('starts with a local connection when this computer has a queue manager (CON-003)', async () => {
+  test.skip(process.platform === 'win32', 'The stand-in for dspmq is a shell script');
+  await expect(page.getByLabel('Remote', { exact: true })).toBeChecked();
+  await app.close();
+  const mq = join(userData, 'mq');
+  for (const folder of ['bin', 'lib64']) mkdirSync(join(mq, folder), { recursive: true });
+  for (const file of ['bin/strmqm', `lib64/libmqm_r.${process.platform === 'darwin' ? 'dylib' : 'so'}`]) writeFileSync(join(mq, file), '');
+  writeFileSync(join(mq, 'bin/dspmq'), "#!/bin/sh\necho 'QMNAME(QM.OTHER)  STATUS(Running) DEFAULT(no)'\necho 'QMNAME(QM.HERE)  STATUS(Running) DEFAULT(yes)'\n");
+  chmodSync(join(mq, 'bin/dspmq'), 0o755);
+  await start({ MQ_INSTALLATION_PATH: mq });
+  const name = page.getByLabel(/^Queue manager/u).and(page.locator('input:not([type=radio])'));
+  await expect(page.getByLabel('Local', { exact: true })).toBeChecked();
+  await expect(name).toHaveValue('QM.HERE');
+  await page.screenshot({ path: 'test-results/local.png' });
+  // The proposed name does not go along to a remote connection, a typed one does.
+  await page.getByLabel('Remote', { exact: true }).check();
+  await expect(name).toHaveValue('');
+  await page.getByLabel('Local', { exact: true }).check();
+  await expect(name).toHaveValue('QM.HERE');
+  await name.fill('QM.TYPED');
+  await page.getByLabel('Remote', { exact: true }).check();
+  await expect(name).toHaveValue('QM.TYPED');
 });
 
 test('checks the TLS and advanced options (CON-050 to CON-052)', async () => {
@@ -400,7 +424,7 @@ test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)'
   }
   // Opens at once, with the saved passwords.
   await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('tab', { name: 'Welcome' }).click();
+  await page.getByRole('tab', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Clear history' }).click();
   await expect.poll(() => readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe('{"version":1,"entries":{}}');
 });
@@ -596,7 +620,7 @@ test.describe('against the developer queue manager', () => {
     await page.keyboard.press('Escape');
     await expect(status).toContainText('Auto refresh in');
 
-    await page.getByRole('tab', { name: 'Welcome' }).click();
+    await page.getByRole('tab', { name: 'Start', exact: true }).click();
     await expect(page.getByRole('button', { name: /^QM1/u })).toContainText(`admin@${host}:1414/DEV.ADMIN.SVRCONN`);
     await page.screenshot({ path: 'test-results/recent.png' });
     expect(readFileSync(join(userData, 'settings.json'), 'utf8')).not.toContain(adminPassword);
@@ -1206,6 +1230,6 @@ test.describe('against the developer queue manager', () => {
     await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
     expect(await signalWorkers('SIGTERM')).toBe(1);
     await expect(page.getByText('Connection lost.', { exact: false })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Welcome' })).toBeVisible(); // the app itself keeps running
+    await expect(page.getByRole('tab', { name: 'Start', exact: true })).toBeVisible(); // the app itself keeps running
   });
 });

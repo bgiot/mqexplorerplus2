@@ -22,7 +22,7 @@ SSPI and TLS still need the app running on Windows (steps 1 to 4).
    Record the printed sha256 in `mq-client.json` (done: `98016c09…74f74e5`). Then `pnpm build` and `pnpm --filter @mqx/desktop exec electron .`.
    The badge must say "IBM MQ client: bundled 10.0.1.0".
 2. **Logged-on user (CON-040):** connect to a Windows queue manager without a user ID. On the queue manager,
-   `DISPLAY CHSTATUS(<channel>) ALL` must show the Windows user, and `DISPLAY CONN(*) WHERE(APPLTAG EQ 'MQ Explorer Plus') ALL`
+   `DISPLAY CHSTATUS(<channel>) ALL` must show the Windows user, and `DISPLAY CONN(*) WHERE(APPLTAG EQ 'MQ Explorer Plus 2') ALL`
    its SID-based identity, the same as with a full client install. Compare with `MQX_MQ_CLIENT=installed` on a machine
    that has the full client.
 3. **SSPI (CON-052):** needs the security exit settings (M1). Until then, test with `amqrspin` from the bundled

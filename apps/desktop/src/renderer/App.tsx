@@ -10,7 +10,7 @@ import { QueuePicker } from './QueuePicker.tsx';
 import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
-import { Welcome, type FormStart } from './Welcome.tsx';
+import { StartPage, type FormStart } from './StartPage.tsx';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
 type OpenDocument = { id: string; title: string } & (
@@ -25,7 +25,7 @@ export function App() {
   const [state, setState] = useState<SettingsState | undefined>();
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
   const [lost, setLost] = useState<ReadonlySet<string>>(new Set());
-  const [active, setActive] = useState<string | 'welcome'>('welcome');
+  const [active, setActive] = useState<string | 'start'>('start');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
   const [imported, setImported] = useState<ImportOutcome | undefined>();
@@ -49,7 +49,7 @@ export function App() {
 
   const showForm = (start: Omit<FormStart, 'key'>) => {
     setFormStart((old) => ({ ...start, key: old.key + 1 }));
-    setActive('welcome');
+    setActive('start');
   };
 
   const open = (doc: OpenDocument) => {
@@ -116,7 +116,7 @@ export function App() {
     const result = await window.mqx.importV1(choose);
     if (result.ok && result.value === null) return;
     setImported(result.ok ? (result.value ? { done: result.value } : undefined) : { error: result.error.message });
-    setActive('welcome');
+    setActive('start');
   };
 
   const onCommand = useEffectEvent((command: MenuCommand) => {
@@ -152,7 +152,7 @@ export function App() {
     changeDocuments(left);
     const current = docs.find((d) => d.id === active);
     if (next !== undefined) setActive(next);
-    else if (current) setActive(left.find((d) => d.id === connectionOf(current))?.id ?? 'welcome');
+    else if (current) setActive(left.find((d) => d.id === connectionOf(current))?.id ?? 'start');
     for (const id of new Set(docs.map(connectionOf))) if (id !== undefined) release(id);
   };
 
@@ -182,8 +182,8 @@ export function App() {
   return (
     <div className="shell">
       <nav className="doc-tabs" role="tablist" aria-label="Open documents">
-        <button role="tab" aria-selected={active === 'welcome'} onClick={() => setActive('welcome')} onContextMenu={(e) => openTabMenu(e, undefined)}>
-          Welcome
+        <button role="tab" aria-selected={active === 'start'} onClick={() => setActive('start')} onContextMenu={(e) => openTabMenu(e, undefined)}>
+          Start
         </button>
         {documents.map((d) => (
           <span
@@ -230,7 +230,7 @@ export function App() {
             )}
             {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
             {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
-            <Welcome
+            <StartPage
               savedPasswords={state.savedPasswords}
               cannotSavePasswords={state.cannotSavePasswords}
               status={status}
@@ -276,7 +276,7 @@ export function App() {
             {
               label: 'Close All But This',
               disabled: documents.every((d) => d === tabMenu.doc),
-              onSelect: () => askToClose(documents.filter((d) => d !== tabMenu.doc), tabMenu.doc?.id ?? 'welcome'),
+              onSelect: () => askToClose(documents.filter((d) => d !== tabMenu.doc), tabMenu.doc?.id ?? 'start'),
             },
           ]}
         />

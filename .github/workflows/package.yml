@@ -87,17 +87,17 @@ jobs:
         working-directory: apps/desktop
         run: |
           $installer = Get-ChildItem release/win32/dist/*.exe | Select-Object -First 1
-          $folder = "$env:RUNNER_TEMP\MQ Explorer Plus"
+          $folder = "$env:RUNNER_TEMP\MQ Explorer Plus 2"
           Start-Process $installer.FullName -ArgumentList "/S", "/currentuser", "/D=$folder" -Wait
-          node scripts/smoke.mjs "$folder\MQ Explorer Plus.exe"
+          node scripts/smoke.mjs "$folder\MQ Explorer Plus 2.exe"
           exit $LASTEXITCODE
       - name: Start it (macOS)
         if: matrix.platform == 'darwin'
         working-directory: apps/desktop
         run: |
           hdiutil attach release/darwin/dist/*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
-          cp -R "$RUNNER_TEMP/dmg/MQ Explorer Plus.app" "$RUNNER_TEMP/"
-          node scripts/smoke.mjs "$RUNNER_TEMP/MQ Explorer Plus.app/Contents/MacOS/MQ Explorer Plus"
+          cp -R "$RUNNER_TEMP/dmg/MQ Explorer Plus 2.app" "$RUNNER_TEMP/"
+          node scripts/smoke.mjs "$RUNNER_TEMP/MQ Explorer Plus 2.app/Contents/MacOS/MQ Explorer Plus 2"
       - name: Install it, start it and connect to IBM MQ (Linux)
         if: matrix.platform == 'linux'
         run: |
@@ -105,7 +105,7 @@ jobs:
           sudo apt-get install -y ./apps/desktop/release/linux/dist/*.deb
           cd apps/desktop
           MQX_E2E_HOST=localhost MQX_E2E_ADMIN_PASSWORD=passw0rd-admin \
-            xvfb-run --auto-servernum node scripts/smoke.mjs /opt/mq-explorer-plus/mq-explorer-plus
+            xvfb-run --auto-servernum node scripts/smoke.mjs /opt/mq-explorer-plus-2/mq-explorer-plus-2
 
       - uses: actions/upload-artifact@v4
         with:

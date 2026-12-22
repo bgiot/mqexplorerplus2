@@ -1,6 +1,6 @@
-# MQ Explorer Plus user guide
+# MQ Explorer Plus 2 user guide
 
-MQ Explorer Plus shows and manages the queues, messages, channels and listeners of IBM MQ queue managers.
+MQ Explorer Plus 2 shows and manages the queues, messages, channels and listeners of IBM MQ queue managers.
 
 - [Install](#install)
 - [Connect](#connect)
@@ -48,11 +48,12 @@ The footer shows which MQ client the app uses and its version.
 
 ## Connect
 
-Use the form on the Welcome page or the File menu.
+Use the form on the *Start* tab or the File menu.
 
 - **Remote:** queue manager name, host, port, server-connection channel and, if the queue manager checks them, user ID and
   password. Without a user ID, the MQ client sends the name of the user you are logged on as.
-- **Local:** the name of a queue manager on this computer. You need the authority to use it.
+- **Local:** the name of a queue manager on this computer. You need the authority to use it. If there is one, the form
+  starts with it.
 - **Object filter:** show only names that start with a prefix, or a fixed list of queues. A list also helps users who may
   not list the objects of the queue manager.
 - **Remember password** keeps it encrypted, with a key from your system: Windows data protection, the macOS Keychain or

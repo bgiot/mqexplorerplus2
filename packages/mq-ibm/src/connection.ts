@@ -53,7 +53,7 @@ import { close, connect, disconnect, inquire, MQC, mq, open, type HConn } from '
 import { PcfAgent, PcfTimeoutError } from './pcf-agent.ts';
 import { inquireQueueWithMqi } from './queue-fallback.ts';
 
-const APPL_NAME = 'MQ Explorer Plus';
+const APPL_NAME = 'MQ Explorer Plus 2';
 
 /** Thrown by every operation: the serialisable error plus the original cause for logs. */
 export class MqOperationError extends Error {

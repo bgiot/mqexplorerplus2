@@ -11,6 +11,7 @@
 
 - **CON-001 [P]** "Local" means server bindings (`MQCNO_STANDARD_BINDING` against a queue manager on this machine). Local commands are enabled only when a local MQ server installation is detected (ARC-023).
 - **CON-002 [P]** "Remote" means MQ client connection over TCP with host, port and server-connection channel.
+- **CON-003 [N]** When this computer has a queue manager, the form starts with a local connection to it; otherwise with a remote one. It proposes the default queue manager, else a running one, else the first, as listed by `dspmq` of the installation (ARC-023). An installation without queue managers, or one that does not answer within 3 seconds, does not count. The File menu and a recent connection choose the type themselves. The proposed name is taken out when the user changes to *Remote*.
 
 ## 2. Open queue manager dialog
 
@@ -18,7 +19,7 @@ Fields:
 
 | Field | Rules |
 |---|---|
-| Queue manager name | Required. Local mode: pre-filled with the default local queue manager name, found by connecting without a name and reading its name (empty if that fails) **[P]** |
+| Queue manager name | Required. Local mode: pre-filled with the queue manager of CON-003, empty when there is none **[P]** |
 | Host | Remote only. Required |
 | Port | Remote only. Required, 1–65535. Default from settings (1414) **[P]** |
 | Channel | Remote only. Required. Default from settings (`SYSTEM.ADMIN.SVRCONN`) **[P]** |

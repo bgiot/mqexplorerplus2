@@ -116,7 +116,8 @@ export interface AppStatus {
   version: string;
   platform: string;
   remoteClient: { source: ClientSource; root: string; version?: string } | null;
-  localInstallation: { root: string } | null;
+  /** `queueManager`: the one to propose, when there is any (CON-003). */
+  localInstallation: { root: string; queueManager?: string } | null;
 }
 
 /** An open queue manager document (spec 04). */
