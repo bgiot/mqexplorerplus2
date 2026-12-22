@@ -51,6 +51,7 @@ before buying one, or use a signing service. IBM's programs in the package are l
    [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
 2. In a pull request, set `version` in `apps/desktop/package.json` and write `docs/releases/<version>.md`. If the packages
    are signed, take the paragraph about that out of the notes.
+   A version with a hyphen, such as `1.0.0-beta.1`, becomes a pre-release on GitHub.
 3. Try the installers of that pull request (artifacts of its CI run) on Windows, Linux and macOS: install over the previous
    version, connect with a saved password, and connect with TLS.
 4. After merging, tag it:
