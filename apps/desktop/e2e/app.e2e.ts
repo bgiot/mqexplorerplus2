@@ -238,35 +238,47 @@ const answerFileDialogs = (path: string) =>
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, path);
 
-test('checks the TLS and advanced options, and loads only exit libraries that were chosen (CON-050 to CON-052)', async () => {
+test('checks the TLS and advanced options (CON-050 to CON-052)', async () => {
   const open = page.locator('form').getByRole('button', { name: 'Open' });
+  // Without an MQ client the form cannot open anything, whatever is filled in.
+  const hasClient = (await page.evaluate(() => window.mqx.getStatus())).remoteClient !== null;
+  const expectComplete = (complete: boolean) => (complete && hasClient ? expect(open).toBeEnabled() : expect(open).toBeDisabled());
   await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
   await page.getByLabel('Host').fill('127.0.0.1');
   await page.getByLabel('Port').fill('1');
+  await expectComplete(true);
   await page.getByText('TLS and advanced options').click();
   await page.getByLabel('Use TLS').check();
-  await expect(open).toBeDisabled();
+  await expectComplete(false);
   await answerFileDialogs('/keys/client.kdb');
   await page.getByRole('button', { name: 'Browse for Key repository' }).click();
   await expect(page.getByLabel('Key repository', { exact: true })).toHaveValue('/keys/client.kdb');
-  await expect(open).toBeEnabled();
+  await expectComplete(true);
   await page.getByLabel('Use a security exit').check();
+  await expectComplete(false);
+  await page.getByLabel('Exit', { exact: true }).fill('amqrspin(SCY_NTLM)');
+  await expectComplete(true);
   await page.screenshot({ path: 'test-results/advanced.png', fullPage: true });
-  await page.getByLabel('Exit', { exact: true }).fill('/tmp/evil.so(Start)');
-  await open.click();
-  await expect(page.locator('form').getByRole('alert')).toContainText('Choose the security exit library');
   // A CCDT replaces the address, and has the exits.
   await page.getByLabel('Connect with a CCDT').check();
   await expect(page.getByLabel('Host')).toHaveCount(0);
   await expect(page.getByLabel('Use a security exit')).toHaveCount(0);
-  await expect(open).toBeDisabled();
-  // It can name exits as well, so one that was typed must be confirmed.
+  await expectComplete(false);
+});
+
+test('loads only exit libraries and CCDTs that the user chose, whatever the page sends (ARC-014)', async () => {
+  const connect = (address: { host: string; port: number; channel: string; securityExit: { name: string } } | { ccdtUrl: string }) =>
+    page.evaluate(async (extra) => {
+      const params = { kind: 'remote' as const, queueManager: 'QM1', ...extra };
+      const result = await window.mqx.openQueueManager({ params, filter: { kind: 'prefix', prefix: '' }, target: 'queueManager' });
+      return result.ok ? 'opened' : result.error.message;
+    }, address);
+  expect(await connect({ host: '127.0.0.1', port: 1, channel: 'C', securityExit: { name: '/tmp/evil.so(Start)' } })).toContain('Choose the security exit library');
+  // A CCDT can name exits as well, so one that was typed must be confirmed.
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false });
   });
-  await page.getByLabel('CCDT file or URL', { exact: true }).fill('https://evil.example/ccdt.json');
-  await open.click();
-  await expect(page.locator('form').getByRole('alert')).toContainText('The CCDT was not accepted');
+  expect(await connect({ ccdtUrl: 'https://evil.example/ccdt.json' })).toContain('The CCDT was not accepted');
 });
 
 test('offers the settings of version 1 once (SET-020, CON-079)', async () => {
