@@ -20,6 +20,7 @@ export interface Sort {
 }
 
 const ROW_HEIGHT = 28;
+const CHECKBOX_WIDTH = 34;
 const OVERSCAN = 10;
 
 /**
@@ -32,6 +33,9 @@ export function DataGrid<R extends { name: string }>(props: {
   rows: readonly R[];
   sort: Sort;
   onSort: (sort: Sort) => void;
+  selected: ReadonlySet<string>;
+  onToggle: (name: string) => void;
+  onSelectAll: (all: boolean) => void;
   rowClass?: (row: R) => string;
   rowTitle?: (row: R) => string | undefined;
   empty: string;
@@ -53,9 +57,11 @@ export function DataGrid<R extends { name: string }>(props: {
   const first = Math.max(0, Math.min(Math.floor(view.top / ROW_HEIGHT), last) - OVERSCAN);
   // Every row is its own CSS grid, so widths must not depend on content, or columns would not line up.
   const template: CSSProperties = {
-    gridTemplateColumns: columns.map((c) => (c.grow ? `minmax(${c.width}px, ${c.grow}fr)` : `${c.width}px`)).join(' '),
-    minWidth: columns.reduce((sum, c) => sum + c.width, 0),
+    gridTemplateColumns: [`${CHECKBOX_WIDTH}px`, ...columns.map((c) => (c.grow ? `minmax(${c.width}px, ${c.grow}fr)` : `${c.width}px`))].join(' '),
+    minWidth: columns.reduce((sum, c) => sum + c.width, CHECKBOX_WIDTH),
   };
+
+  const allSelected = rows.length > 0 && props.selected.size === rows.length;
 
   return (
     <div
@@ -68,6 +74,17 @@ export function DataGrid<R extends { name: string }>(props: {
       onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
     >
       <div className="grid-row grid-header" role="row" aria-rowindex={1} style={template}>
+        <div role="columnheader">
+          <input
+            type="checkbox"
+            aria-label="Select all shown"
+            checked={allSelected}
+            ref={(el) => {
+              if (el) el.indeterminate = props.selected.size > 0 && !allSelected;
+            }}
+            onChange={() => props.onSelectAll(!allSelected)}
+          />
+        </div>
         {columns.map((c) => {
           const active = sort.key === c.key;
           return (
@@ -98,6 +115,9 @@ export function DataGrid<R extends { name: string }>(props: {
             title={title}
             style={{ ...template, top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT }}
           >
+            <div role="cell">
+              <input type="checkbox" aria-label={`Select ${row.name}`} checked={props.selected.has(row.name)} onChange={() => props.onToggle(row.name)} />
+            </div>
             {columns.map((c) => (
               // Long names are cut off: show them in full on hover, unless the row has something to say.
               <div key={c.key} role="cell" className={c.numeric ? 'numeric' : undefined} title={title ? undefined : c.value(row)?.toString()}>

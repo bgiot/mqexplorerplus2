@@ -20,6 +20,9 @@ Settings dialog (Edit → Settings…) **[P]**:
 - **SET-001 [P]** "Save" writes the settings and applies them immediately to open documents (threshold, refresh interval). Save failure shows "Failed to save settings."
 - **SET-002 [N]** Advanced settings: MQ client for remote connections, one of bundled (default where available), installed, or a custom path (ARC-021), `avoidPCFWhenPossible` (MQO-021), message body size warning (MSG-035), log level, theme (light/dark/system).
 
+- **SET-003 [N]** A setting appears in the dialog together with the feature that uses it. M1 has auto refresh interval, default port and channel, depth threshold, max recent connections, MQ client and theme. Browse limit, put priority, EBCDIC code page and message size warning come with M2; `avoidPCFWhenPossible` and log level are still to be scheduled.
+- **SET-004 [N]** A custom MQ client folder is accepted only when picked in the native folder dialog, because the app loads native libraries from it (ARC-014).
+
 ## 2. Storage locations
 
 | Data | v1 | v2 |

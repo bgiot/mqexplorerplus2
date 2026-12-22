@@ -1,6 +1,6 @@
 /** Columns and filters of the Queues, Channels and Listeners tabs (spec 04 §2 to §4). */
+import { useMemo } from 'react';
 import {
-  DEFAULT_DEPTH_THRESHOLD,
   includeSystemByDefault,
   isDepthOverThreshold,
   matchesChannel,
@@ -20,9 +20,9 @@ import {
   type QueueRow,
   type QueueType,
 } from '@mqx/mq-core';
-import type { ObjectKind, QueueManagerDocument } from '../shared/types.ts';
+import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types.ts';
 import type { Column } from './DataGrid.tsx';
-import { Check, Choice, ObjectTab } from './ObjectTab.tsx';
+import { Check, Choice, ObjectTab, type TabProps } from './ObjectTab.tsx';
 
 const QUEUE_TYPES: Record<QueueType, string> = {
   local: 'Local',
@@ -84,9 +84,6 @@ function withAny<T extends string>(labels: Record<T, string>): [T | 'any', strin
   return [['any', 'Any'], ...(Object.entries(labels) as [T, string][])];
 }
 
-/** Settings arrive with the settings dialog; until then EXP-030's default applies. */
-const DEPTH_THRESHOLD = parseDepthThreshold(DEFAULT_DEPTH_THRESHOLD) ?? { kind: 'percent', value: 80 };
-
 function text(value: string | undefined, warn = false) {
   return <span className={warn ? 'flag' : undefined}>{value}</span>;
 }
@@ -99,9 +96,14 @@ function inhibit(inhibited: boolean | undefined): string | undefined {
   return inhibited === undefined ? undefined : inhibited ? 'Inhibited' : 'Allowed';
 }
 
+function isOver(row: QueueRow, threshold: string): boolean {
+  const parsed = parseDepthThreshold(threshold);
+  return parsed !== undefined && isDepthOverThreshold(row, parsed);
+}
+
 const NAME = { key: 'name', label: 'Name', width: 300, grow: 3 } as const;
 
-const QUEUE_COLUMNS: Column<QueueRow>[] = [
+const queueColumns = (threshold: string): Column<QueueRow>[] => [
   { ...NAME, value: (r) => r.name },
   { key: 'type', label: 'Type', width: 110, value: (r) => r.type && QUEUE_TYPES[r.type] },
   {
@@ -111,8 +113,8 @@ const QUEUE_COLUMNS: Column<QueueRow>[] = [
     numeric: true,
     value: (r) => r.depth,
     render: (r) =>
-      isDepthOverThreshold(r, DEPTH_THRESHOLD) ? (
-        <span className="flag" title={`Over ${DEFAULT_DEPTH_THRESHOLD} of the maximum depth`}>
+      isOver(r, threshold) ? (
+        <span className="flag" title={threshold.endsWith('%') ? `Over ${threshold} of the maximum depth` : `Over ${threshold} messages`}>
           ⚠ {r.depth}
         </span>
       ) : (
@@ -161,8 +163,10 @@ const LISTENER_COLUMNS: Column<ListenerRow>[] = [
   { key: 'status', label: 'Status', width: 120, value: (r) => r.status && LISTENER_STATUSES[r.status] },
 ];
 
-export function ExplorerTab({ kind, doc, visible, lost }: { kind: ObjectKind; doc: QueueManagerDocument; visible: boolean; lost: boolean }) {
-  const common = { connectionId: doc.connectionId, visible, lost };
+export function ExplorerTab({ kind, doc, ...rest }: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings } & Omit<TabProps, 'connectionId'>) {
+  const threshold = rest.settings.depthWarningThreshold;
+  const queues = useMemo(() => queueColumns(threshold), [threshold]);
+  const common = { connectionId: doc.connectionId, ...rest };
   const base = { nameContains: '', includeSystem: includeSystemByDefault(doc.filter) };
   switch (kind) {
     case 'queues':
@@ -173,7 +177,7 @@ export function ExplorerTab({ kind, doc, visible, lost }: { kind: ObjectKind; do
           label="Queues"
           initialCriteria={{ ...base, type: 'any', get: 'any', put: 'any', withMessagesOnly: false }}
           matches={matchesQueue}
-          columns={QUEUE_COLUMNS}
+          columns={queues}
           filters={(c, change) => (
             <>
               <Choice label="Type" value={c.type} options={withAny(QUEUE_TYPES)} onChange={(type) => change({ type })} />

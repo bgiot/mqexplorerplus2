@@ -1,41 +1,32 @@
-import { useEffect, useState } from 'react';
-import type { ThemeSetting } from '../shared/types.ts';
+import { useState } from 'react';
+import type { Settings, ThemeSetting } from '../shared/types.ts';
 
-const OPTIONS: { value: ThemeSetting; label: string }[] = [
+export const THEMES: { value: ThemeSetting; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ];
 
-/**
- * Theme choice (SET-002). Main applies it with nativeTheme, so the page's prefers-color-scheme styles,
- * native controls and the window frame all switch together; 'System' follows OS changes live.
- */
-export function ThemeSelect() {
-  const [theme, setTheme] = useState<ThemeSetting | undefined>();
-
-  useEffect(() => {
-    void window.mqx.getTheme().then(setTheme);
-  }, []);
-
-  if (!theme) return null;
+/** Quick theme choice in the top bar (SET-002). Main applies it; the new settings come back as an event. */
+export function ThemeSelect({ settings }: { settings: Settings }) {
+  const [failed, setFailed] = useState(false);
   return (
     <label className="theme-select">
       Theme
       <select
-        value={theme}
+        value={settings.theme}
         onChange={(e) => {
-          const next = e.target.value as ThemeSetting;
-          setTheme(next);
-          void window.mqx.setTheme(next);
+          const theme = e.target.value as ThemeSetting;
+          void window.mqx.saveSettings({ ...settings, theme }).then((r) => setFailed(!r.ok));
         }}
       >
-        {OPTIONS.map((o) => (
+        {THEMES.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
       </select>
+      {failed && <span className="error">Failed to save settings.</span>}
     </label>
   );
 }

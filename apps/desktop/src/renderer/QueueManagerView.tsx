@@ -1,15 +1,31 @@
 import { useState } from 'react';
-import type { ObjectKind, QueueManagerDocument } from '../shared/types.ts';
+import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types.ts';
 import { OBJECT_KINDS } from './common.tsx';
 import { ExplorerTab } from './explorer-tabs.tsx';
 
 /** Queue manager document (spec 04). Actions on the objects arrive in M3. */
-export function QueueManagerView({ doc, lost, visible }: { doc: QueueManagerDocument; lost: boolean; visible: boolean }) {
+export function QueueManagerView({
+  doc,
+  lost,
+  visible,
+  blocked,
+  settings,
+}: {
+  doc: QueueManagerDocument;
+  lost: boolean;
+  visible: boolean;
+  /** A modal dialog is open: no refresh by key or timer (EXP-011). */
+  blocked: boolean;
+  settings: Settings;
+}) {
   // CON-013: a static queue list hides the Channels and Listeners tabs.
   const kinds = doc.filter.kind === 'static' ? OBJECT_KINDS.filter((k) => k.kind === 'queues') : OBJECT_KINDS;
   const [tab, setTab] = useState<ObjectKind>('queues');
   // Each tab loads the first time it is shown, then stays mounted.
   const [visited, setVisited] = useState<ReadonlySet<ObjectKind>>(new Set(['queues']));
+
+  // EXP-010: one switch per document; it refreshes whichever tab shows.
+  const [autoRefresh, setAutoRefresh] = useState(false);
 
   const show = (kind: ObjectKind) => {
     setTab(kind);
@@ -39,7 +55,7 @@ export function QueueManagerView({ doc, lost, visible }: { doc: QueueManagerDocu
       {kinds
         .filter((k) => visited.has(k.kind))
         .map((k) => (
-          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost} />
+          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost} blocked={blocked} settings={settings} autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} />
         ))}
     </section>
   );

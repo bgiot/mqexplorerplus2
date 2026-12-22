@@ -1,0 +1,102 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { addRecent, toRecent } from '../shared/recent.ts';
+import { DEFAULT_SETTINGS, validateSettings } from '../shared/settings.ts';
+import type { ConnectRequest } from '../shared/types.ts';
+import { SettingsStore } from './settings-store.ts';
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'mqx-settings-'));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const request = (host: string, prefix = ''): ConnectRequest => ({
+  params: { kind: 'remote', queueManager: 'QM1', host, port: 1414, channel: 'C', userId: 'u', password: 'top-secret' },
+  filter: { kind: 'prefix', prefix },
+});
+const at = (n: number) => new Date(2026, 0, n);
+
+describe('SettingsStore', () => {
+  it('starts with defaults and writes nothing until something changes', () => {
+    const store = new SettingsStore(dir);
+    expect(store.settings).toEqual(DEFAULT_SETTINGS);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('keeps settings and recent connections, without any password (CON-034)', () => {
+    const recent = toRecent(request('h1'), 'a', at(1));
+    new SettingsStore(dir).update({ settings: { ...DEFAULT_SETTINGS, defaultPort: 1500 }, recentConnections: [recent] });
+    const again = new SettingsStore(dir);
+    expect(again.settings.defaultPort).toBe(1500);
+    expect(again.recentConnections).toEqual([recent]);
+    expect(readdirSync(dir)).toEqual(['settings.json']); // no temporary file left (SET-011)
+    expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('top-secret');
+  });
+
+  it('fills in settings that an older file does not have', () => {
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ schemaVersion: 1, settings: { defaultPort: 1500 } }));
+    expect(new SettingsStore(dir).settings).toEqual({ ...DEFAULT_SETTINGS, defaultPort: 1500 });
+  });
+
+  it.each(['{ not json', '[]', '{"schemaVersion":1,"settings":{"defaultPort":"x"}}', '{"schemaVersion":99,"settings":{}}'])(
+    'keeps an unusable file aside and tells the user (SET-012): %s',
+    (content) => {
+      writeFileSync(join(dir, 'settings.json'), content);
+      const store = new SettingsStore(dir);
+      expect(store.settings).toEqual(DEFAULT_SETTINGS);
+      const [kept] = readdirSync(dir);
+      expect(kept).toMatch(/^settings\.corrupt-.*\.json$/u);
+      expect(store.notice).toContain(kept);
+      expect(readFileSync(join(dir, kept ?? ''), 'utf8')).toBe(content);
+    },
+  );
+
+  it('takes over the theme of builds before settings.json', () => {
+    writeFileSync(join(dir, 'preferences.json'), '{"theme":"dark"}');
+    expect(new SettingsStore(dir).settings.theme).toBe('dark');
+  });
+
+  it('shortens the recent list when its maximum is lowered', () => {
+    const store = new SettingsStore(dir);
+    store.update({ recentConnections: ['a', 'b', 'c'].map((h) => toRecent(request(h), h, at(1))) });
+    store.update({ settings: { ...DEFAULT_SETTINGS, maxRecentConnections: 2 } });
+    expect(store.recentConnections.map((r) => r.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('recent connections (CON-031)', () => {
+  it('moves a repeated connection to the top, and keeps other filters apart', () => {
+    let list = addRecent([], toRecent(request('h1'), '1', at(1)), 10);
+    list = addRecent(list, toRecent(request('h2'), '2', at(2)), 10);
+    list = addRecent(list, toRecent(request('h1', 'APP.'), '3', at(3)), 10);
+    list = addRecent(list, toRecent(request('h1'), '4', at(4)), 10);
+    expect(list.map((r) => r.id)).toEqual(['4', '3', '2']);
+    expect(addRecent(list, toRecent(request('h9'), '5', at(5)), 2).map((r) => r.id)).toEqual(['5', '4']);
+  });
+});
+
+describe('validateSettings', () => {
+  it('accepts the defaults and names each invalid field', () => {
+    expect(validateSettings(DEFAULT_SETTINGS)).toEqual({});
+    const bad = validateSettings({
+      ...DEFAULT_SETTINGS,
+      autoRefreshInterval: 0,
+      defaultPort: Number.NaN,
+      defaultChannel: '',
+      depthWarningThreshold: '101%',
+      maxRecentConnections: 21,
+      mqClient: { mode: 'custom', path: '' },
+    });
+    expect(Object.keys(bad).sort()).toEqual([
+      'autoRefreshInterval',
+      'defaultChannel',
+      'defaultPort',
+      'depthWarningThreshold',
+      'maxRecentConnections',
+      'mqClient',
+    ]);
+  });
+});

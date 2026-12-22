@@ -3,12 +3,7 @@
  * Pure logic: the file system and environment come in through `ClientProbe`, so it is unit-tested on any OS.
  */
 import path from 'node:path';
-
-/** The user's choice in Settings › Advanced (SET-002). */
-export type ClientChoice =
-  | { mode: 'auto' }
-  | { mode: 'installed' }
-  | { mode: 'custom'; path: string };
+import type { ClientChoice } from '../shared/types.ts';
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 

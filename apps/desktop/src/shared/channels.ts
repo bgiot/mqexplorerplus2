@@ -6,6 +6,10 @@ export const Channels = {
   describeObjects: 'qm.describeObjects',
   closeQueueManager: 'qm.close',
   connectionLost: 'qm.connectionLost',
-  getTheme: 'settings.getTheme',
-  setTheme: 'settings.setTheme',
+  getSettings: 'settings.get',
+  saveSettings: 'settings.save',
+  clearRecentConnections: 'settings.clearRecent',
+  chooseMqClientFolder: 'settings.chooseMqClientFolder',
+  settingsChanged: 'settings.changed',
+  menuCommand: 'app.menuCommand',
 } as const;

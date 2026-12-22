@@ -1,7 +1,7 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { describeConnection, documentTitle, filterId } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
 import {
@@ -9,17 +9,29 @@ import {
   ConnectRequestSchema,
   DescribeObjectsRequestSchema,
   ListObjectsRequestSchema,
-  ThemeSchema,
+  SettingsSchema,
 } from '../shared/schemas.ts';
-import { applyTheme, loadTheme, saveTheme } from './preferences.ts';
-import type { ConnectRequest, ObjectKind, ObjectRows, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
+import { addRecent, toRecent } from '../shared/recent.ts';
+import type {
+  ConnectRequest,
+  ObjectKind,
+  ObjectRows,
+  QueueManagerDocument,
+  QueueManagerInfo,
+  Result,
+  Settings,
+  SettingsState,
+} from '../shared/types.ts';
+import { installMenu } from './menu.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
+import { SettingsStore } from './settings-store.ts';
 import { detectClients, type ClientState } from './status.ts';
 import { MqWorker } from './workers.ts';
 
 const rendererDir = join(__dirname, '../renderer');
 let clients: ClientState;
+let store: SettingsStore;
 let mainWindow: BrowserWindow | undefined;
 
 interface OpenDocument {
@@ -50,6 +62,83 @@ function handle<S extends z.ZodType, T>(
   });
 }
 
+function settingsState(): SettingsState {
+  return {
+    settings: store.settings,
+    recentConnections: store.recentConnections,
+    ...(store.notice ? { notice: store.notice } : {}),
+  };
+}
+
+/** Brings the window, the menu and the page in line with the stored settings (SET-001). */
+function settingsChanged(): void {
+  // Drives prefers-color-scheme in the page and the native frame; 'system' follows OS changes live.
+  nativeTheme.themeSource = store.settings.theme;
+  installMenu({
+    recentConnections: store.recentConnections,
+    canLocal: clients.local !== undefined,
+    canRemote: clients.remote !== undefined,
+    send: (command) => mainWindow?.webContents.send(Channels.menuCommand, command),
+    clearRecent: () => void clearRecentConnections(),
+  });
+  mainWindow?.webContents.send(Channels.settingsChanged, settingsState());
+}
+
+/** Folders the user picked in the native dialog. The page cannot make the app load a library from elsewhere. */
+const pickedClientFolders = new Set<string>();
+
+function saveSettings(settings: Settings): Promise<Result<null>> {
+  const { mqClient } = settings;
+  const current = store.settings.mqClient;
+  if (mqClient.mode === 'custom' && !pickedClientFolders.has(mqClient.path) && !(current.mode === 'custom' && current.path === mqClient.path)) {
+    return Promise.resolve(fail('Choose the MQ client folder with the Browse button.'));
+  }
+  try {
+    store.update({ settings });
+  } catch (e) {
+    console.error('Saving settings failed', e instanceof Error ? e.message : e);
+    return Promise.resolve(fail('Failed to save settings.'));
+  }
+  clients = detectClients(settings.mqClient); // open connections keep the client they started with
+  settingsChanged();
+  return Promise.resolve({ ok: true, value: null });
+}
+
+function clearRecentConnections(): Promise<Result<null>> {
+  try {
+    store.update({ recentConnections: [] });
+  } catch (e) {
+    console.error('Clearing recent connections failed', e instanceof Error ? e.message : e);
+    return Promise.resolve(fail('Failed to save settings.'));
+  }
+  settingsChanged();
+  return Promise.resolve({ ok: true, value: null });
+}
+
+async function chooseMqClientFolder(): Promise<Result<string | null>> {
+  if (!mainWindow) return fail('No window');
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'IBM MQ client folder',
+    message: 'Choose the MQ installation folder: the one that holds lib64 (macOS, Linux) or bin64 (Windows)',
+    properties: ['openDirectory'],
+  });
+  const folder = filePaths[0];
+  if (folder === undefined) return { ok: true, value: null };
+  pickedClientFolders.add(folder);
+  return { ok: true, value: folder };
+}
+
+/** CON-030. A problem with the settings file must not fail the connection that was just opened. */
+function rememberConnection(request: ConnectRequest): void {
+  try {
+    const entry = toRecent(request, randomUUID(), new Date());
+    store.update({ recentConnections: addRecent(store.recentConnections, entry, store.settings.maxRecentConnections) });
+    settingsChanged();
+  } catch (e) {
+    console.error('Saving the recent connection failed', e instanceof Error ? e.message : e);
+  }
+}
+
 async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
   const { params, filter } = request;
   const location = params.kind === 'local' ? clients.local : clients.remote;
@@ -71,6 +160,7 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
     return result;
   }
   const info = result.value as QueueManagerInfo;
+  rememberConnection(request);
 
   // CON-014: the same connection and filter activates the existing document.
   for (const open of documents.values()) {
@@ -125,6 +215,12 @@ function createMainWindow(): BrowserWindow {
     },
   });
   win.once('ready-to-show', () => win.show());
+  win.on('closed', () => {
+    // On macOS the app outlives its window; the documents went with the page, so their connections go too.
+    mainWindow = undefined;
+    for (const { worker } of documents.values()) void worker.stop();
+    documents.clear();
+  });
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(rendererDir, 'index.html'));
@@ -133,8 +229,9 @@ function createMainWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   hardenSessions();
-  applyTheme(loadTheme());
-  clients = detectClients();
+  store = new SettingsStore(app.getPath('userData'));
+  clients = detectClients(store.settings.mqClient);
+  settingsChanged(); // before the window, so it opens in the right theme
   console.info(
     `IBM MQ client: ${clients.status.remoteClient ? `${clients.status.remoteClient.source} at ${clients.status.remoteClient.root}` : 'not found'}; ` +
       `local installation: ${clients.status.localInstallation?.root ?? 'none'}`,
@@ -148,15 +245,13 @@ app.whenReady().then(() => {
   handle(Channels.listObjects, ListObjectsRequestSchema, (r) => listObjects(r.connectionId, r.kind));
   handle(Channels.describeObjects, DescribeObjectsRequestSchema, (r) => describeObjects(r.connectionId, r.kind, r.names));
   handle(Channels.closeQueueManager, ConnectionIdSchema, closeQueueManager);
-  ipcMain.handle(Channels.getTheme, (event) => {
+  ipcMain.handle(Channels.getSettings, (event) => {
     assertTrustedSender(event, appOrigin(rendererDir));
-    return loadTheme();
+    return settingsState();
   });
-  handle(Channels.setTheme, ThemeSchema, (theme) => {
-    applyTheme(theme);
-    saveTheme(theme);
-    return Promise.resolve({ ok: true, value: theme });
-  });
+  handle(Channels.saveSettings, SettingsSchema, saveSettings);
+  handle(Channels.clearRecentConnections, z.undefined(), clearRecentConnections);
+  handle(Channels.chooseMqClientFolder, z.undefined(), chooseMqClientFolder);
 
   mainWindow = createMainWindow();
   app.on('activate', () => {

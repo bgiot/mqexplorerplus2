@@ -1,22 +1,32 @@
 import { useState, type FormEvent } from 'react';
 import type { MqError } from '@mqx/mq-core';
-import type { ConnectionParams, ObjectNameFilter, QueueManagerDocument } from '../shared/types.ts';
+import type { ConnectionParams, ObjectNameFilter, QueueManagerDocument, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
+import type { FormStart } from './Welcome.tsx';
 
-/** Open queue manager dialog, spec 03 §2. Defaults from settings arrive in M1 (1414, SYSTEM.ADMIN.SVRCONN). */
-export function ConnectForm(props: { canRemote: boolean; canLocal: boolean; onOpened: (d: QueueManagerDocument) => void }) {
-  const [mode, setMode] = useState<'remote' | 'local'>(props.canRemote || !props.canLocal ? 'remote' : 'local');
-  const [queueManager, setQueueManager] = useState('');
-  const [host, setHost] = useState('');
-  const [port, setPort] = useState('1414');
-  const [channel, setChannel] = useState('SYSTEM.ADMIN.SVRCONN');
-  const [userId, setUserId] = useState('');
+/** Open queue manager form, spec 03 §2. `start` fills it in from a recent connection (CON-032). */
+export function ConnectForm(props: {
+  canRemote: boolean;
+  canLocal: boolean;
+  settings: Settings;
+  start: FormStart;
+  onOpened: (d: QueueManagerDocument) => void;
+}) {
+  const { recent } = props.start;
+  const remote = recent?.kind === 'remoteManager' ? recent : undefined;
+  const wanted = recent ? (remote ? 'remote' : 'local') : props.start.mode;
+  const [mode, setMode] = useState<'remote' | 'local'>(wanted ?? (props.canRemote || !props.canLocal ? 'remote' : 'local'));
+  const [queueManager, setQueueManager] = useState(recent?.queueManager ?? '');
+  const [host, setHost] = useState(remote?.host ?? '');
+  const [port, setPort] = useState(String(remote?.port ?? props.settings.defaultPort));
+  const [channel, setChannel] = useState(remote?.channel ?? props.settings.defaultChannel);
+  const [userId, setUserId] = useState(remote?.userId ?? '');
   const [password, setPassword] = useState('');
-  const [filterMode, setFilterMode] = useState<'prefix' | 'static'>('prefix');
-  const [prefix, setPrefix] = useState('');
-  const [staticNames, setStaticNames] = useState('');
+  const [filterMode, setFilterMode] = useState<'prefix' | 'static'>(recent && 'queues' in recent.filter ? 'static' : 'prefix');
+  const [prefix, setPrefix] = useState(recent && 'prefix' in recent.filter ? recent.filter.prefix : '');
+  const [staticNames, setStaticNames] = useState(recent && 'queues' in recent.filter ? recent.filter.queues.join('\n') : '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<MqError | undefined>();
+  const [error, setError] = useState<MqError | undefined>(props.start.error);
 
   const names = staticNames.split(/[\s,]+/u).filter((n) => n !== '');
   const portNumber = Number(port);
@@ -59,7 +69,7 @@ export function ConnectForm(props: { canRemote: boolean; canLocal: boolean; onOp
 
       <label>
         Queue manager{mode === 'local' ? ' (empty: default)' : ''}
-        <input value={queueManager} onChange={(e) => setQueueManager(e.target.value)} maxLength={48} autoFocus />
+        <input value={queueManager} onChange={(e) => setQueueManager(e.target.value)} maxLength={48} autoFocus={!remote?.userId} />
       </label>
 
       {mode === 'remote' && (
@@ -85,7 +95,7 @@ export function ConnectForm(props: { canRemote: boolean; canLocal: boolean; onOp
             </label>
             <label className="grow">
               Password
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!userId} autoComplete="off" />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!userId} autoComplete="off" autoFocus={Boolean(remote?.userId)} />
             </label>
           </div>
         </>

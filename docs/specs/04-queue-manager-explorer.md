@@ -7,7 +7,7 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 - **EXP-001 [P]** Load: list object names with PCF (spec 08), then inquire each object's details. Names are trimmed and filtered by the document filter (CON-012). Default sort: name ascending. Columns are sortable by clicking the header.
 - **EXP-002 [P]** Ribbon/toolbar groups: **Content** (Reload, Refresh F5), **Filtering** (filter fields, Apply Ctrl+F5), **Selection** (All, None, Invert), **Actions** (tab specific), **Statistics** (total and selected counts).
 - **EXP-003 [P]** *Reload* re-reads the names (finds new/deleted objects). *Refresh (F5)* re-inquires details of the currently shown objects only. Client-side filters apply as they are changed **[C]**, so v2 has no Apply button here; v1 needed *Apply (Ctrl+F5)*.
-- **EXP-004 [P]** Every row has a selection checkbox. Bulk actions apply to the checked rows. Right-click a row: context menu with the same actions for that single (highlighted) row.
+- **EXP-004 [P]** Every row has a selection checkbox. Bulk actions apply to the checked rows. A checked row hidden by a filter does not count as selected **[C]**. The checkbox in the header selects all or none; *Invert* is next to the selected count. Right-click a row: context menu with the same actions for that single (highlighted) row.
 - **EXP-005 [P]** Bulk actions show a progress bar with "x / n" and a Cancel button; cancellation stops after the current object. Errors on one object are reported (error panel, spec 10) and do not stop the remaining objects unless the connection is broken.
 - **EXP-006 [P]** Status bar of the document: connection info (CON-016), last update time, total and selected counts.
 - **EXP-007 [P]** System objects are names starting with `SYSTEM.`. They are hidden unless "include system objects" is checked; the checkbox is shown only when the list contains system objects. It starts checked when the document was opened with a `SYSTEM.` prefix or a static queue list **[N]**, otherwise that list would look empty.
@@ -16,7 +16,7 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 ### 1.1 Automatic refresh
 
 - **EXP-010 [P]** A toggle in the status bar turns automatic refresh on/off for the active document; a countdown shows seconds until the next refresh. Interval = "auto refresh interval" setting (default 15 s).
-- **EXP-011 [P]** When the countdown elapses, the active tab of the active queue manager document is refreshed (same as F5) only if the app is idle (no running operation, no modal dialog). Then the countdown restarts. Manual F5 also restarts it.
+- **EXP-011 [P]** When the countdown elapses, the active tab of the active queue manager document is refreshed (same as F5) only if the app is idle (no running operation, no modal dialog). Then the countdown restarts. Manual F5 also restarts it. It is off when a document opens.
 - **EXP-012 [P]** Message list documents do not auto-refresh.
 
 ## 2. Queues tab
