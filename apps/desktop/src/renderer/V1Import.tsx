@@ -36,9 +36,9 @@ export function V1Result({ outcome, onClose }: { outcome: ImportOutcome; onClose
   return (
     <div className="banner info" role="status">
       <span>
-        <strong>The settings of version 1 were imported</strong>, with {recentConnections} recent connection{recentConnections === 1 ? '' : 's'}.
+        <strong>The settings of MQ Explorer Plus 1 were imported</strong>, with {recentConnections} recent connection{recentConnections === 1 ? '' : 's'}.
         {/* CON-079 */}
-        {withUserId > 0 && ' Version 1 could send a user ID without checking the password, for z/OS. This version cannot: enter the password as well.'}
+        {withUserId > 0 && ' MQ Explorer Plus 1 could send a user ID without checking the password, for z/OS. This version cannot: enter the password as well.'}
         {skipped.length > 0 && (
           <>
             {' '}

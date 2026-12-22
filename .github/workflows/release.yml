@@ -47,4 +47,4 @@ jobs:
           mkdir files && find installers -type f -exec mv {} files/ \;
           (cd files && sha256sum -- * > SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \
-            --title "MQ Explorer Plus ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"
+            --title "MQ Explorer Plus 2, version ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"

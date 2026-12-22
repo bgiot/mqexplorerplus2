@@ -18,7 +18,7 @@ export function installMenu(options: {
   // & marks a keyboard mnemonic in menu labels; host and user names must show as they are.
   const literal = (text: string) => text.replaceAll('&', '&&');
 
-  const importV1: MenuItemConstructorOptions = { label: 'Import Settings of Version 1…', click: () => send({ type: 'importV1' }) };
+  const importV1: MenuItemConstructorOptions = { label: 'Import Settings of MQ Explorer Plus 1…', click: () => send({ type: 'importV1' }) };
 
   const recent: MenuItemConstructorOptions[] = recentConnections.map((r) => {
     const { title, detail } = describeRecent(r);

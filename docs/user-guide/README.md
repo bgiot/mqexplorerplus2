@@ -9,7 +9,7 @@ MQ Explorer Plus 2 shows and manages the queues, messages, channels and listener
 - [Queue dumps](#queue-dumps)
 - [Message parser](#message-parser)
 - [Settings, logs and files](#settings-logs-and-files)
-- [Coming from version 1](#coming-from-version-1)
+- [Coming from MQ Explorer Plus 1](#coming-from-mq-explorer-plus-1)
 - [Connecting to z/OS](zos.md)
 
 ## Install
@@ -110,7 +110,7 @@ Forwarding *moves* messages, in groups of 100. After an error, the current group
 
 ## Queue dumps
 
-A dump (`.qdump`) holds messages with their descriptors, as version 1 and IBM's `qload` write them.
+A dump (`.qdump`) holds messages with their descriptors, as MQ Explorer Plus 1 and IBM's `qload` write them.
 
 - **Unload** copies the selected messages to a file, or the whole queue when none is selected. *Only selected messages*
   changes that. It leaves them in the queue unless you turn off *Leave messages in the queue*.
@@ -150,7 +150,7 @@ message, or write one with *Tools > Parser Editor…*, which shows mistakes and 
 </parser>
 ```
 
-`{N}` is the value read earlier by the field with that `id`. `group` puts fields together. Definitions of version 1 work
+`{N}` is the value read earlier by the field with that `id`. `group` puts fields together. Definitions of MQ Explorer Plus 1 work
 unchanged.
 
 ## Settings, logs and files
@@ -166,11 +166,12 @@ Settings are in the File menu (on macOS, in the application menu).
 *Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
 queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.
 
-## Coming from version 1
+## Coming from MQ Explorer Plus 1
 
-- The first start offers to import the settings and recent connections of version 1. *File > Import Settings of Version 1…*
+- The first start offers to import the settings and recent connections of MQ Explorer Plus 1.
+  *File > Import Settings of MQ Explorer Plus 1…*
   does it later.
-- **Logging in with a user ID but no password no longer works.** Version 1 told the queue manager a user ID without
+- **Logging in with a user ID but no password no longer works.** MQ Explorer Plus 1 told the queue manager a user ID without
   proving it, mostly for z/OS. See [Connecting to z/OS](zos.md) for what replaces it.
-- Dumps and parser definitions of version 1 work as they are.
+- Dumps and parser definitions of MQ Explorer Plus 1 work as they are.
 - Both versions can be installed side by side.

@@ -42,7 +42,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 
 ## 3. Import from v1 [N]
 
-- **SET-020 [N]** If the v1 file exists, offer to import it (settings and recent connections) until the user imports or declines. File → Import Settings of Version 1… imports a chosen file at any time, for example one copied from another computer. Values that v2 does not accept are left out and listed. Connections of v2 stay on top of the imported ones. v1's file is only read.
+- **SET-020 [N]** If the v1 file exists, offer to import it (settings and recent connections) until the user imports or declines. File → Import Settings of MQ Explorer Plus 1… imports a chosen file at any time, for example one copied from another computer. Values that v2 does not accept are left out and listed. Connections of v2 stay on top of the imported ones. v1's file is only read.
 - **SET-021 [N]** v1 XML layout to map:
 
 ```xml

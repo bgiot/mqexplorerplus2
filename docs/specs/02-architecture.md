@@ -145,5 +145,5 @@ Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/sup
 - (a) **Confirmed.** With no user ID, the bundled client sends the logged-on Windows user exactly as the installed 9.4.5 client does. A non-admin user (`mqxtest`) connected and listed objects with the minimal authorities, and the queue manager identified it as `mqxtest@desktop-ovsmlm2` (the Windows SID-based principal). An administrator without a password is refused with 2035 by both clients under the default `CHCKCLNT(REQDADM)`: that is queue manager policy, not the client.
 - Local bindings to a local queue manager work with the installed MQ (ARC-022).
 - (b) SSPI and (c) TLS: not run yet. The `genmqpkg` question is answered: the full package ships (ARC-041).
-- **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 2.0.
+- **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 1.0.
 - **ARC-043 [N]** Logs, settings and parser files live in the per-user app data folder (spec 09).

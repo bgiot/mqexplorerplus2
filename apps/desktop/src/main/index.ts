@@ -341,7 +341,7 @@ async function importV1(choose: boolean): Promise<Result<V1Import | null>> {
     path = filePaths[0];
     if (path === undefined) return { ok: true, value: null };
   }
-  if (path === undefined) return fail('The settings of version 1 were not found');
+  if (path === undefined) return fail('The settings of MQ Explorer Plus 1 were not found');
   try {
     if ((await stat(path)).size > MAX_V1_BYTES) return fail('This file is too large for a settings file');
     const v1 = readV1Settings(decodeTextFile(await readFile(path)), DEFAULT_SETTINGS, new Date());
@@ -355,7 +355,7 @@ async function importV1(choose: boolean): Promise<Result<V1Import | null>> {
     const imported = v1.recentConnections.filter((r) => kept.has(r.id)).length;
     return { ok: true, value: { recentConnections: imported, skipped: v1.skipped, withUserId: v1.withUserId } };
   } catch (e) {
-    return fileError('The settings of version 1 could not be imported', e);
+    return fileError('The settings of MQ Explorer Plus 1 could not be imported', e);
   }
 }
 const MAX_V1_BYTES = 5_000_000;

@@ -1,6 +1,6 @@
 # Connecting to z/OS
 
-Version 1 could connect to a z/OS queue manager with a RACF user ID and no password: it told the channel which user it
+MQ Explorer Plus 1 could connect to a z/OS queue manager with a RACF user ID and no password: it told the channel which user it
 was, and the channel believed it. IBM's own MQ client, which this version uses, cannot do that. Choose one of the three
 ways below with your z/OS MQ team.
 

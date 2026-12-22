@@ -44,7 +44,7 @@
 
 ## 6. Internationalisation
 
-- **NFR-050** UI text in English for 2.0, all strings in resource files so translations can be added (French is a likely second language, Q-14).
+- **NFR-050** UI text in English for 1.0, all strings in resource files so translations can be added (French is a likely second language, Q-14).
 - **NFR-051** Dates and numbers shown in the OS locale; files (CSV, dump) always use the invariant formats defined in specs 05 and 06.
 
 ## 7. Compatibility

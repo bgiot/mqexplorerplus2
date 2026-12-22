@@ -113,7 +113,7 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 - **EXP-051 [P]** Start (`MQCMD_START_CHANNEL_LISTENER`), Stop (`MQCMD_STOP_CHANNEL_LISTENER`) after confirmation "Are you sure you want to stop these listener(s)?" with their names. Progress "Starting listeners…" / "Stopping listeners…".
 - **EXP-052 [P]** If the queue manager rejects listener inquiry with `MQRCCF_CFH_COMMAND_ERROR` (for example a platform without listener objects), the tab shows an empty list, not an error.
 
-## 5. New ideas (not required for 2.0)
+## 5. New ideas (not required for 1.0)
 
 - **EXP-090 [N]** Column chooser and saved column layout per tab.
 - **EXP-091 [N]** Export the current list to CSV.
