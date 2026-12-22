@@ -11,6 +11,8 @@ export interface MessageListState {
   rows: readonly MessageSummary[];
   /** Messages read so far by the running browse; undefined when idle. */
   browsing: number | undefined;
+  /** About how many it will read, when that is known. */
+  browseTotal?: number | undefined;
   /** Progress of a search in the loaded messages; undefined when idle. */
   filtering: { done: number; total: number } | undefined;
   /** Set while the rows are the result of such a search: how many messages are loaded (MSG-023). */
@@ -136,12 +138,16 @@ export class MessageList {
   private async browse(criteria: MessageCriteria, limit: number): Promise<void> {
     const run = ++this.run;
     const superseded = () => run !== this.run;
-    this.set({ browsing: 0, ended: undefined, error: undefined });
+    this.set({ browsing: 0, browseTotal: undefined, ended: undefined, error: undefined });
 
     // MSG-026: depth and get/put status first. A failure here is not worth stopping for.
     const details = await this.source.describeObjects(this.connectionId, 'queues', [this.queue]);
     if (superseded()) return;
-    if (details.ok) this.set({ queue: details.value[0] });
+    if (details.ok) {
+      const queue = details.value[0];
+      // Going on after a message, it is not known how many are left.
+      this.set({ queue, browseTotal: queue?.depth === undefined || this.last ? undefined : Math.min(queue.depth, limit) });
+    }
 
     const started = await this.source.startBrowse(this.connectionId, { queue: this.queue, criteria, ...(this.last ? { after: this.last } : {}) });
     if (!started.ok) {

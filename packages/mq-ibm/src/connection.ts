@@ -10,21 +10,27 @@ import {
   queueManagerUniqueId,
   MQRC,
   type BrowseChunk,
+  type ChannelChange,
   type BrowseRequest,
   type ChannelRow,
   type ConnectionParams,
+  type EmptyProgress,
+  type ListenerChange,
   type ListenerRow,
   type MessageBody,
   type MessageKey,
   type MqError,
   type ObjectNameFilter,
   type PutRequest,
+  type QueueChange,
   type QueueManagerConnection,
   type QueueManagerInfo,
   type QueueRow,
 } from '@mqx/mq-core';
 import { UnencodableTextError, UnsupportedCcsidError } from '@mqx/codepages';
 import { getString, getStringListOrEmpty, MQ, PcfError, type PcfParameterInput } from '@mqx/pcf';
+import { emptyQueue, setInhibitWithMqi } from './admin-actions.ts';
+import { changeChannel, changeListener, setInhibit, truncateQueue } from './admin-commands.ts';
 import { BrowseCursor, readMessage } from './browse.ts';
 import {
   channelDefinition,
@@ -102,6 +108,7 @@ function openSession(params: ConnectionParams): Session {
       commandInputQueue: String(commandQueue).trim(),
       uniqueId: queueManagerUniqueId(params, actualName),
       connectionInfo: connectionInfo(params, actualName),
+      ...(params.kind === 'remote' ? { channel: params.channel } : {}),
     };
     return { hConn, info, pcf: new PcfAgent(hConn, platformFamily(info.platform), info.commandInputQueue) };
   } catch (e) {
@@ -399,14 +406,76 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     let step: 'opening' | 'started' | 'committing' = 'opening';
     try {
       return await this.run(
-        'Cannot forward the messages, none was moved',
+        'Cannot forward the messages',
         { Queue: queue, Destination: destination },
         (s) => forwardMessages(s.hConn, queue, keys, destination, (now) => (step = now)),
         () => step === 'opening',
       );
     } catch (e) {
       if (e instanceof MqOperationError && (step as string) === 'committing' && isReconnectReason(e.error.reasonCode)) {
-        e.error.message = 'The connection was lost while finishing. Check both queues: either all messages were moved, or none';
+        e.error.message = `The connection was lost while finishing. Check both queues: the last ${keys.length} messages were either all moved, or none`;
+      }
+      throw e;
+    }
+  }
+
+  changeQueue(queue: string, change: QueueChange): Promise<void> {
+    if (change.type === 'truncate') {
+      return this.command('Cannot empty the queue', { Queue: queue }, (send) => truncateQueue(send, queue));
+    }
+    // Repeating this is harmless, so it may run again after a reconnect.
+    return this.run(`Cannot change the ${change.type} status`, { Queue: queue }, (s) => {
+      try {
+        setInhibit((command, parameters) => s.pcf.send(command, parameters), queue, change);
+      } catch (e) {
+        const pcfError = toMqError(e, 'The command failed');
+        if (isFinal(pcfError)) throw e;
+        try {
+          setInhibitWithMqi(s.hConn, queue, change);
+        } catch (fallback) {
+          const error = toMqError(fallback, `Cannot change the ${change.type} status`, { Queue: queue, PCFError: formatMqError(pcfError) });
+          if (isReconnectReason(error.reasonCode)) throw fallback;
+          throw new MqOperationError(error, fallback);
+        }
+      }
+    });
+  }
+
+  emptyQueue(queue: string): Promise<EmptyProgress> {
+    return this.run('Cannot empty the queue', { Queue: queue }, (s) => emptyQueue(s.hConn, queue));
+  }
+
+  changeChannel(channel: string, change: ChannelChange): Promise<void> {
+    return this.command(`Cannot ${change.type} the channel`, { Channel: channel }, (send) => changeChannel(send, channel, change));
+  }
+
+  changeListener(listener: string, change: ListenerChange): Promise<void> {
+    return this.command(`Cannot ${change.type} the listener`, { Listener: listener }, (send) => changeListener(send, listener, change));
+  }
+
+  /** A command that must not run twice: after a lost connection it is repeated only when it was never sent. */
+  private async command(what: string, details: Record<string, string>, op: (send: SendPcf) => void): Promise<void> {
+    let sent = false;
+    const done = this.run(
+      what,
+      details,
+      (s) =>
+        op((command, parameters) => {
+          const before = s.pcf.sent;
+          try {
+            return s.pcf.send(command, parameters);
+          } finally {
+            sent ||= s.pcf.sent > before;
+          }
+        }),
+      () => !sent,
+    );
+    try {
+      await done;
+    } catch (e) {
+      // For example after stopping the channel this app is connected through.
+      if (e instanceof MqOperationError && sent && (isReconnectReason(e.error.reasonCode) || e.error.reasonCode === MQRC.CONNECTION_QUIESCING)) {
+        e.error.message = 'The command was sent, but the connection ended before the answer';
       }
       throw e;
     }

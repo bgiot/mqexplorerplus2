@@ -1,12 +1,11 @@
-/** Dialogs of the message list actions (spec 05 §5). They stay open, and in front, until the work is done. */
-import type { MessageKey, MessageSummary, MqError } from '@mqx/mq-core';
+/** Dialogs of the message list actions (spec 05 §5). The export stays open until the file is there. */
+import type { MessageSummary, MqError } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorText } from './common.tsx';
 import { Dialog, Progress } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 
 const CHUNK_SIZE = 100;
-const keyOf = ({ msgId, correlId }: MessageSummary): MessageKey => ({ msgId, correlId });
 
 interface JobState {
   progress?: { done: number; total: number };
@@ -48,46 +47,19 @@ function useChunks(messages: readonly MessageSummary[]) {
   };
 }
 
-/** `onClose` tells whether the queue may have changed. */
-export function DeleteDialog(props: { connectionId: string; queue: string; messages: readonly MessageSummary[]; onClose: (changed: boolean) => void }) {
-  const { connectionId, queue, messages } = props;
-  const job = useChunks(messages);
-  const [deleted, setDeleted] = useState<number | undefined>();
-
-  async function remove() {
-    let count = 0;
-    const complete = await job.run(async (chunk) => {
-      const r = await window.mqx.deleteMessages(connectionId, queue, chunk.map(keyOf));
-      if (!r.ok) return r.error;
-      count += r.value;
-      return undefined;
-    });
-    if (complete) props.onClose(true);
-    else setDeleted(count);
-  }
-
-  const busy = job.progress !== undefined;
-  const ended = deleted !== undefined;
+export function DeleteDialog(props: { queue: string; count: number; onClose: () => void; onDelete: () => void }) {
   return (
-    <Dialog title="Delete messages" busy={busy} onClose={() => props.onClose(ended)} onSubmit={() => void remove()}>
-      {ended ? (
-        <p>Stopped. {deleted} messages were deleted.</p>
-      ) : (
-        <p>
-          You are going to delete {messages.length} message(s) from {queue}. Are you sure?
-        </p>
-      )}
-      {job.progress && <Progress title="Deleting messages…" {...job.progress} />}
-      <ErrorText error={job.error} />
+    <Dialog title="Delete messages" onClose={props.onClose} onSubmit={props.onDelete}>
+      <p>
+        You are going to delete {props.count} message(s) from {props.queue}. Are you sure?
+      </p>
       <div className="dialog-buttons">
-        <button type="button" autoFocus onClick={() => (busy ? job.stop() : props.onClose(ended))}>
-          {busy ? 'Cancel' : ended ? 'Close' : 'No'}
+        <button type="button" autoFocus onClick={props.onClose}>
+          No
         </button>
-        {!ended && (
-          <button type="submit" disabled={busy} className="danger">
-            Yes
-          </button>
-        )}
+        <button type="submit" className="danger">
+          Yes
+        </button>
       </div>
     </Dialog>
   );

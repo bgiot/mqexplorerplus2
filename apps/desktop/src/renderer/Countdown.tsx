@@ -19,5 +19,5 @@ export function Countdown({ seconds, onElapsed }: { seconds: number; onElapsed: 
     return () => clearInterval(timer);
   }, []);
   // Hidden from screen readers: it sits in a status region, which would announce every second.
-  return <span aria-hidden="true">next in {left} s</span>;
+  return <span aria-hidden="true">Auto refresh in {left} sec.</span>;
 }

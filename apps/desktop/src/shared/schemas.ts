@@ -1,7 +1,7 @@
 /** zod schemas for everything that crosses a process boundary (ARC-030, ARC-014: validate on receipt). */
-import { compileTextCriterion } from '@mqx/mq-core';
+import { compileTextCriterion, MAX_SEQUENCE_NUMBER } from '@mqx/mq-core';
 import { z } from 'zod';
-import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
+import { DEFAULT_SETTINGS, validateSettings } from './settings.ts';
 import type { RecentConnection, Settings } from './types.ts';
 
 const mqName = z.string().max(48);
@@ -79,8 +79,6 @@ export const ReadMessageSchema = z.object({ connectionId: ConnectionIdSchema, qu
 export const MAX_KEYS = 200;
 const messageKeys = z.array(z.object(messageKey)).min(1);
 const someKeys = messageKeys.max(MAX_KEYS);
-/** Forwarding is one unit of work, so it takes all messages at once. */
-const allKeys = messageKeys.max(MAX_BROWSE_LIMIT * 10);
 const expression = z.string().min(1).max(1000).refine(validExpression, 'Invalid regular expression');
 const PutRequestSchema = z.object({
   queue: queueName,
@@ -94,7 +92,25 @@ export const OpenedQueueSchema = z.object({ ...onConnection, queue: queueName })
 export const MatchTextsSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, text: expression });
 export const PutMessagesSchema = z.object({ ...onConnection, request: PutRequestSchema });
 export const DeleteMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys });
-export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: allKeys, destination: queueName });
+export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, destination: queueName });
+
+// Admin actions (spec 04 §2.3, §3.3, §4.2), one object per call
+const objectName = mqName.min(1);
+const QueueChangeSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.enum(['get', 'put']), inhibited: z.boolean() }),
+  z.object({ type: z.literal('truncate') }),
+]);
+const ChannelChangeSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start') }),
+  z.object({ type: z.literal('stop'), mode: z.enum(['quiesce', 'force', 'terminate']), inactive: z.boolean() }),
+  z.object({ type: z.literal('reset'), sequenceNumber: z.number().int().min(1).max(MAX_SEQUENCE_NUMBER) }),
+  z.object({ type: z.literal('resolve'), action: z.enum(['commit', 'backout']) }),
+]);
+const ListenerChangeSchema = z.object({ type: z.enum(['start', 'stop']) });
+export const ChangeQueueSchema = z.object({ ...onConnection, name: objectName, change: QueueChangeSchema });
+export const EmptyQueueSchema = z.object({ ...onConnection, name: objectName });
+export const ChangeChannelSchema = z.object({ ...onConnection, name: objectName, change: ChannelChangeSchema });
+export const ChangeListenerSchema = z.object({ ...onConnection, name: objectName, change: ListenerChangeSchema });
 
 const exportId = z.string().uuid();
 export const StartExportSchema = z.object({ suggestedName: z.string().max(200), includeHex: z.boolean() });
@@ -191,7 +207,11 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('matchTexts'), queue: queueName, keys: someKeys, text: expression }),
   z.object({ id: z.number(), type: z.literal('putMessages'), request: PutRequestSchema }),
   z.object({ id: z.number(), type: z.literal('deleteMessages'), queue: queueName, keys: someKeys }),
-  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: allKeys, destination: queueName }),
+  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: someKeys, destination: queueName }),
+  z.object({ id: z.number(), type: z.literal('changeQueue'), name: objectName, change: QueueChangeSchema }),
+  z.object({ id: z.number(), type: z.literal('emptyQueue'), name: objectName }),
+  z.object({ id: z.number(), type: z.literal('changeChannel'), name: objectName, change: ChannelChangeSchema }),
+  z.object({ id: z.number(), type: z.literal('changeListener'), name: objectName, change: ListenerChangeSchema }),
   z.object({ id: z.number(), type: z.literal('disconnect') }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>;

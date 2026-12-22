@@ -3,7 +3,7 @@ import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types
 import { OBJECT_KINDS } from './common.tsx';
 import { ExplorerTab } from './explorer-tabs.tsx';
 
-/** Queue manager document (spec 04). Actions on the objects arrive in M3. */
+/** Queue manager document (spec 04). */
 export function QueueManagerView({
   doc,
   lost,

@@ -22,10 +22,12 @@ import {
 } from '@mqx/mq-core';
 import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types.ts';
 import type { Column } from './DataGrid.tsx';
-import { Check, Choice, ObjectTab, type TabProps } from './ObjectTab.tsx';
+import { useObjectJob } from './JobPanel.tsx';
+import { useChannelActions, useListenerActions, useQueueActions, type Refresh } from './object-actions.tsx';
+import { Check, Choice, ObjectTab, type BaseCriteria, type TabProps } from './ObjectTab.tsx';
 import { PutDialog } from './PutDialog.tsx';
 
-const QUEUE_TYPES: Record<QueueType, string> = {
+export const QUEUE_TYPES: Record<QueueType, string> = {
   local: 'Local',
   transmission: 'Transmission',
   alias: 'Alias',
@@ -174,94 +176,140 @@ export function ExplorerTab({
   doc,
   onBrowse,
   ...rest
-}: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings; onBrowse: (queue: string) => void } & Omit<TabProps, 'connectionId'>) {
-  const threshold = rest.settings.depthWarningThreshold;
-  const queues = useMemo(() => queueColumns(threshold), [threshold]);
-  const [putTo, setPutTo] = useState<{ queue: string; refresh: (names: string[]) => void } | undefined>();
-  const common = { connectionId: doc.connectionId, ...rest, blocked: rest.blocked || putTo !== undefined };
+}: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings; onBrowse: (queue: string) => void } & Omit<TabProps, 'connectionId' | 'connectionInfo'>) {
+  const common = { connectionId: doc.connectionId, connectionInfo: doc.info.connectionInfo, ...rest };
   const base = { nameContains: '', includeSystem: includeSystemByDefault(doc.filter) };
   switch (kind) {
     case 'queues':
-      return (
-        <>
-        <ObjectTab<'queues', QueueCriteria>
-          {...common}
-          kind="queues"
-          label="Queues"
-          initialCriteria={{ ...base, type: 'any', get: 'any', put: 'any', withMessagesOnly: false }}
-          matches={matchesQueue}
-          columns={queues}
-          onOpen={(q) => canBrowse(q) && onBrowse(q.name)}
-          actions={(selected, refresh) => {
-            const queuesToBrowse = selected.filter(canBrowse);
-            const target = selected.length === 1 ? selected[0] : undefined;
-            return (
-              <>
-              <button
-                disabled={queuesToBrowse.length === 0 || rest.lost}
-                title="Show the messages of the selected queues (or double-click a queue)"
-                onClick={() => queuesToBrowse.forEach((q) => onBrowse(q.name))}
-              >
-                Browse
-              </button>
-              <button disabled={!canPut(target) || rest.lost} title="Put a message to the selected queue" onClick={() => target && setPutTo({ queue: target.name, refresh })}>
-                Put message…
-              </button>
-              </>
-            );
-          }}
-          filters={(c, change) => (
-            <>
-              <Choice label="Type" value={c.type} options={withAny(QUEUE_TYPES)} onChange={(type) => change({ type })} />
-              <Choice label="Get" value={c.get} options={INHIBIT_OPTIONS} onChange={(get) => change({ get })} />
-              <Choice label="Put" value={c.put} options={INHIBIT_OPTIONS} onChange={(put) => change({ put })} />
-              <Check label="With messages" checked={c.withMessagesOnly} onChange={(withMessagesOnly) => change({ withMessagesOnly })} />
-            </>
-          )}
-        />
-        {putTo && (
-          <PutDialog
-            connectionId={doc.connectionId}
-            queue={putTo.queue}
-            defaultCcsid={doc.info.ccsid}
-            settings={rest.settings}
-            onClose={(changed) => {
-              setPutTo(undefined);
-              if (changed) putTo.refresh([putTo.queue]);
-            }}
-          />
-        )}
-        </>
-      );
+      return <QueuesTab doc={doc} onBrowse={onBrowse} common={common} base={base} />;
     case 'channels':
-      return (
-        <ObjectTab<'channels', ChannelCriteria>
-          {...common}
-          kind="channels"
-          label="Channels"
-          initialCriteria={{ ...base, type: 'any', status: 'any', inDoubtOnly: false }}
-          matches={matchesChannel}
-          columns={CHANNEL_COLUMNS}
-          filters={(c, change) => (
-            <>
-              <Choice label="Type" value={c.type} options={withAny(CHANNEL_TYPES)} onChange={(type) => change({ type })} />
-              <Choice label="Status" value={c.status} options={withAny(CHANNEL_STATUSES)} onChange={(status) => change({ status })} />
-              <Check label="In doubt only" checked={c.inDoubtOnly} onChange={(inDoubtOnly) => change({ inDoubtOnly })} />
-            </>
-          )}
-        />
-      );
+      return <ChannelsTab doc={doc} common={common} base={base} />;
     case 'listeners':
-      return (
-        <ObjectTab<'listeners', ListenerCriteria>
-          {...common}
-          kind="listeners"
-          label="Listeners"
-          initialCriteria={{ ...base, status: 'any' }}
-          matches={matchesListener}
-          columns={LISTENER_COLUMNS}
-          filters={(c, change) => <Choice label="Status" value={c.status} options={withAny(LISTENER_STATUSES)} onChange={(status) => change({ status })} />}
-        />
-      );
+      return <ListenersTab common={common} base={base} />;
   }
+}
+
+function QueuesTab({ doc, onBrowse, common, base }: { doc: QueueManagerDocument; onBrowse: (queue: string) => void; common: TabProps; base: BaseCriteria }) {
+  const { connectionId, settings } = common;
+  const columns = useMemo(() => queueColumns(settings.depthWarningThreshold), [settings.depthWarningThreshold]);
+  const job = useObjectJob(common.lost);
+  const queueActions = useQueueActions(connectionId, job.job);
+  const [putTo, setPutTo] = useState<{ queue: string; refresh: Refresh } | undefined>();
+
+  /** In a long list the details arrive late: read this queue first when its type is not known yet. */
+  async function open(q: QueueRow) {
+    if (common.lost || q.deleted) return;
+    let row: QueueRow | undefined = q;
+    if (q.type === undefined) {
+      const result = await window.mqx.describeObjects(connectionId, 'queues', [q.name]);
+      row = result.ok ? result.value[0] : undefined;
+    }
+    if (row && canBrowse(row)) onBrowse(row.name);
+  }
+
+  return (
+    <>
+      <ObjectTab<'queues', QueueCriteria>
+        {...common}
+        blocked={common.blocked || putTo !== undefined || Boolean(queueActions.dialog)}
+        kind="queues"
+        label="Queues"
+        initialCriteria={{ ...base, type: 'any', get: 'any', put: 'any', withMessagesOnly: false }}
+        matches={matchesQueue}
+        columns={columns}
+        onOpen={(q) => void open(q)}
+        job={job}
+        actions={(refresh) => [
+          {
+            label: 'Browse',
+            title: 'Show the messages of the selected queues (or double-click a queue)',
+            button: true,
+            enabled: (rows) => rows.some(canBrowse),
+            run: (rows) => rows.filter(canBrowse).forEach((q) => onBrowse(q.name)),
+          },
+          {
+            label: 'Put message…',
+            title: 'Put a message to the selected queue',
+            button: true,
+            enabled: (rows) => rows.length === 1 && canPut(rows[0]),
+            run: ([row]) => row && setPutTo({ queue: row.name, refresh }),
+          },
+          ...queueActions.actions(refresh),
+        ]}
+        filters={(c, change) => (
+          <>
+            <Choice label="Type" value={c.type} options={withAny(QUEUE_TYPES)} onChange={(type) => change({ type })} />
+            <Choice label="Get" value={c.get} options={INHIBIT_OPTIONS} onChange={(get) => change({ get })} />
+            <Choice label="Put" value={c.put} options={INHIBIT_OPTIONS} onChange={(put) => change({ put })} />
+            <Check label="With messages" checked={c.withMessagesOnly} onChange={(withMessagesOnly) => change({ withMessagesOnly })} />
+          </>
+        )}
+      />
+      {queueActions.dialog}
+      {putTo && (
+        <PutDialog
+          connectionId={connectionId}
+          queue={putTo.queue}
+          defaultCcsid={doc.info.ccsid}
+          settings={settings}
+          onClose={(changed) => {
+            setPutTo(undefined);
+            if (changed) putTo.refresh([putTo.queue]);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function ChannelsTab({ doc, common, base }: { doc: QueueManagerDocument; common: TabProps; base: BaseCriteria }) {
+  const job = useObjectJob(common.lost);
+  const { actions, dialog } = useChannelActions(common.connectionId, doc.info.channel, job.job);
+  return (
+    <>
+      <ObjectTab<'channels', ChannelCriteria>
+        {...common}
+        blocked={common.blocked || Boolean(dialog)}
+        kind="channels"
+        label="Channels"
+        initialCriteria={{ ...base, type: 'any', status: 'any', inDoubtOnly: false }}
+        matches={matchesChannel}
+        columns={CHANNEL_COLUMNS}
+        job={job}
+        actions={actions}
+        settles
+        filters={(c, change) => (
+          <>
+            <Choice label="Type" value={c.type} options={withAny(CHANNEL_TYPES)} onChange={(type) => change({ type })} />
+            <Choice label="Status" value={c.status} options={withAny(CHANNEL_STATUSES)} onChange={(status) => change({ status })} />
+            <Check label="In doubt only" checked={c.inDoubtOnly} onChange={(inDoubtOnly) => change({ inDoubtOnly })} />
+          </>
+        )}
+      />
+      {dialog}
+    </>
+  );
+}
+
+function ListenersTab({ common, base }: { common: TabProps; base: BaseCriteria }) {
+  const job = useObjectJob(common.lost);
+  const { actions, dialog } = useListenerActions(common.connectionId, job.job);
+  return (
+    <>
+      <ObjectTab<'listeners', ListenerCriteria>
+        {...common}
+        blocked={common.blocked || Boolean(dialog)}
+        kind="listeners"
+        label="Listeners"
+        initialCriteria={{ ...base, status: 'any' }}
+        matches={matchesListener}
+        columns={LISTENER_COLUMNS}
+        job={job}
+        actions={actions}
+        settles
+        filters={(c, change) => <Choice label="Status" value={c.status} options={withAny(LISTENER_STATUSES)} onChange={(status) => change({ status })} />}
+      />
+      {dialog}
+    </>
+  );
 }

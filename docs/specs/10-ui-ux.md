@@ -35,7 +35,7 @@
 
 ## 4. Feedback
 
-- **UI-030 [P]** Long operations show an in-document progress bar with a title (e.g. "Browsing messages… [120]"), a determinate value when the count is known, and a Cancel button when cancellable. The rest of the app stays usable.
+- **UI-030 [P]** Long operations show a small progress bar in the footer of the document at once. After 1 s a pop-up over that document adds a title (e.g. "Forwarding messages…"), a larger bar, "x / n" when the total is known, and Cancel. The rest of the app stays usable. Reading object details shows only the footer bar, because the list can be used meanwhile (NFR-002) **[C]**. Put and CSV export show their progress in their own dialog **[C]**. The zones of the footer keep their place and width while numbers grow **[N]**. The status bar is one bar at the bottom of the window, with the sections of v1 in the same order **[P]**: "x of y selected" with "(from z)" during a search in the loaded messages; for messages also type, depth, uncommitted, display code page, Get and Put (green when allowed, red when inhibited); last update; connection; progress bar or automatic refresh countdown.
 - **UI-031 [P]** Short blocking operations (connect, open dialog validation) show a global busy indicator.
 - **UI-032 [P]** Errors during bulk operations are collected in a per-document **error panel** (list of messages, Close clears it) instead of one modal per error.
 - **UI-033 [P]** Single errors show a modal error dialog with the MQ details (MQO-070) and a "copy details" button **[N]**.

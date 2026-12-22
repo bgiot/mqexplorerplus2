@@ -1,3 +1,4 @@
+import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from '@mqx/mq-core';
 import type {
   AppStatus,
   BrowseChunk,
@@ -36,14 +37,21 @@ export interface MqxApi {
   /** Adds a queue that was opened by name to the recent connections (CON-030). */
   rememberQueue(connectionId: string, queue: string): Promise<Result<null>>;
 
-  // At most MAX_KEYS messages per call, except for forwarding.
+  // At most MAX_KEYS messages per call.
   /** Whether the text of each of the first messages matches; null when it is gone. May answer for fewer messages. */
   matchTexts(connectionId: string, queue: string, keys: MessageKey[], text: string): Promise<Result<(boolean | null)[]>>;
   /** On failure `details.Put` tells how many messages are on the queue already. */
   putMessages(connectionId: string, request: PutRequest): Promise<Result<number>>;
   deleteMessages(connectionId: string, queue: string, keys: MessageKey[]): Promise<Result<number>>;
-  /** Moves all of them, or none. */
+  /** Moves the messages of this call in one unit of work: all of them, or none. */
   forwardMessages(connectionId: string, queue: string, keys: MessageKey[], destination: string): Promise<Result<number>>;
+
+  // One object per call, so the page can show progress, collect errors and stop (EXP-005).
+  changeQueue(connectionId: string, name: string, change: QueueChange): Promise<Result<null>>;
+  /** Deletes messages for a short while; call it again until the queue is empty. */
+  emptyQueue(connectionId: string, name: string): Promise<Result<EmptyProgress>>;
+  changeChannel(connectionId: string, name: string, change: ChannelChange): Promise<Result<null>>;
+  changeListener(connectionId: string, name: string, change: ListenerChange): Promise<Result<null>>;
 
   /** Native file dialog; null when cancelled. */
   chooseTextFile(): Promise<Result<TextFile | null>>;

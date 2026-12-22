@@ -1,3 +1,4 @@
+import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from './admin.ts';
 import type { ObjectNameFilter } from './filter.ts';
 import type { QueueManagerInfo } from './connection.ts';
 import type { BrowseChunk, BrowseRequest, MessageBody, MessageKey, PutRequest } from './messages.ts';
@@ -5,7 +6,7 @@ import type { ChannelRow, ListenerRow, QueueRow } from './objects.ts';
 
 /**
  * One open connection to a queue manager, owned by an MQ worker (ARC-010).
- * Grows milestone by milestone towards the interface in spec 02 §4.2; so far connect, name lists, object details and messages.
+ * Grows milestone by milestone towards the interface in spec 02 §4.2; dumps are still to come.
  */
 export interface QueueManagerConnection {
   readonly info: QueueManagerInfo;
@@ -42,5 +43,10 @@ export interface QueueManagerConnection {
   deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number>;
   /** Moves messages in one unit of work: all or none. Returns how many; those already gone are skipped. */
   forwardMessages(queue: string, keys: readonly MessageKey[], destination: string): Promise<number>;
+  changeQueue(queue: string, change: QueueChange): Promise<void>;
+  /** Deletes messages one by one for a short while. Call it again until the queue is empty. */
+  emptyQueue(queue: string): Promise<EmptyProgress>;
+  changeChannel(channel: string, change: ChannelChange): Promise<void>;
+  changeListener(listener: string, change: ListenerChange): Promise<void>;
   disconnect(): Promise<void>;
 }

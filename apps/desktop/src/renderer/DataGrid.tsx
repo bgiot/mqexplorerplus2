@@ -46,6 +46,8 @@ export function DataGrid<R>(props: {
   onCurrent?: (row: R) => void;
   /** Double click. */
   onOpen?: (row: R) => void;
+  /** Right click, or the menu key. */
+  onMenu?: (row: R, at: { x: number; y: number }) => void;
   rowClass?: (row: R) => string;
   rowTitle?: (row: R) => string | undefined;
   empty: string;
@@ -144,6 +146,11 @@ export function DataGrid<R>(props: {
             className={`grid-row ${props.rowClass?.(row) ?? ''}`}
             onClick={() => props.onCurrent?.(row)}
             onDoubleClick={() => props.onOpen?.(row)}
+            onContextMenu={(e) => {
+              if (!props.onMenu) return;
+              e.preventDefault();
+              props.onMenu(row, { x: e.clientX, y: e.clientY });
+            }}
             title={title}
             style={{ ...template, top: (first + i) * ROW_HEIGHT, height: ROW_HEIGHT }}
           >

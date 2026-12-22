@@ -19,7 +19,8 @@ export function isIbmMqError(e: unknown): e is mq.MQError {
 
 /** Reason name for an MQRC or MQRCCF code, or undefined when unknown (MQO-071). */
 export function reasonName(reason: number): string | undefined {
-  return mq.Lookup('MQRC', reason) ?? mq.Lookup('MQRCCF', reason) ?? undefined;
+  // Lookup returns an empty text for a code it does not know.
+  return mq.Lookup('MQRC', reason) || mq.Lookup('MQRCCF', reason) || undefined;
 }
 
 export function connect(queueManager: string, cno: mq.MQCNO): HConn {
@@ -143,6 +144,15 @@ export function getGrowing(
     }
   }
   throw new Error('Message kept growing while reading it');
+}
+
+/** MQSET of one integer attribute of an open object. */
+export function set(hObj: HObj, selector: number, value: number): void {
+  let error: mq.MQError | null = null;
+  mq.Set(hObj, [new mq.MQAttr(selector as mq.MQC_MQIA, value)], (err) => {
+    error = err;
+  });
+  if (error) throw error;
 }
 
 /** MQINQ on an open object. Returns values in selector order. */

@@ -127,7 +127,7 @@ describe.runIf(host)('message actions', () => {
     const correlId = newId();
     await qm.putMessages({ queue: source, texts: ['fits', 'x'.repeat(2000)], priority: 4, ccsid: 819, correlId });
     const messages = await mine(source, correlId);
-    await expect(qm.forwardMessages(source, messages, small)).rejects.toMatchObject({ error: { reasonCode: 2030, message: expect.stringContaining('none was moved') } });
+    await expect(qm.forwardMessages(source, messages, small)).rejects.toMatchObject({ error: { reasonCode: 2030, message: 'Cannot forward the messages' } });
     expect(await mine(small, correlId)).toEqual([]);
     expect((await mine(source, correlId)).map((m) => m.msgId)).toEqual(messages.map((m) => m.msgId));
 

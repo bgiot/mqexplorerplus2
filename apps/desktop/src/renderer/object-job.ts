@@ -1,0 +1,105 @@
+/**
+ * Runs an action on several objects, one after the other (EXP-005). An error on one object is kept and the others
+ * go on, unless the connection is lost. One job at a time per tab.
+ */
+import { isReconnectReason, type MqError } from '@mqx/mq-core';
+import type { Result } from '../shared/types.ts';
+
+/** Messages handled between two looks at Cancel. */
+const CHUNK_SIZE = 100;
+
+export interface JobState {
+  running: { title: string; done: number; total: number; detail?: string } | undefined;
+  errors: readonly { name: string; error: MqError }[];
+  /** How far a job got that did not finish. */
+  notice?: string | undefined;
+}
+
+export interface JobControl {
+  /** Extra text next to the progress, for a step that takes long. */
+  report: (detail: string) => void;
+  stopped: () => boolean;
+}
+
+export type JobStep = (name: string, control: JobControl) => Promise<MqError | undefined>;
+
+export class ObjectJob {
+  private state: JobState = { running: undefined, errors: [] };
+  private readonly listeners = new Set<() => void>();
+  private stopping = false;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  readonly getState = (): JobState => this.state;
+
+  private set(patch: Partial<JobState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  /** Returns the names that were handled, with or without an error: their rows may have changed. */
+  async run(title: string, names: readonly string[], step: JobStep): Promise<string[]> {
+    if (this.state.running) return [];
+    this.stopping = false;
+    this.set({ errors: [], notice: undefined });
+    const handled: string[] = [];
+    for (const name of names) {
+      if (this.stopping) break;
+      const progress = { title, done: handled.length, total: names.length };
+      this.set({ running: progress });
+      const error = await step(name, {
+        report: (detail) => this.set({ running: { ...progress, detail } }),
+        stopped: () => this.stopping,
+      });
+      handled.push(name);
+      if (error) {
+        this.set({ errors: [...this.state.errors, { name, error }] });
+        if (isReconnectReason(error.reasonCode)) break;
+      }
+    }
+    this.set({ running: undefined });
+    return handled;
+  }
+
+  /**
+   * Works through many messages of one object, a chunk at a time. The step returns how many messages it handled;
+   * `summary` tells how far it got when it is cancelled or fails. False when another job is running.
+   */
+  async runChunks<T>(
+    title: string,
+    name: string,
+    items: readonly T[],
+    step: (chunk: T[]) => Promise<Result<number>>,
+    summary: (handled: number) => string,
+  ): Promise<boolean> {
+    if (this.state.running) return false;
+    this.stopping = false;
+    this.set({ errors: [], notice: undefined });
+    let handled = 0;
+    for (let done = 0; done < items.length; done += CHUNK_SIZE) {
+      if (this.stopping) {
+        this.set({ notice: summary(handled) });
+        break;
+      }
+      this.set({ running: { title, done, total: items.length } });
+      const result = await step(items.slice(done, done + CHUNK_SIZE));
+      if (!result.ok) {
+        this.set({ errors: [{ name, error: result.error }], notice: summary(handled) });
+        break;
+      }
+      handled += result.value;
+    }
+    this.set({ running: undefined });
+    return true;
+  }
+
+  /** Ends the job after the current object or chunk, or earlier when the step looks at `stopped`. */
+  readonly stop = (): void => {
+    this.stopping = true;
+  };
+
+  readonly clearErrors = (): void => this.set({ errors: [], notice: undefined });
+}

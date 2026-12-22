@@ -1,0 +1,46 @@
+import { formatMqError } from '@mqx/mq-core';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { ObjectJob, type JobState } from './object-job.ts';
+import { ProgressPopup, type ProgressInfo } from './progress.tsx';
+
+/** The job of a tab; it ends with the tab. */
+export function useObjectJob(lost: boolean): { job: ObjectJob; state: JobState } {
+  const [job] = useState(() => new ObjectJob());
+  const state = useSyncExternalStore(job.subscribe, job.getState);
+  useEffect(() => job.stop, [job]);
+  useEffect(() => {
+    if (lost) job.stop();
+  }, [job, lost]);
+  return { job, state };
+}
+
+/** For one object, "0 / 1" says nothing. */
+export function jobProgress({ running }: JobState): ProgressInfo | undefined {
+  return running && (running.total === 1 ? { ...running, total: undefined, done: 0 } : running);
+}
+
+/** Pop-up of the running action, and what the last one left to tell (UI-030, UI-032). */
+export function JobPanel({ job, state }: { job: ObjectJob; state: JobState }) {
+  const { errors, notice } = state;
+  const progress = jobProgress(state);
+  return (
+    <>
+      {progress && <ProgressPopup info={progress} onCancel={job.stop} />}
+      {(errors.length > 0 || notice !== undefined) && (
+        <div className="job-errors" role="alert">
+          <ul>
+            {notice !== undefined && <li>{notice}</li>}
+            {errors.map(({ name, error }) => (
+              <li key={name} title={error.details['PCFError']}>
+                <strong>{name}</strong> {formatMqError(error)}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="plain" onClick={job.clearErrors}>
+            Close
+          </button>
+        </div>
+      )}
+    </>
+  );
+}

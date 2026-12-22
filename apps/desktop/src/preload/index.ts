@@ -29,6 +29,10 @@ const api: MqxApi = {
   deleteMessages: (connectionId, queue, keys) => ipcRenderer.invoke(Channels.deleteMessages, { connectionId, queue, keys }),
   forwardMessages: (connectionId, queue, keys, destination) =>
     ipcRenderer.invoke(Channels.forwardMessages, { connectionId, queue, keys, destination }),
+  changeQueue: (connectionId, name, change) => ipcRenderer.invoke(Channels.changeQueue, { connectionId, name, change }),
+  emptyQueue: (connectionId, name) => ipcRenderer.invoke(Channels.emptyQueue, { connectionId, name }),
+  changeChannel: (connectionId, name, change) => ipcRenderer.invoke(Channels.changeChannel, { connectionId, name, change }),
+  changeListener: (connectionId, name, change) => ipcRenderer.invoke(Channels.changeListener, { connectionId, name, change }),
   chooseTextFile: () => ipcRenderer.invoke(Channels.chooseTextFile),
   startExport: (suggestedName, includeHex) => ipcRenderer.invoke(Channels.startExport, { suggestedName, includeHex }),
   exportMessages: (exportId, connectionId, queue, messages) =>

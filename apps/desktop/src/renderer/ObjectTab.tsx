@@ -5,8 +5,14 @@ import { ErrorText } from './common.tsx';
 import { Countdown } from './Countdown.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
 import { isDialogOpen } from './form.tsx';
+import { JobPanel, jobProgress } from './JobPanel.tsx';
+import { Menu, MenuButton, type MenuPosition } from './Menu.tsx';
+import type { JobState, ObjectJob } from './object-job.ts';
 import { ObjectList } from './object-list.ts';
+import type { ProgressInfo } from './progress.tsx';
+import { menuItems, type RowAction } from './row-actions.ts';
 import { useSelection } from './selection.ts';
+import { StatusBar } from './StatusBar.tsx';
 
 /** What every tab's filter has in common (EXP-007). */
 export interface BaseCriteria {
@@ -17,6 +23,8 @@ export interface BaseCriteria {
 /** What a tab gets from its document. */
 export interface TabProps {
   connectionId: string;
+  /** For the status bar (CON-016). */
+  connectionInfo: string;
   visible: boolean;
   lost: boolean;
   blocked: boolean;
@@ -35,17 +43,23 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   initialCriteria: C;
   matches: (row: ObjectRows[K], criteria: C) => boolean;
   columns: Column<ObjectRows[K]>[];
-  /** Buttons that act on the selected rows. */
-  actions?: (selected: ObjectRows[K][], refresh: (names: string[]) => void) => ReactNode;
+  /** What can be done with the selected rows, or with one row through its context menu (EXP-004). */
+  actions: (refresh: (names: string[]) => void) => RowAction<ObjectRows[K]>[];
+  job: { job: ObjectJob; state: JobState };
+  /** The status goes on changing for a moment after an action: read the rows once more. */
+  settles?: boolean;
   /** Double click on a row. */
   onOpen?: (row: ObjectRows[K]) => void;
   filters: (criteria: C, change: (patch: Partial<C>) => void) => ReactNode;
 }) {
   const { connectionId, kind, columns, matches, visible, lost } = props;
+  const acting = props.job.state.running !== undefined;
+  const blocked = props.blocked || acting;
   const [list] = useState(() => new ObjectList(window.mqx, connectionId, kind));
   const state = useSyncExternalStore(list.subscribe, list.getState);
   const [criteria, setCriteria] = useState(props.initialCriteria);
   const [sort, setSort] = useState<Sort>({ key: 'name', direction: 'asc' });
+  const [menu, setMenu] = useState<{ row: ObjectRows[K]; at: MenuPosition } | undefined>();
 
   useEffect(() => {
     void list.reload();
@@ -63,8 +77,13 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
 
   const busy = state.loadingNames || state.progress !== undefined;
   const refresh = () => {
-    if (!busy && !lost && !props.blocked) void list.refresh(names);
+    if (!busy && !lost && !blocked) void list.refresh(names);
   };
+  const actions = props.actions((changed) => list.afterAction(changed, props.settles));
+  const chosen = shown.filter((r) => selected.has(r.name));
+  const ready = !lost && !acting;
+  const buttons = actions.filter((a) => a.button);
+  const others = actions.filter((a) => !a.button);
 
   // UI-024: F5 refreshes the visible tab.
   const onKey = useEffectEvent((e: KeyboardEvent) => {
@@ -79,22 +98,28 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
     return () => window.removeEventListener('keydown', listener);
   }, [visible]);
 
+  // Reading details does not need a pop-up: the list can be used meanwhile (NFR-002).
+  const progress: ProgressInfo | undefined =
+    jobProgress(props.job.state) ?? (state.loadingNames ? { title: 'Reading the list…', done: 0 } : state.progress && { title: 'Reading details…', ...state.progress });
+
   const change = (patch: Partial<C>) => setCriteria((c) => ({ ...c, ...patch }));
   const hasSystem = state.rows.some((r) => isSystemObjectName(r.name));
 
   return (
     <div className="object-tab" hidden={!visible}>
       <div className="toolbar">
-        <button onClick={() => void list.reload()} disabled={busy || lost} title="Read the list again, to find new and deleted objects">
+        <button onClick={() => void list.reload()} disabled={busy || lost || acting} title="Read the list again, to find new and deleted objects">
           Reload
         </button>
-        <button onClick={refresh} disabled={busy || lost || shown.length === 0} title="Read the details of the objects shown (F5)">
+        <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title="Read the details of the objects shown (F5)">
           Refresh
         </button>
-        {props.actions?.(
-          shown.filter((r) => selected.has(r.name)),
-          (changed) => void (busy ? list.reload() : list.refresh(changed)), // never leave a running read unfinished
-        )}
+        {menuItems(buttons, chosen, ready).map((a) => (
+          <button key={a.label} disabled={a.disabled} title={a.title} onClick={a.onSelect}>
+            {a.label}
+          </button>
+        ))}
+        {others.length > 0 && <MenuButton label="More" items={menuItems(others, chosen, ready)} disabled={!ready || chosen.length === 0} />}
         <input
           type="search"
           aria-label="Name contains"
@@ -106,7 +131,12 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         {hasSystem && (
           <Check label="System objects" checked={criteria.includeSystem} onChange={(includeSystem) => change({ includeSystem } as Partial<C>)} />
         )}
+        <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
+        <button disabled={shown.length === 0} onClick={invert} title="Select what is not selected, and the other way round">
+          Invert
+        </button>
       </div>
+      <JobPanel {...props.job} />
       <ErrorText error={state.error} />
       <DataGrid
         label={props.label}
@@ -119,43 +149,36 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         onSelectAll={selectAll}
         rowKey={(r) => r.name}
         rowLabel={(r) => r.name}
+        onMenu={(row, at) => setMenu({ row, at })}
         {...(props.onOpen ? { onOpen: props.onOpen } : {})}
         rowClass={(r) => (r.deleted ? 'deleted' : '')}
         rowTitle={(r) => (r.deleted ? 'This object no longer exists' : r.error && formatMqError(r.error))}
         empty={state.loadingNames ? 'Loading…' : state.rows.length === 0 ? 'Nothing to show' : 'No object matches the filters'}
       />
-      <div className="list-status" role="status">
-        <span>
-          {shown.length} of {state.rows.length} shown
-        </span>
-        <span>
-          {selected.size} selected{' '}
-          <button className="link" disabled={shown.length === 0} onClick={invert}>
-            Invert
-          </button>
-        </span>
-        {state.progress && (
-          <span>
-            Reading details {state.progress.done} / {state.progress.total}
-          </span>
-        )}
-        {!busy && state.updatedAt && <span>Updated {state.updatedAt.toLocaleTimeString()}</span>}
-        <span className="auto-refresh">
-          {props.autoRefresh && visible && !busy && !lost && !props.blocked && (
+      {menu && <Menu label={`Actions for ${menu.row.name}`} items={menuItems(actions, [menu.row], ready)} at={menu.at} onClose={() => setMenu(undefined)} />}
+      <StatusBar
+        busy={busy || acting || (!state.updatedAt && !state.error)}
+        selected={selected.size}
+        total={shown.length}
+        updatedAt={state.updatedAt}
+        connection={props.connectionInfo}
+        progress={progress}
+        idle={
+          props.autoRefresh && visible && !lost && !blocked ? (
             <Countdown key={props.settings.autoRefreshInterval} seconds={props.settings.autoRefreshInterval} onElapsed={refresh} />
-          )}
-          <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
-        </span>
-      </div>
+          ) : null
+        }
+      />
     </div>
   );
 }
 
-export function Choice<T extends string>(props: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+/** With `hideLabel` the label is only a tooltip. */
+export function Choice<T extends string>(props: { label: string; hideLabel?: boolean; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
   return (
     <label className="filter">
-      {props.label}
-      <select aria-label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+      {!props.hideLabel && props.label}
+      <select aria-label={props.label} title={props.hideLabel ? props.label : undefined} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
         {props.options.map(([value, label]) => (
           <option key={value} value={value}>
             {label}
