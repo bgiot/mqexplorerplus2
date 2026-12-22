@@ -10,8 +10,11 @@ import type { Result } from '../shared/types.ts';
 /** Longer than the 30 s PCF wait (MQO-050), so the worker reports MQ timeouts itself. */
 const REQUEST_TIMEOUT_MS = 90_000;
 
-type Pending = { resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout };
-type RequestBody = WorkerRequest extends infer R ? (R extends WorkerRequest ? Omit<R, 'id'> : never) : never;
+/** Never give up on these: the user must learn what happened to the messages. */
+const WITHOUT_TIMEOUT = new Set<RequestBody['type']>(['putMessages', 'deleteMessages', 'forwardMessages']);
+
+type Pending = { resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout | undefined };
+export type RequestBody = WorkerRequest extends infer R ? (R extends WorkerRequest ? Omit<R, 'id'> : never) : never;
 
 const lost = (message: string): MqError => ({ message, details: {} });
 
@@ -61,10 +64,12 @@ export class MqWorker {
     if (this.exited) return Promise.resolve({ ok: false, error: lost('Connection lost') });
     const id = this.nextId++;
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(id);
-        resolve({ ok: false, error: lost('The MQ worker did not answer in time') });
-      }, REQUEST_TIMEOUT_MS);
+      const timer = WITHOUT_TIMEOUT.has(body.type)
+        ? undefined
+        : setTimeout(() => {
+            this.pending.delete(id);
+            resolve({ ok: false, error: lost('The MQ worker did not answer in time') });
+          }, REQUEST_TIMEOUT_MS);
       this.pending.set(id, { resolve, timer });
       this.child.postMessage({ ...body, id });
     });

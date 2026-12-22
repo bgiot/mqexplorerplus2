@@ -1,7 +1,31 @@
 // Plain data types shared by main, preload and renderer. Structured-clone safe only.
-import type { MqError, ObjectNameFilter, ObjectRows, QueueManagerInfo, ConnectionParams } from '@mqx/mq-core';
+import type {
+  BrowseChunk,
+  BrowseRequest,
+  ConnectionParams,
+  MessageBody,
+  MessageKey,
+  MessageSummary,
+  MqError,
+  ObjectNameFilter,
+  ObjectRows,
+  PutRequest,
+  QueueManagerInfo,
+} from '@mqx/mq-core';
 
-export type { ConnectionParams, MqError, ObjectNameFilter, ObjectRows, QueueManagerInfo };
+export type {
+  BrowseChunk,
+  BrowseRequest,
+  ConnectionParams,
+  MessageBody,
+  MessageKey,
+  MessageSummary,
+  MqError,
+  ObjectNameFilter,
+  ObjectRows,
+  PutRequest,
+  QueueManagerInfo,
+};
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: MqError };
 
@@ -22,6 +46,12 @@ export interface Settings {
   /** Number of messages or percentage of the maximum depth (EXP-030). */
   depthWarningThreshold: string;
   maxRecentConnections: number;
+  /** Messages read by one browse (MSG-020). */
+  browseLimit: number;
+  /** `CP` and a CCSID, for example CP500 (MSG-051). */
+  ebcdicCodePage: string;
+  /** Filled in for new messages (MSG-063). */
+  putPriority: number;
   mqClient: ClientChoice;
   theme: ThemeSetting;
 }
@@ -35,9 +65,15 @@ interface RecentBase {
 }
 
 /** Spec 09 §4. Never holds a password (CON-034). */
-export type RecentConnection =
-  | (RecentBase & { kind: 'localManager' })
-  | (RecentBase & { kind: 'remoteManager'; host: string; port: number; channel: string; userId?: string | undefined });
+export type RecentConnection = RecentBase &
+  (({ kind: 'localManager' } | { kind: 'localQueue'; queue: string }) | (({ kind: 'remoteManager' } | { kind: 'remoteQueue'; queue: string }) & RemoteAddress));
+
+interface RemoteAddress {
+  host: string;
+  port: number;
+  channel: string;
+  userId?: string | undefined;
+}
 
 /** Everything the page knows from settings.json. */
 export interface SettingsState {
@@ -48,7 +84,7 @@ export interface SettingsState {
 }
 
 /** What the application menu asks the page to do. */
-export type MenuCommand = { type: 'open'; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' };
+export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' };
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 
@@ -68,7 +104,22 @@ export interface QueueManagerDocument {
   filter: ObjectNameFilter;
 }
 
+export type OpenTarget = 'queueManager' | 'queue';
+
 export interface ConnectRequest {
   params: ConnectionParams;
   filter: ObjectNameFilter;
+  /** For a queue, the page adds it to the recent connections itself once the queue is known (CON-030). */
+  target: OpenTarget;
+}
+
+export interface TextFile {
+  name: string;
+  lines: string[];
+}
+
+export interface ExportProgress {
+  written: number;
+  /** Messages that were no longer on the queue. */
+  gone: number;
 }

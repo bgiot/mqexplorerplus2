@@ -69,8 +69,13 @@ export function matchesListener(row: ListenerRow, c: ListenerCriteria): boolean 
 
 export type SortValue = string | number | boolean | undefined;
 
-/** Stable sort by one column; rows without a value always come last, ties are ordered by name. */
-export function sortRows<R extends { name: string }>(rows: readonly R[], value: (row: R) => SortValue, direction: 'asc' | 'desc'): R[] {
+/** Sort by one column; rows without a value always come last, ties are ordered by `tie` (a unique value). */
+export function sortRows<R>(
+  rows: readonly R[],
+  value: (row: R) => SortValue,
+  direction: 'asc' | 'desc',
+  tie: (row: R) => string | number,
+): R[] {
   const sign = direction === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
     const x = value(a);
@@ -80,6 +85,8 @@ export function sortRows<R extends { name: string }>(rows: readonly R[], value: 
       if (y === undefined) return -1;
       return x < y ? -sign : sign;
     }
-    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    const s = tie(a);
+    const t = tie(b);
+    return s < t ? -1 : s > t ? 1 : 0;
   });
 }

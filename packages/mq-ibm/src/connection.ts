@@ -1,5 +1,6 @@
 import {
   applyFilter,
+  compileTextCriterion,
   connectionInfo,
   describeConnection,
   formatMqError,
@@ -8,16 +9,23 @@ import {
   platformFamily,
   queueManagerUniqueId,
   MQRC,
+  type BrowseChunk,
+  type BrowseRequest,
   type ChannelRow,
   type ConnectionParams,
   type ListenerRow,
+  type MessageBody,
+  type MessageKey,
   type MqError,
   type ObjectNameFilter,
+  type PutRequest,
   type QueueManagerConnection,
   type QueueManagerInfo,
   type QueueRow,
 } from '@mqx/mq-core';
+import { UnencodableTextError, UnsupportedCcsidError } from '@mqx/codepages';
 import { getString, getStringListOrEmpty, MQ, PcfError, type PcfParameterInput } from '@mqx/pcf';
+import { BrowseCursor, readMessage } from './browse.ts';
 import {
   channelDefinition,
   channelStatus,
@@ -29,6 +37,7 @@ import {
   type SendPcf,
 } from './details.ts';
 import { toMqError } from './errors.ts';
+import { deleteMessages, encodeTexts, forwardMessages, putMessages, readBodies } from './message-actions.ts';
 import { close, connect, disconnect, inquire, MQC, mq, open, type HConn } from './mqi.ts';
 import { PcfAgent, PcfTimeoutError } from './pcf-agent.ts';
 import { inquireQueueWithMqi } from './queue-fallback.ts';
@@ -123,6 +132,8 @@ function isFinal(error: MqError): boolean {
 
 export class IbmQueueManagerConnection implements QueueManagerConnection {
   private session: Session;
+  private readonly browses = new Map<number, BrowseCursor>();
+  private nextBrowseId = 1;
 
   private constructor(
     private readonly params: ConnectionParams,
@@ -150,14 +161,15 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   /**
    * CON-060: retries once after reconnecting on MQRC_HCONN_ERROR / MQRC_CONNECTION_BROKEN.
    * Every MQ call here is synchronous inside the worker, so operations never overlap (MQO-055).
+   * `mayRepeat` says whether it is safe to run `op` again: never once messages have been put.
    */
-  private run<T>(what: string, details: Record<string, string>, op: (s: Session) => T): Promise<T> {
+  private run<T>(what: string, details: Record<string, string>, op: (s: Session) => T, mayRepeat: () => boolean = () => true): Promise<T> {
     const fullDetails = { Connection: this.session.info.connectionInfo, ...details };
     try {
       return Promise.resolve(op(this.session));
     } catch (first) {
       const firstError = toMqError(first, what, fullDetails);
-      if (!isReconnectReason(firstError.reasonCode)) return Promise.reject(new MqOperationError(firstError, first));
+      if (!isReconnectReason(firstError.reasonCode) || !mayRepeat()) return Promise.reject(new MqOperationError(firstError, first));
       try {
         this.session.pcf.close();
         safeDisconnect(this.session.hConn);
@@ -302,7 +314,107 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     });
   }
 
+  startBrowse(request: BrowseRequest): Promise<number> {
+    const cursor = new BrowseCursor(request);
+    return this.run('Cannot browse the queue', { Queue: request.queue }, (s) => {
+      cursor.open(s.hConn);
+      const id = this.nextBrowseId++;
+      this.browses.set(id, cursor);
+      return id;
+    });
+  }
+
+  async browseNext(browseId: number, max: number): Promise<BrowseChunk> {
+    const cursor = this.browses.get(browseId);
+    if (!cursor) throw new MqOperationError({ message: 'This browse has ended', details: {} });
+    try {
+      // After a reconnect (CON-060) the cursor opens the queue again and goes back to its last message.
+      const chunk = await this.run('Cannot browse the queue', { Queue: cursor.queue }, (s) => cursor.next(s.hConn, s.info.ccsid, max));
+      if (chunk.end) await this.stopBrowse(browseId);
+      return chunk;
+    } catch (e) {
+      await this.stopBrowse(browseId);
+      throw e;
+    }
+  }
+
+  stopBrowse(browseId: number): Promise<void> {
+    this.browses.get(browseId)?.close();
+    this.browses.delete(browseId);
+    return Promise.resolve();
+  }
+
+  readMessage(queue: string, key: MessageKey, maxBytes: number): Promise<MessageBody | null> {
+    return this.run('Cannot read the message', { Queue: queue }, (s) => readMessage(s.hConn, s.info.ccsid, queue, key, maxBytes));
+  }
+
+  readBodies(queue: string, keys: readonly MessageKey[]): Promise<(MessageBody | null)[]> {
+    return this.run('Cannot read the messages', { Queue: queue }, (s) => readBodies(s.hConn, s.info.ccsid, queue, keys));
+  }
+
+  async matchTexts(queue: string, keys: readonly MessageKey[], text: string): Promise<(boolean | null)[]> {
+    const expression = compileTextCriterion(text);
+    const bodies = await this.readBodies(queue, keys);
+    return bodies.map((b) => b && (b.text === undefined || !expression || expression.test(b.text)));
+  }
+
+  async putMessages(request: PutRequest): Promise<number> {
+    const details: Record<string, string> = { Queue: request.queue };
+    let bodies: Buffer[];
+    try {
+      bodies = encodeTexts(request);
+    } catch (e) {
+      if (!(e instanceof UnencodableTextError || e instanceof UnsupportedCcsidError)) throw e;
+      const message = e instanceof UnsupportedCcsidError ? `Text cannot be written in CCSID ${e.ccsid}` : e.message;
+      throw new MqOperationError({ message, details: { ...details, Put: '0' } }, e);
+    }
+    let opened = false;
+    let count = 0;
+    try {
+      await this.run(
+        'Cannot put the message',
+        details,
+        (s) =>
+          putMessages(
+            s.hConn,
+            request,
+            bodies,
+            () => (opened = true),
+            () => count++,
+          ),
+        () => !opened,
+      );
+    } catch (e) {
+      if (e instanceof MqOperationError) e.error.details['Put'] = String(count);
+      throw e;
+    }
+    return count;
+  }
+
+  deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number> {
+    return this.run('Cannot delete the messages', { Queue: queue }, (s) => deleteMessages(s.hConn, queue, keys));
+  }
+
+  async forwardMessages(queue: string, keys: readonly MessageKey[], destination: string): Promise<number> {
+    let step: 'opening' | 'started' | 'committing' = 'opening';
+    try {
+      return await this.run(
+        'Cannot forward the messages, none was moved',
+        { Queue: queue, Destination: destination },
+        (s) => forwardMessages(s.hConn, queue, keys, destination, (now) => (step = now)),
+        () => step === 'opening',
+      );
+    } catch (e) {
+      if (e instanceof MqOperationError && (step as string) === 'committing' && isReconnectReason(e.error.reasonCode)) {
+        e.error.message = 'The connection was lost while finishing. Check both queues: either all messages were moved, or none';
+      }
+      throw e;
+    }
+  }
+
   disconnect(): Promise<void> {
+    for (const cursor of this.browses.values()) cursor.close();
+    this.browses.clear();
     this.session.pcf.close();
     safeDisconnect(this.session.hConn);
     return Promise.resolve();

@@ -1,6 +1,7 @@
 import { ccsidToCodePage } from './ccsid.ts';
+import { DOS_TABLES, EBCDIC_TABLES } from './single-byte-tables.ts';
 
-/** Raised when no decoder is available for a CCSID. EBCDIC tables arrive with spec 05 §6 (M2). */
+/** Raised when no decoder is available for a CCSID. */
 export class UnsupportedCcsidError extends Error {
   constructor(readonly ccsid: number) {
     super(`Unsupported CCSID ${ccsid}`);
@@ -32,7 +33,10 @@ const CODE_PAGE_TO_LABEL: ReadonlyMap<number, string> = new Map([
   [1256, 'windows-1256'],
   [1257, 'windows-1257'],
   [1258, 'windows-1258'],
+  [874, 'windows-874'],
   [932, 'shift_jis'],
+  [936, 'gbk'],
+  [950, 'big5'],
   [20866, 'koi8-r'],
   [51932, 'euc-jp'],
   [51949, 'euc-kr'],
@@ -43,8 +47,8 @@ const CODE_PAGE_TO_LABEL: ReadonlyMap<number, string> = new Map([
 
 /** Code pages that are plain 8-bit Latin-1 (byte value = code point). WHATWG would decode them as windows-1252. */
 const LATIN1_CODE_PAGES = new Set([28591]);
-/** 7-bit ASCII CCSIDs (367 = US-ASCII, 437 = PC US for the ASCII range). Bytes ≥ 0x80 are decoded as Latin-1. */
-const ASCII_CODE_PAGES = new Set([367, 20127]);
+/** 7-bit ASCII CCSIDs. Bytes ≥ 0x80 are decoded as Latin-1. */
+export const ASCII_CODE_PAGES = new Set([367, 20127]);
 
 function decodeLatin1(bytes: Uint8Array): string {
   let out = '';
@@ -55,13 +59,46 @@ function decodeLatin1(bytes: Uint8Array): string {
   return out;
 }
 
+function decodeSingleByte(bytes: Uint8Array, table: string): string {
+  const parts: string[] = [];
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    parts.push(Array.from(bytes.subarray(i, i + chunk), (b) => table[b]).join(''));
+  }
+  return parts.join('');
+}
+
+/** EBCDIC code pages offered in the settings (MSG-051), as CCSIDs. */
+export const EBCDIC_CCSIDS: readonly number[] = Object.keys(EBCDIC_TABLES).map(Number);
+
+/** CCSIDs of two-byte Unicode whose byte order MQ takes from the message's Encoding. */
+const UNICODE_BY_ENCODING = new Set([1200, 13488, 17584]);
+const MQENC_INTEGER_MASK = 0xf;
+const MQENC_INTEGER_NORMAL = 1;
+
+/** Text of a message body (MSG-050). Never fails: an unknown CCSID is shown as Latin-1. */
+export function decodeMessageText(bytes: Uint8Array, ccsid: number, encoding: number): string {
+  if (UNICODE_BY_ENCODING.has(ccsid)) {
+    const bigEndian = (encoding & MQENC_INTEGER_MASK) === MQENC_INTEGER_NORMAL;
+    return new TextDecoder(bigEndian ? 'utf-16be' : 'utf-16le').decode(bytes);
+  }
+  return canDecode(ccsid) ? decode(bytes, ccsid) : decodeLatin1(bytes);
+}
+
+/** One character per byte for IDs and the hex view; anything that does not print is a dot (MSG-031). */
+export function decodeForDisplay(bytes: Uint8Array, ccsid: number): string {
+  return decode(bytes, ccsid).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\ufffd]/gu, '.');
+}
+
 export function canDecode(ccsid: number): boolean {
   const cp = ccsidToCodePage(ccsid);
-  return LATIN1_CODE_PAGES.has(cp) || ASCII_CODE_PAGES.has(cp) || CODE_PAGE_TO_LABEL.has(cp);
+  return ccsid in EBCDIC_TABLES || ccsid in DOS_TABLES || LATIN1_CODE_PAGES.has(cp) || ASCII_CODE_PAGES.has(cp) || CODE_PAGE_TO_LABEL.has(cp);
 }
 
 /** Decodes bytes written in the given IBM CCSID. */
 export function decode(bytes: Uint8Array, ccsid: number): string {
+  const table = EBCDIC_TABLES[ccsid] ?? DOS_TABLES[ccsid];
+  if (table !== undefined) return decodeSingleByte(bytes, table);
   const cp = ccsidToCodePage(ccsid);
   if (LATIN1_CODE_PAGES.has(cp) || ASCII_CODE_PAGES.has(cp)) return decodeLatin1(bytes);
   const label = CODE_PAGE_TO_LABEL.get(cp);
@@ -72,7 +109,7 @@ export function decode(bytes: Uint8Array, ccsid: number): string {
 /** CCSID used for everything v2 writes itself (PCF requests, MQMD of admin messages). */
 export const UTF8_CCSID = 1208;
 
-/** Encodes text as UTF-8 (CCSID 1208). Other target CCSIDs are converted by the queue manager. */
+/** Encodes text as UTF-8 (CCSID 1208). */
 export function encodeUtf8(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }

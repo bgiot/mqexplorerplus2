@@ -1,0 +1,52 @@
+/**
+ * CSV files being written (MSG-045). The page asks for a file, sends the messages in chunks, then finishes. The
+ * path comes from the native dialog and stays in main: the page only gets an id and the file name.
+ */
+import { randomUUID } from 'node:crypto';
+import { open, rename, rm, type FileHandle } from 'node:fs/promises';
+import { basename } from 'node:path';
+
+interface CsvExport {
+  path: string;
+  /** Written next to the destination, so an existing file is only replaced by a complete one. */
+  part: string;
+  file: FileHandle;
+  includeHex: boolean;
+}
+
+export class CsvExports {
+  private readonly open = new Map<string, CsvExport>();
+
+  async start(path: string, includeHex: boolean, header: string): Promise<{ exportId: string; name: string }> {
+    const exportId = randomUUID();
+    const part = `${path}.${exportId.slice(0, 8)}.part`;
+    const file = await open(part, 'wx');
+    this.open.set(exportId, { path, part, file, includeHex });
+    await file.write(header);
+    return { exportId, name: basename(path) };
+  }
+
+  includesHex(exportId: string): boolean | undefined {
+    return this.open.get(exportId)?.includeHex;
+  }
+
+  async append(exportId: string, text: string): Promise<void> {
+    const e = this.open.get(exportId);
+    if (!e) throw new Error('This export has ended');
+    await e.file.write(text);
+  }
+
+  /** Puts the file in place, or removes what was written. */
+  async finish(exportId: string, save: boolean): Promise<void> {
+    const e = this.open.get(exportId);
+    if (!e) return;
+    this.open.delete(exportId);
+    await e.file.close();
+    if (save) await rename(e.part, e.path);
+    else await rm(e.part, { force: true });
+  }
+
+  async abandonAll(): Promise<void> {
+    await Promise.allSettled([...this.open.keys()].map((id) => this.finish(id, false)));
+  }
+}

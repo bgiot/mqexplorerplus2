@@ -1,5 +1,5 @@
 /** Columns and filters of the Queues, Channels and Listeners tabs (spec 04 §2 to §4). */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   includeSystemByDefault,
   isDepthOverThreshold,
@@ -23,6 +23,7 @@ import {
 import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types.ts';
 import type { Column } from './DataGrid.tsx';
 import { Check, Choice, ObjectTab, type TabProps } from './ObjectTab.tsx';
+import { PutDialog } from './PutDialog.tsx';
 
 const QUEUE_TYPES: Record<QueueType, string> = {
   local: 'Local',
@@ -163,14 +164,26 @@ const LISTENER_COLUMNS: Column<ListenerRow>[] = [
   { key: 'status', label: 'Status', width: 120, value: (r) => r.status && LISTENER_STATUSES[r.status] },
 ];
 
-export function ExplorerTab({ kind, doc, ...rest }: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings } & Omit<TabProps, 'connectionId'>) {
+/** Messages can be browsed on local queues, and through an alias. */
+const canBrowse = (q: QueueRow) => !q.deleted && (q.type === 'local' || q.type === 'transmission' || q.type === 'alias');
+
+const canPut = (q: QueueRow | undefined): q is QueueRow => q !== undefined && !q.deleted && q.type !== 'model' && q.type !== undefined;
+
+export function ExplorerTab({
+  kind,
+  doc,
+  onBrowse,
+  ...rest
+}: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings; onBrowse: (queue: string) => void } & Omit<TabProps, 'connectionId'>) {
   const threshold = rest.settings.depthWarningThreshold;
   const queues = useMemo(() => queueColumns(threshold), [threshold]);
-  const common = { connectionId: doc.connectionId, ...rest };
+  const [putTo, setPutTo] = useState<{ queue: string; refresh: (names: string[]) => void } | undefined>();
+  const common = { connectionId: doc.connectionId, ...rest, blocked: rest.blocked || putTo !== undefined };
   const base = { nameContains: '', includeSystem: includeSystemByDefault(doc.filter) };
   switch (kind) {
     case 'queues':
       return (
+        <>
         <ObjectTab<'queues', QueueCriteria>
           {...common}
           kind="queues"
@@ -178,6 +191,25 @@ export function ExplorerTab({ kind, doc, ...rest }: { kind: ObjectKind; doc: Que
           initialCriteria={{ ...base, type: 'any', get: 'any', put: 'any', withMessagesOnly: false }}
           matches={matchesQueue}
           columns={queues}
+          onOpen={(q) => canBrowse(q) && onBrowse(q.name)}
+          actions={(selected, refresh) => {
+            const queuesToBrowse = selected.filter(canBrowse);
+            const target = selected.length === 1 ? selected[0] : undefined;
+            return (
+              <>
+              <button
+                disabled={queuesToBrowse.length === 0 || rest.lost}
+                title="Show the messages of the selected queues (or double-click a queue)"
+                onClick={() => queuesToBrowse.forEach((q) => onBrowse(q.name))}
+              >
+                Browse
+              </button>
+              <button disabled={!canPut(target) || rest.lost} title="Put a message to the selected queue" onClick={() => target && setPutTo({ queue: target.name, refresh })}>
+                Put message…
+              </button>
+              </>
+            );
+          }}
           filters={(c, change) => (
             <>
               <Choice label="Type" value={c.type} options={withAny(QUEUE_TYPES)} onChange={(type) => change({ type })} />
@@ -187,6 +219,19 @@ export function ExplorerTab({ kind, doc, ...rest }: { kind: ObjectKind; doc: Que
             </>
           )}
         />
+        {putTo && (
+          <PutDialog
+            connectionId={doc.connectionId}
+            queue={putTo.queue}
+            defaultCcsid={doc.info.ccsid}
+            settings={rest.settings}
+            onClose={(changed) => {
+              setPutTo(undefined);
+              if (changed) putTo.refresh([putTo.queue]);
+            }}
+          />
+        )}
+        </>
       );
     case 'channels':
       return (

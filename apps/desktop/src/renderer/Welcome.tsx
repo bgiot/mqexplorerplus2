@@ -1,10 +1,11 @@
 import { describeRecent } from '../shared/recent.ts';
-import type { AppStatus, MqError, QueueManagerDocument, RecentConnection, Settings } from '../shared/types.ts';
+import type { AppStatus, MqError, OpenTarget, QueueManagerDocument, RecentConnection, Settings } from '../shared/types.ts';
 import { ConnectForm } from './ConnectForm.tsx';
 
 /** What the connect form starts with. A new `key` starts it afresh. */
 export interface FormStart {
   key: number;
+  target?: OpenTarget;
   mode?: 'local' | 'remote';
   recent?: RecentConnection;
   error?: MqError;
@@ -19,6 +20,8 @@ export function Welcome(props: {
   opening: string | undefined;
   onOpenRecent: (recent: RecentConnection) => void;
   onOpened: (doc: QueueManagerDocument) => void;
+  /** Connected to open a queue: an empty name means it is still to be chosen. Returns an error to show. */
+  onOpenQueue: (doc: QueueManagerDocument, queue: string) => Promise<MqError | undefined>;
 }) {
   const { status, settings, recentConnections, start, opening } = props;
   return (
@@ -41,6 +44,7 @@ export function Welcome(props: {
           settings={settings}
           start={start}
           onOpened={props.onOpened}
+          onOpenQueue={props.onOpenQueue}
         />
         {recentConnections.length > 0 && (
           <section className="card recent" aria-labelledby="recent-title">

@@ -36,6 +36,11 @@ function toError(e: unknown, mq: MqIbm | undefined): MqError {
   return plainError('Unexpected error in the MQ worker', e);
 }
 
+function connected(): QueueManagerConnection {
+  if (!connection) throw plainError('Not connected');
+  return connection;
+}
+
 async function handle(request: WorkerRequest): Promise<unknown> {
   switch (request.type) {
     case 'connect': {
@@ -45,17 +50,34 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       return connection.info;
     }
     case 'list': {
-      if (!connection) throw plainError('Not connected');
-      if (request.kind === 'queues') return connection.listQueueNames(request.filter);
-      if (request.kind === 'channels') return connection.listChannelNames(request.filter);
-      return connection.listListenerNames(request.filter);
+      if (request.kind === 'queues') return connected().listQueueNames(request.filter);
+      if (request.kind === 'channels') return connected().listChannelNames(request.filter);
+      return connected().listListenerNames(request.filter);
     }
     case 'describe': {
-      if (!connection) throw plainError('Not connected');
-      if (request.kind === 'queues') return connection.describeQueues(request.names);
-      if (request.kind === 'channels') return connection.describeChannels(request.names);
-      return connection.describeListeners(request.names);
+      if (request.kind === 'queues') return connected().describeQueues(request.names);
+      if (request.kind === 'channels') return connected().describeChannels(request.names);
+      return connected().describeListeners(request.names);
     }
+    case 'startBrowse':
+      return connected().startBrowse(request.request);
+    case 'browseNext':
+      return connected().browseNext(request.browseId, request.max);
+    case 'stopBrowse':
+      await connected().stopBrowse(request.browseId);
+      return null;
+    case 'readMessage':
+      return connected().readMessage(request.queue, request.key, request.maxBytes);
+    case 'readBodies':
+      return connected().readBodies(request.queue, request.keys);
+    case 'matchTexts':
+      return connected().matchTexts(request.queue, request.keys, request.text);
+    case 'putMessages':
+      return connected().putMessages(request.request);
+    case 'deleteMessages':
+      return connected().deleteMessages(request.queue, request.keys);
+    case 'forwardMessages':
+      return connected().forwardMessages(request.queue, request.keys, request.destination);
     case 'disconnect': {
       await connection?.disconnect();
       connection = undefined;

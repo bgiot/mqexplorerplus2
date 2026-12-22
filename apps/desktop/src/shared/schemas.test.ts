@@ -6,6 +6,7 @@ describe('IPC schemas', () => {
     const ok = ConnectRequestSchema.safeParse({
       params: { kind: 'remote', queueManager: 'QM1', host: 'h', port: 1414, channel: 'DEV.APP.SVRCONN', userId: 'app', password: 'x' },
       filter: { kind: 'prefix', prefix: '' },
+      target: 'queueManager',
     });
     expect(ok.success).toBe(true);
   });
@@ -16,7 +17,7 @@ describe('IPC schemas', () => {
     [{ kind: 'remote', queueManager: 'QM1', host: 'h', port: 1414, channel: 'C'.repeat(21) }, 'channel too long'],
     [{ kind: 'other', queueManager: 'QM1' }, 'unknown kind'],
   ] as [unknown, string][])('rejects %j (%s)', (params) => {
-    expect(ConnectRequestSchema.safeParse({ params, filter: { kind: 'prefix', prefix: '' } }).success).toBe(false);
+    expect(ConnectRequestSchema.safeParse({ params, filter: { kind: 'prefix', prefix: '' }, target: 'queueManager' }).success).toBe(false);
   });
 
   it('rejects an empty static list (CON-011)', () => {

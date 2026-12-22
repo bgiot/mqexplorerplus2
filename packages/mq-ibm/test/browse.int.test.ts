@@ -1,0 +1,130 @@
+/** Browsing against the developer container. Test messages expire after a minute, so nothing needs cleaning up. */
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { BrowseChunk, BrowseRequest, MessageSummary } from '@mqx/mq-core';
+import { IbmQueueManagerConnection } from '../src/index.ts';
+import { close, connect, disconnect, get, MQC, mq, open, put, type HConn } from '../src/mqi.ts';
+
+const host = process.env['MQX_IT_HOST'];
+const queue = 'DEV.QUEUE.2';
+const marker = randomUUID();
+
+describe.runIf(host)('browsing', () => {
+  let qm: IbmQueueManagerConnection;
+  let raw: HConn;
+
+  function send(body: Buffer, set: Partial<mq.MQMD> = {}): Buffer {
+    const od = new mq.MQOD();
+    od.ObjectName = queue;
+    const hObj = open(raw, od, MQC.MQOO_OUTPUT);
+    const md = Object.assign(new mq.MQMD(), { Format: MQC.MQFMT_STRING, CodedCharSetId: 1208, Priority: 4, Expiry: 600 }, set);
+    const pmo = new mq.MQPMO();
+    pmo.Options = MQC.MQPMO_NEW_MSG_ID | MQC.MQPMO_NO_SYNCPOINT;
+    put(hObj, md, pmo, body);
+    close(hObj);
+    return Buffer.from(md.MsgId);
+  }
+
+  function remove(msgId: Buffer): void {
+    const od = new mq.MQOD();
+    od.ObjectName = queue;
+    const hObj = open(raw, od, MQC.MQOO_INPUT_SHARED);
+    const md = new mq.MQMD();
+    md.MsgId = msgId;
+    const gmo = new mq.MQGMO();
+    gmo.Options = MQC.MQGMO_NO_WAIT | MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_ACCEPT_TRUNCATED_MSG;
+    gmo.MatchOptions = MQC.MQMO_MATCH_MSG_ID;
+    get(hObj, md, gmo, Buffer.alloc(0));
+    close(hObj);
+  }
+
+  async function browseAll(request: BrowseRequest, max = 100): Promise<{ messages: MessageSummary[]; chunks: BrowseChunk[] }> {
+    const id = await qm.startBrowse(request);
+    const chunks: BrowseChunk[] = [];
+    do chunks.push(await qm.browseNext(id, max));
+    while (!chunks.at(-1)?.end);
+    return { messages: chunks.flatMap((c) => c.messages), chunks };
+  }
+
+  beforeAll(async () => {
+    const password = process.env['MQX_IT_ADMIN_PASSWORD'] ?? '';
+    const name = process.env['MQX_IT_QM'] ?? 'QM1';
+    qm = await IbmQueueManagerConnection.connect({ kind: 'remote', queueManager: name, host: host ?? '', port: 1414, channel: 'DEV.ADMIN.SVRCONN', userId: 'admin', password });
+    const cno = new mq.MQCNO();
+    cno.Options = MQC.MQCNO_CLIENT_BINDING;
+    const cd = new mq.MQCD();
+    cd.ConnectionName = `${host}(1414)`;
+    cd.ChannelName = 'DEV.ADMIN.SVRCONN';
+    cno.ClientConn = cd;
+    const csp = new mq.MQCSP();
+    csp.UserId = 'admin';
+    csp.Password = password;
+    cno.SecurityParms = csp;
+    raw = connect(name, cno);
+  });
+
+  afterAll(async () => {
+    await qm?.disconnect();
+    if (raw) disconnect(raw);
+  });
+
+  it('finds text far into long messages, and reports the MQMD', async () => {
+    const id = send(Buffer.from(`${'x'.repeat(200_000)} END-${marker}`), { Priority: 7, CorrelId: Buffer.alloc(24, 0xab) });
+    const { messages } = await browseAll({ queue, criteria: { text: `end-${marker}`, priority: 7 } });
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ msgId: id.toString('hex'), correlId: 'ab'.repeat(24), length: 200_041, format: 'MQSTR', priority: 7, ccsid: 1208 });
+    expect(messages[0]?.preview).toBe('x'.repeat(200));
+    expect(Math.abs((messages[0]?.putTime ?? 0) - Date.now())).toBeLessThan(120_000);
+
+    const key = messages[0] ?? { msgId: '', correlId: '' };
+    const whole = await qm.readMessage(queue, key, 10_000_000);
+    expect(whole?.text?.endsWith(marker)).toBe(true);
+    const part = await qm.readMessage(queue, key, 100);
+    expect(part).toMatchObject({ length: 200_041, text: 'x'.repeat(100) });
+    expect(part?.data.byteLength).toBe(100);
+  });
+
+  it('decodes EBCDIC and UTF-16, and never excludes messages without text', async () => {
+    const from = Date.now() - 5000;
+    const ids = [
+      send(Buffer.from([0xc8, 0x85, 0x93, 0x93, 0x96]), { CodedCharSetId: 500 }),
+      send(Buffer.from('Hello', 'utf16le'), { CodedCharSetId: 1200, Encoding: 546 }),
+      send(Buffer.from([1, 2, 3]), { Format: MQC.MQFMT_NONE }),
+    ].map((b) => b.toString('hex'));
+    const { messages } = await browseAll({ queue, criteria: { text: '^hello$', from } });
+    const mine = messages.filter((m) => ids.includes(m.msgId));
+    expect(mine.map((m) => m.preview)).toEqual(['Hello', 'Hello', undefined]);
+    expect((await qm.readMessage(queue, mine[2] ?? { msgId: '', correlId: '' }, 100))?.data).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it('finds accented text written in DOS and Windows code pages (MSG-052)', async () => {
+    const from = Date.now() - 5000;
+    const ids = [
+      send(Buffer.from([0x82, 0x74, 0x82]), { CodedCharSetId: 850 }),
+      send(Buffer.from([0x82, 0x74, 0x82]), { CodedCharSetId: 437 }),
+      send(Buffer.from([0xe9, 0x74, 0xe9]), { CodedCharSetId: 5348 }),
+    ].map((b) => b.toString('hex'));
+    const { messages } = await browseAll({ queue, criteria: { text: '^été$', from } });
+    expect(messages.filter((m) => ids.includes(m.msgId)).map((m) => m.preview)).toEqual(['été', 'été', 'été']);
+  });
+
+  it('continues after the last message, and restarts from the top when it is gone (MSG-022)', async () => {
+    const ids = [0, 1, 2, 3].map((n) => send(Buffer.from(`${n} ${marker}`)));
+    const all = (await browseAll({ queue, criteria: {} })).messages;
+    expect(all.map((m) => m.index)).toEqual(all.map((_, i) => i + 1));
+    const second = all.find((m) => m.msgId === ids[1]?.toString('hex'));
+    const rest = await browseAll({ queue, criteria: {}, after: second }, 1); // one message per chunk
+    expect(rest.messages).toEqual(all.slice(second?.index));
+    expect(rest.chunks[0]?.restarted).toBe(false);
+
+    remove(ids[1] ?? Buffer.alloc(24));
+    const again = await browseAll({ queue, criteria: {}, after: second });
+    expect(again.chunks[0]?.restarted).toBe(true);
+    expect(again.messages[0]?.index).toBe(1);
+    expect(await qm.readMessage(queue, second ?? { msgId: '', correlId: '' }, 100)).toBeNull();
+  });
+
+  it('reports a queue that cannot be browsed', async () => {
+    await expect(qm.startBrowse({ queue: 'NO.SUCH.QUEUE', criteria: {} })).rejects.toMatchObject({ error: { reasonCode: 2085, details: { Queue: 'NO.SUCH.QUEUE' } } });
+  });
+});

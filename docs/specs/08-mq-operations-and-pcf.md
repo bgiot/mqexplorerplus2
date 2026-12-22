@@ -102,13 +102,13 @@ This spec pins down the exact MQI/PCF behaviour of v1 so that `packages/mq-ibm` 
 - **MQO-052 [P]** End of response: distributed → `MQCFH.Control == MQCFC_LAST`; z/OS → track `MQBACF_RESPONSE_SET` / `MQBACF_RESPONSE_ID` sets, finished when every response set has sent its last message.
 - **MQO-053 [P]** Any reply with `CompCode != MQCC_OK` raises an error with that `CompCode`/`Reason` (PCF reason codes `MQRCCF_*`).
 - **MQO-054 [C]** v1 opens and closes the reply queue for every command. v2 SHOULD open one reply queue per connection and reuse it (fewer temporary queues on busy QMs).
-- **MQO-057 [N]** Least privilege: v2 opens every object with only the options it uses (for example the reply queue with input options only, no `MQOO_INQUIRE`), so the authorities a user needs are exactly those the features use. Browsing a queue manager needs: `+connect +inq +dsp` on the queue manager, `+put` on the command queue, `+get` on `SYSTEM.DEFAULT.MODEL.QUEUE`, and `+dsp` on the objects listed (checked by P-02).
+- **MQO-057 [N]** Least privilege: v2 opens every object with only the options it uses (for example the reply queue with input options only, no `MQOO_INQUIRE`), so the authorities a user needs are exactly those the features use. For messages: `+browse` to browse and export, `+put` to put, `+get` to delete, and both `+get` on the source and `+put` on the destination to forward. Browsing a queue manager needs: `+connect +inq +dsp` on the queue manager, `+put` on the command queue, `+get` on `SYSTEM.DEFAULT.MODEL.QUEUE`, and `+dsp` on the objects listed (checked by P-02).
 - **MQO-055 [P]** Calls on one connection are serialised (v1 uses a lock); in v2 the worker processes one MQ call at a time per connection.
 - **MQO-056 [P]** PCF structures to implement: `MQCFH`, `MQCFIN`, `MQCFIL`, `MQCFST`, `MQCFSL`, `MQCFBS` (read and write), with the queue manager's encoding and CCSID.
 
 ## 5. CCSID → encoding table
 
-- **MQO-060 [P]** Port v1 `WsUtils.GetEncoding` exactly. IBM CCSIDs are mapped to Windows code page numbers before decoding; unmapped CCSIDs are used as code page numbers directly.
+- **MQO-060 [P]** Port v1 `WsUtils.GetEncoding` exactly. IBM CCSIDs are mapped to Windows code page numbers before decoding; unmapped CCSIDs are used as code page numbers directly. v2 adds IBM's numbers for the euro versions of the Windows code pages (5346–5354) and for 1363 and 1370 **[N]**.
 
 | CCSID | Code page |
 |---|---|

@@ -47,13 +47,25 @@ export function installMenu(options: {
           label: 'Open Local Queue Manager…',
           accelerator: 'CmdOrCtrl+O',
           enabled: options.canLocal, // UI-011
-          click: () => send({ type: 'open', mode: 'local' }),
+          click: () => send({ type: 'open', target: 'queueManager', mode: 'local' }),
         },
         {
           label: 'Open Remote Queue Manager…',
           accelerator: 'CmdOrCtrl+Shift+O',
           enabled: options.canRemote,
-          click: () => send({ type: 'open', mode: 'remote' }),
+          click: () => send({ type: 'open', target: 'queueManager', mode: 'remote' }),
+        },
+        {
+          label: 'Open Local Queue…',
+          accelerator: mac ? 'Cmd+Shift+L' : 'Ctrl+Q',
+          enabled: options.canLocal,
+          click: () => send({ type: 'open', target: 'queue', mode: 'local' }),
+        },
+        {
+          label: 'Open Remote Queue…',
+          accelerator: mac ? 'Cmd+Shift+R' : 'Ctrl+Shift+Q',
+          enabled: options.canRemote,
+          click: () => send({ type: 'open', target: 'queue', mode: 'remote' }),
         },
         {
           label: 'Recent Connections',

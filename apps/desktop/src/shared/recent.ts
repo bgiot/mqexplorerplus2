@@ -2,7 +2,8 @@
 import { filterId, type ConnectionParams, type ObjectNameFilter } from '@mqx/mq-core';
 import type { ConnectRequest, RecentConnection } from './types.ts';
 
-export function toRecent(request: ConnectRequest, id: string, now: Date): RecentConnection {
+/** `queue` makes it an entry for that queue instead of the queue manager. */
+export function toRecent(request: Pick<ConnectRequest, 'params' | 'filter'>, id: string, now: Date, queue?: string): RecentConnection {
   const { params, filter } = request;
   const common = {
     id,
@@ -10,11 +11,11 @@ export function toRecent(request: ConnectRequest, id: string, now: Date): Recent
     filter: filter.kind === 'prefix' ? { prefix: filter.prefix } : { queues: [...filter.names] },
     lastUsed: now.toISOString(),
   };
-  if (params.kind === 'local') return { ...common, kind: 'localManager' };
+  if (params.kind === 'local') return { ...common, ...(queue === undefined ? { kind: 'localManager' } : { kind: 'localQueue', queue }) };
   // Fields are copied one by one, so the password can never end up in the file.
   return {
     ...common,
-    kind: 'remoteManager',
+    ...(queue === undefined ? { kind: 'remoteManager' } : { kind: 'remoteQueue', queue }),
     host: params.host,
     port: params.port,
     channel: params.channel,
@@ -28,7 +29,7 @@ export function recentFilter(r: RecentConnection): ObjectNameFilter {
 
 /** Connection of a recent entry, without a password. */
 export function recentParams(r: RecentConnection): ConnectionParams {
-  if (r.kind === 'localManager') return { kind: 'local', queueManager: r.queueManager };
+  if (!('host' in r)) return { kind: 'local', queueManager: r.queueManager };
   return {
     kind: 'remote',
     queueManager: r.queueManager,
@@ -39,9 +40,11 @@ export function recentParams(r: RecentConnection): ConnectionParams {
   };
 }
 
+export const recentQueue = (r: RecentConnection): string | undefined => ('queue' in r ? r.queue : undefined);
+
 function identity(r: RecentConnection): string {
-  const remote = r.kind === 'remoteManager' ? [r.host, r.port, r.channel, r.userId ?? ''] : [];
-  return JSON.stringify([r.kind, r.queueManager, filterId(recentFilter(r)), ...remote]);
+  const remote = 'host' in r ? [r.host, r.port, r.channel, r.userId ?? ''] : [];
+  return JSON.stringify([r.kind, recentQueue(r) ?? '', r.queueManager, filterId(recentFilter(r)), ...remote]);
 }
 
 /** Most recent first, without duplicates, at most `max` entries. */
@@ -53,7 +56,8 @@ export function addRecent(list: readonly RecentConnection[], entry: RecentConnec
 /** Texts for the Welcome list and the menu. */
 export function describeRecent(r: RecentConnection): { title: string; detail: string } {
   const suffix = 'queues' in r.filter ? ` (${r.filter.queues.length} queues)` : r.filter.prefix ? ` (${r.filter.prefix}*)` : '';
-  const title = (r.queueManager || 'Default queue manager') + suffix;
-  if (r.kind === 'localManager') return { title, detail: 'Local' };
+  const queue = recentQueue(r);
+  const title = (queue === undefined ? '' : `${queue}@`) + (r.queueManager || 'Default queue manager') + suffix;
+  if (!('host' in r)) return { title, detail: 'Local' };
   return { title, detail: `${r.userId ? `${r.userId}@` : ''}${r.host}:${r.port}/${r.channel}` };
 }

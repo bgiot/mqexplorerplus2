@@ -27,9 +27,9 @@
 | Q-06 | Opt-in crash reporting? | Proposal: none in 2.0 |
 | Q-07 | React component library | Candidates: Fluent UI, Mantine, Radix + own styles. Needs: data grid, tree, tabs, dialogs, dark mode |
 | Q-08 | Keep the unused "Multi-Thread" browse toggle? | Proposal: drop (MSG-029) |
-| Q-09 | CSV export with nothing selected: all shown messages or disabled? | v1: selected only. Proposal: selected, or all shown when none selected, with the count in the dialog |
+| Q-09 | CSV export with nothing selected: all shown messages or disabled? | v1: selected only. **Built as proposed in M2**: selected, or all shown when none selected, with the count in the dialog |
 | Q-10 | Double-byte EBCDIC (930, 939, 1390, …) support | Proposal: later, on demand |
-| Q-11 | Allow priority 0 in the put dialog? | MQ allows 0–9; v1 settings allow 0, dialog 1–9. Proposal: 0–9 |
+| Q-11 | Allow priority 0 in the put dialog? | MQ allows 0–9; v1 settings allow 0, dialog 1–9. **Built as proposed in M2**: 0–9 |
 | Q-12 | `dmpmqmsg` property records in dump files | Collect sample files; proposal: preserve them on load when properties are supported, skip with a warning before that |
 | Q-13 | Byte-level parser for binary/EBCDIC records | Proposal: after 2.0 |
 | Q-14 | Languages besides English | Proposal: French after 2.0 |

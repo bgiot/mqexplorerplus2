@@ -70,6 +70,22 @@ export function put(hObj: HObj, md: mq.MQMD, pmo: mq.MQPMO, data: Buffer): void 
   if (error) throw error;
 }
 
+export function commit(hConn: HConn): void {
+  let error: mq.MQError | null = null;
+  mq.Cmit(hConn, (err) => {
+    error = err;
+  });
+  if (error) throw error;
+}
+
+export function back(hConn: HConn): void {
+  let error: mq.MQError | null = null;
+  mq.Back(hConn, (err) => {
+    error = err;
+  });
+  if (error) throw error;
+}
+
 export interface GetResult {
   /** Bytes of message data returned. */
   length: number;

@@ -14,7 +14,7 @@ function restrict(...groups) {
 }
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/out/**', '**/dist/**', '**/coverage/**', 'apps/desktop/resources/**'] },
+  { ignores: ['**/node_modules/**', '**/out/**', '**/dist/**', '**/coverage/**', '**/test-results/**', 'apps/desktop/resources/**'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

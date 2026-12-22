@@ -49,4 +49,19 @@ export {
   type QueueCriteria,
   type SortValue,
 } from './object-filters.ts';
+export {
+  compileTextCriterion,
+  matchesMqmd,
+  MQFMT_STRING,
+  parsePutTime,
+  previewText,
+  type BrowseChunk,
+  type BrowseRequest,
+  type MessageBody,
+  type MessageCriteria,
+  type MessageKey,
+  type MessagePosition,
+  type MessageSummary,
+  type PutRequest,
+} from './messages.ts';
 export type { QueueManagerConnection } from './queue-manager.ts';

@@ -1,21 +1,25 @@
 import { useState, type FormEvent } from 'react';
-import type { MqError } from '@mqx/mq-core';
-import type { ConnectionParams, ObjectNameFilter, QueueManagerDocument, Settings } from '../shared/types.ts';
+import { NO_FILTER, type MqError } from '@mqx/mq-core';
+import { recentQueue } from '../shared/recent.ts';
+import type { ConnectionParams, ObjectNameFilter, OpenTarget, QueueManagerDocument, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import type { FormStart } from './Welcome.tsx';
 
-/** Open queue manager form, spec 03 §2. `start` fills it in from a recent connection (CON-032). */
+/** Open queue manager or queue form, spec 03 §2 and §3. `start` fills it in from a recent connection (CON-032). */
 export function ConnectForm(props: {
   canRemote: boolean;
   canLocal: boolean;
   settings: Settings;
   start: FormStart;
   onOpened: (d: QueueManagerDocument) => void;
+  onOpenQueue: (d: QueueManagerDocument, queue: string) => Promise<MqError | undefined>;
 }) {
   const { recent } = props.start;
-  const remote = recent?.kind === 'remoteManager' ? recent : undefined;
+  const remote = recent && 'host' in recent ? recent : undefined;
   const wanted = recent ? (remote ? 'remote' : 'local') : props.start.mode;
   const [mode, setMode] = useState<'remote' | 'local'>(wanted ?? (props.canRemote || !props.canLocal ? 'remote' : 'local'));
+  const [target, setTarget] = useState<OpenTarget>(props.start.target ?? (recent && recentQueue(recent) !== undefined ? 'queue' : 'queueManager'));
+  const [queue, setQueue] = useState((recent && recentQueue(recent)) ?? '');
   const [queueManager, setQueueManager] = useState(recent?.queueManager ?? '');
   const [host, setHost] = useState(remote?.host ?? '');
   const [port, setPort] = useState(String(remote?.port ?? props.settings.defaultPort));
@@ -33,7 +37,7 @@ export function ConnectForm(props: {
   const valid =
     (mode === 'local' ? props.canLocal : props.canRemote && queueManager !== '' && host !== '' && channel !== '' &&
       Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535) &&
-    (filterMode === 'prefix' || names.length > 0); // CON-011
+    (target === 'queue' || filterMode === 'prefix' || names.length > 0); // CON-011
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -42,10 +46,17 @@ export function ConnectForm(props: {
       mode === 'local'
         ? { kind: 'local', queueManager }
         : { kind: 'remote', queueManager, host, port: portNumber, channel, ...(userId ? { userId, password } : {}) };
-    const filter: ObjectNameFilter = filterMode === 'prefix' ? { kind: 'prefix', prefix } : { kind: 'static', names };
+    const filter: ObjectNameFilter = target === 'queue' ? NO_FILTER : filterMode === 'prefix' ? { kind: 'prefix', prefix } : { kind: 'static', names };
     setBusy(true);
     setError(undefined);
-    const result = await window.mqx.openQueueManager({ params, filter });
+    const result = await window.mqx.openQueueManager({ params, filter, target });
+    if (result.ok && target === 'queue') {
+      const problem = await props.onOpenQueue(result.value, queue.trim());
+      setBusy(false);
+      setError(problem);
+      if (!problem) setPassword('');
+      return;
+    }
     setBusy(false);
     if (result.ok) {
       setPassword(''); // never kept in the page longer than needed
@@ -57,7 +68,15 @@ export function ConnectForm(props: {
 
   return (
     <form className="card connect" onSubmit={(e) => void submit(e)} aria-busy={busy}>
-      <h2>Open queue manager</h2>
+      <h2>{target === 'queue' ? 'Open queue' : 'Open queue manager'}</h2>
+      <div className="segmented" role="radiogroup" aria-label="What to open">
+        <label>
+          <input type="radio" checked={target === 'queueManager'} onChange={() => setTarget('queueManager')} /> Whole queue manager
+        </label>
+        <label>
+          <input type="radio" checked={target === 'queue'} onChange={() => setTarget('queue')} /> One queue
+        </label>
+      </div>
       <div className="segmented" role="radiogroup" aria-label="Connection type">
         <label>
           <input type="radio" checked={mode === 'remote'} disabled={!props.canRemote} onChange={() => setMode('remote')} /> Remote
@@ -101,6 +120,12 @@ export function ConnectForm(props: {
         </>
       )}
 
+      {target === 'queue' ? (
+        <label>
+          Queue (empty: choose from a list)
+          <input value={queue} onChange={(e) => setQueue(e.target.value)} maxLength={48} />
+        </label>
+      ) : (
       <fieldset>
         <legend>Object filter</legend>
         <label>
@@ -114,6 +139,7 @@ export function ConnectForm(props: {
           <textarea aria-label="Queue names" placeholder="Queue names, comma or line separated" value={staticNames} onChange={(e) => setStaticNames(e.target.value)} rows={3} />
         )}
       </fieldset>
+      )}
 
       <ErrorText error={error} />
       <button type="submit" disabled={!valid || busy}>

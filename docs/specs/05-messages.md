@@ -33,8 +33,8 @@ A **message list document** shows messages of one queue. It is opened from the q
 
 - **MSG-020 [P]** "Browse limit" field, default from settings (500). Browsing opens the queue with `MQOO_BROWSE` and reads with `MQGMO_BROWSE_FIRST` then `MQGMO_BROWSE_NEXT` (no destructive get), stopping at the limit, at the end of the queue (`MQRC_NO_MSG_AVAILABLE`), or on cancel.
 - **MSG-021 [P]** **Search queue from top (F5)**: clears the grid and browses from the first message. When search criteria are set, only matching messages are shown, but the limit counts *every browsed message*, matched or not.
-- **MSG-022 [P]** **Continue search from last found**: positions the browse cursor on the last message in the grid (browse with `MQMO_MATCH_MSG_ID` on its MsgId), then continues with `BROWSE_NEXT`, appending to the grid. If that message no longer exists, browsing restarts from the top.
-- **MSG-023 [P]** **Search in cache (last resultset)**: applies the criteria to the messages already loaded, without reading the queue. The first in-cache search keeps a copy of the full result set; later in-cache searches filter that copy; a new browse discards it. The UI shows that results come from the cache.
+- **MSG-022 [P]** **Continue search from last found**: positions the browse cursor on the last message in the grid (browse with `MQMO_MATCH_MSG_ID` on its MsgId), then continues with `BROWSE_NEXT`, appending to the grid. v2 continues after the last message *read*, matching or not, and matches on MsgId and CorrelId **[C]**. If that message no longer exists, browsing restarts from the top and the grid is emptied first.
+- **MSG-023 [P]** **Search in cache (last resultset)**: applies the criteria to the messages already loaded, without reading the queue. The first in-cache search keeps a copy of the full result set; later in-cache searches filter that copy; a new browse discards it. The UI shows that results come from the cache, with "Show all" to go back. v2 keeps summaries only (ARC-033), so for a text criterion the worker reads just the loaded messages again; one that is no longer on the queue is judged by its preview **[C]**.
 - **MSG-024 [P]** Search criteria (AND):
   - **Text**: regular expression, case-insensitive, matched against the message text. Messages without text (non-`MQSTR` format) are **not** excluded by the text criterion. [P — keep, but the UI must state it]
   - **Priority**: exact value.
@@ -45,51 +45,53 @@ A **message list document** shows messages of one queue. It is opened from the q
 - **MSG-028 [N]** Optional search on hex bytes (`MsgId`, `CorrelId`, body contains hex sequence).
 - **MSG-029 [?]** v1 shows a "Multi-Thread" toggle (setting `browseMultiThread`) that the browse code does not use. v2 drops it unless Q-08 decides otherwise.
 
+- **MSG-019 [C]** Browsing leaves out message properties (`MQGMO_NO_PROPERTIES`), so body, length and format are those the application put, whatever the queue's `PROPCTL`. The Properties tab (MSG-036) will ask for them.
+
 ## 4. Message details viewers
 
 - **MSG-030 [P] Raw**: message text (`MQSTR` only, decoded with the message CCSID, §6). Read-only, searchable (regex highlight), selectable, with **Copy raw data** to clipboard (NUL characters removed).
 - **MSG-031 [P] Hex**: 16 bytes per row: offset, hex bytes, characters in the display code page (CP-1252 or EBCDIC). Non-printable characters shown as `.`.
-- **MSG-032 [P] XML**: if the text parses as XML, a formatted, collapsible tree/editor view; otherwise shows `<not_an_xml_structure />`.
-- **MSG-033 [P] Json**: if the text parses as JSON, a collapsible tree with type colouring and array lengths; otherwise empty.
+- **MSG-032 [P] XML**: if the text parses as XML, a formatted, collapsible tree/editor view; otherwise says that the text is not valid XML **[C]** (v1 showed `<not_an_xml_structure />`).
+- **MSG-033 [P] Json**: if the text parses as JSON, a collapsible tree with type colouring and array lengths; otherwise says that the text is not valid JSON **[C]**.
 - **MSG-034 [P] Parser**: result of the loaded parser definition applied to the message text (spec 07). Shows the definition file name and a Load… action.
-- **MSG-035 [C]** Viewers load the full body on demand (ARC-033); bodies over a configurable size (default 10 MiB) show a warning and the first part only, with "load all".
+- **MSG-035 [C]** Viewers load the full body on demand (ARC-033); bodies over 1 MiB show a warning and the first part only, with "load all". Making the size a setting is optional. The raw view draws at most 2 MiB of text; copying takes everything loaded.
 - **MSG-036 [N]** A **Properties** tab shows the full MQMD and message properties (MQRFH2 / named properties retrieved with `MQGMO_PROPERTIES_IN_HANDLE`). v1 did not show them.
 
 ## 5. Message actions
 
 | Action | Targets | Behaviour |
 |---|---|---|
-| Delete… | Selected messages | Confirm "You are going to delete N message(s). Are you sure?". Open with `MQOO_INPUT_SHARED`, destructive get with `MQMO_MATCH_MSG_ID` per message, no syncpoint. Messages already gone (`2033`) are skipped silently. Then refresh **[P]** |
-| Forward… | Selected messages | Pick destination queue (CON-024, same queue manager connection). Get each message under syncpoint by MsgId and put it under syncpoint to the destination; commit at the end; on any error roll back both. Messages already gone are skipped. Then refresh **[P]** |
+| Delete… | Selected messages | Confirm "You are going to delete N message(s). Are you sure?". Open with `MQOO_INPUT_SHARED`, destructive get with `MQMO_MATCH_MSG_ID` and `MQMO_MATCH_CORREL_ID` per message, no syncpoint. The dialog shows progress and can be cancelled between chunks of 100. Messages already gone (`2033`) are skipped silently. Then refresh **[P]** |
+| Forward… | Selected messages | Pick destination queue (CON-024, same queue manager connection). Get each message under syncpoint by MsgId and put it under syncpoint to the destination; commit at the end; on any error roll back both. Messages already gone are skipped. IDs, priority, persistence and message properties stay; put date and user are new, as in v1. If the connection is lost during the commit, the outcome is unknown and the error says so **[C]**. Then refresh **[P]** |
 | Export… | Selected messages | CSV export (§5.1) **[P]** |
 | Put Message… | Queue | Put dialog (§7) **[P]** |
 | Clear (Delete Command) / Clear (Truncate Command) | Queue | As EXP-025, confirmation "You are going to empty the queue (<action>). Are you sure?" **[P]** |
 | Get Allow / Get Inhibit / Put Allow / Put Inhibit | Queue | As in spec 04 **[P]** |
 | Unload… / Load… | Queue | Dump (spec 06) **[P]** |
 
-- **MSG-040 [P]** Forward to a queue on another queue manager: v1 supports committing both connections (not atomic across queue managers). v2 keeps it and warns that it is not atomic.
+- **MSG-040 [P]** Forward to a queue on another queue manager: v1 supports committing both connections (not atomic across queue managers). The v1 screens never offered it, and v2 does not either: only queues of the same queue manager can be chosen, which includes remote queue definitions.
 - **MSG-041 [N]** Forward option "copy" (browse + put, leave original) in addition to move.
 
 ### 5.1 CSV export
 
-- **MSG-045 [P]** Dialog: destination file (`.csv`), "include hex data". Exports the selected messages (or all shown if none selected — confirm with Q-09; v1 exports the selected ones).
-- **MSG-046 [P]** Format: UTF-8 with BOM, comma separated, every value in double quotes, quotes doubled. Header row `PutTimestamp,Format,Priority,Length,Data` plus `CCSID,Encoding,Hex` when hex is included. `PutTimestamp` format `yyyy-MM-dd-HH.mm.ss.ffffff` (local time). `Data` is the message text (empty for non-text). `Hex` is the full body in upper-case hex.
+- **MSG-045 [P]** Dialog: destination file (`.csv`), "include hex data". Exports the selected messages, or all shown if none is selected (Q-09); the dialog says which and how many. The file is written under a temporary name and put in place when complete, so a cancelled export never damages an existing file **[C]**. Messages no longer on the queue are left out and counted.
+- **MSG-046 [P]** Format: UTF-8 with BOM, comma separated, every value in double quotes, quotes doubled, lines ending in CR LF. Header row, quoted as well: `PutTimestamp,Format,Priority,Length,Data` plus `CCSID,Encoding,Hex` when hex is included. `PutTimestamp` format `yyyy-MM-dd-HH.mm.ss.ffffff` (local time). `Data` is the message text (empty for non-text). `Hex` is the full body in upper-case hex.
 - **MSG-047 [P]** On success: message "File '<name>' generated."
 
 ## 6. Character sets
 
-- **MSG-050 [P]** Message text decoding uses the MQMD CCSID, mapped to a JS decoder through a CCSID table (port of v1 `WsUtils.GetEncoding`, spec 08 §5). If decoding fails, fall back to Latin-1 decoding of the bytes.
+- **MSG-050 [P]** Message text decoding uses the MQMD CCSID, mapped to a JS decoder through a CCSID table (port of v1 `WsUtils.GetEncoding`, spec 08 §5). If decoding fails, fall back to Latin-1 decoding of the bytes. For CCSIDs 1200, 13488 and 17584 the byte order comes from the MQMD Encoding, as MQ itself does **[C]**.
 - **MSG-051 [P]** Display code page selector for IDs and hex character column: **CP-1252** or **EBCDIC** (v1 used code page 500 for display; v2 uses the "EBCDIC code page" setting, default `CP500`).
-- **MSG-052 [N]** The codepages package MUST include at least EBCDIC 037, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1047, 1140–1149, plus all single-byte Windows/ISO code pages and UTF-8/UTF-16. Double-byte EBCDIC is optional (Q-10).
+- **MSG-052 [N]** The codepages package MUST include at least EBCDIC 037, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1047, 1140–1149, the DOS code pages that Windows queue managers use by default (437, 850, 858, 852, 866 and others), all single-byte Windows/ISO code pages including IBM's euro numbers for them (5346–5354), Chinese 936/950, and UTF-8/UTF-16. Double-byte EBCDIC is optional (Q-10). The tables are generated from glibc by `scripts/gen-single-byte-tables.sh`; it has none for CCSID 838 (Thai), which is shown as Latin-1.
 
 ## 7. Put message dialog
 
 - **MSG-060 [P]** Shows the destination queue. Modes: **Single message** or **From text file**.
 - **MSG-061 [P]** Single: content (multi-line text, required, non-empty).
-- **MSG-062 [P]** From text file: file picker (`.txt`); the file is read and validated, showing the number of lines; **each line becomes one message**; option "skip blank lines". An unreadable file shows "We encountered an error reading the file!".
-- **MSG-063 [P]** Properties: priority (required, 1–9 [P: v1 range], default = "put priority" setting, 5), CCSID (required, default = queue manager CCSID), "set correlation ID" with a 48-hex-digit value (24 bytes), generated automatically when checked and empty (16 random bytes + first 8 repeated).
-- **MSG-064 [P]** Messages are put with format `MQSTR`, the given priority and CCSID; text encoded with that CCSID. If a group ID is set, `MsgSeqNumber` is the logical sequence number, incremented per line in file mode (internal API, not shown in v1 UI).
+- **MSG-062 [P]** From text file: file picker (`.txt`); the file is read and validated, showing the number of lines; **each line becomes one message**; option "skip blank lines". The file is read as UTF-8 or UTF-16, else as windows-1252, up to 50 MiB. An unreadable file shows "We encountered an error reading the file!".
+- **MSG-063 [P]** Properties: priority (required, 0–9 (MSG-066), default = "put priority" setting, 5), CCSID (required, default = queue manager CCSID), "set correlation ID" with a 48-hex-digit value (24 bytes), generated automatically when checked and empty (16 random bytes + first 8 repeated).
+- **MSG-064 [P]** Messages are put with format `MQSTR`, the given priority and CCSID; text encoded with that CCSID. When a character does not exist in it, nothing is put and the dialog names the character **[C]**. Messages are put one by one without syncpoint, as in v1; after an error the dialog tells how many were put, and a put is never repeated automatically after a lost connection. If a group ID is set, `MsgSeqNumber` is the logical sequence number, incremented per line in file mode (internal API, not shown in v1 UI).
 - **MSG-065 [P]** "Close after put" option. If unchecked, the dialog stays open and shows "N message put @H:mm:ss".
-- **MSG-066 [C]** Priority 0 SHOULD be allowed (MQ allows 0–9); v1 restricted to 1–9. Decide in Q-11.
+- **MSG-066 [C]** Priority 0 is allowed (MQ allows 0–9); v1 restricted to 1–9 (Q-11).
 - **MSG-067 [N]** Put from file mode "whole file as one message" and binary file put.
 - **MSG-068 [N]** Optional MQMD fields: persistence, expiry, reply-to queue / queue manager, message type, format, and message properties.
