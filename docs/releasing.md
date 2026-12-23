@@ -27,8 +27,16 @@ Check a packaged or installed app (`MQX_E2E_HOST` and `MQX_E2E_ADMIN_PASSWORD` m
 node apps/desktop/scripts/smoke.mjs "<path of the executable>"
 ```
 
-CI does this on every pull request, with the installers of all platforms as artifacts. It makes the installers of a
-platform only when the checks on that platform and the tests against IBM MQ have passed.
+CI does this for a pull request from a branch called `release/<version>`, with the installers of all platforms as
+artifacts. For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
+client, `package.mjs`):
+
+```bash
+gh workflow run CI --ref <branch>
+```
+
+It makes the installers of a platform only when the checks on that platform and
+the tests against IBM MQ have passed.
 
 ## Sign
 
@@ -49,9 +57,8 @@ before buying one, or use a signing service. IBM's programs in the package are l
 
 1. Update Electron and the MQ client (`mq-client.json`) to their latest fixes, and go through Electron's
    [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
-2. In a pull request, set `version` in `apps/desktop/package.json` and write `docs/releases/<version>.md`. If the packages
-   are signed, take the paragraph about that out of the notes.
-   A version with a hyphen, such as `1.0.0-beta.1`, becomes a pre-release on GitHub.
+2. In a pull request from a branch called `release/<version>`, set `version` in `apps/desktop/package.json` and write
+   `docs/releases/<version>.md`. If the packages are signed, take the paragraph about that out of the notes. A version with a hyphen, such as `1.0.0-beta.1`, becomes a pre-release on GitHub.
 3. Try the installers of that pull request (artifacts of its CI run) on Windows, Linux and macOS: install over the previous
    version, connect with a saved password, and connect with TLS.
 4. After merging, tag it:

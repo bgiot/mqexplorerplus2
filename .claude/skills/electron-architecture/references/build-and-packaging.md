@@ -45,4 +45,4 @@ On every pull request:
 3. Integration tests on Linux against the IBM MQ Developer container (spec 11).
 4. Playwright e2e on Linux (under `xvfb-run`).
 5. `pnpm audit` (NFR-020).
-6. Package (unsigned) on each OS to catch packaging breaks early, and check the bundled client version and a connect from the packaged app (NFR-041). Signing runs only on release builds with protected secrets.
+6. Only for a branch `release/<version>` or when started by hand: package (unsigned) on each OS, and check the bundled client version and a connect from the packaged app (NFR-041). Signing runs only on release builds with protected secrets.
