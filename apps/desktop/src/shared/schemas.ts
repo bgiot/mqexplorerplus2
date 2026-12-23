@@ -57,6 +57,7 @@ export const ConnectionIdSchema = z.string().uuid();
 export const ObjectKindSchema = z.enum(['queues', 'channels', 'listeners']);
 /** What the visible document can do. */
 export const ReadAgainSchema = z.array(z.enum(['refresh', 'reload'])).max(2).readonly();
+export const AppProgressSchema = z.union([z.number().min(0).max(1), z.literal('unknown'), z.null()]);
 export const ThemeSchema = z.enum(['system', 'light', 'dark']);
 export const ListObjectsRequestSchema = z.object({ connectionId: ConnectionIdSchema, kind: ObjectKindSchema });
 

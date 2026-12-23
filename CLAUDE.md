@@ -38,13 +38,14 @@ This repository is public: no passwords, host names, email addresses or other pe
 
 ## Decisions about the user interface
 
-- Icons always come with text. An open lock and Start are green, a closed lock and Stop are red, in menus too; the status "Stopped"
-  stays grey.
+- Icons always come with text. An open lock and Start are green, a closed lock, Stop and the status "Stopped" are red, in menus
+  too.
 - The `#` column can be sorted, as in v1.
 - The tab of a queue manager has no header; its details are in the footer. Tooltips there have only a title, plus the full text when
   it is cut off.
 - **Last update** is the first part of the footer, at the same place in every tab.
-- Progress is a thin line under the column headers, and nothing may move when it appears.
+- Progress is a thin line under the column headers, and nothing may move when it appears. After a second it also shows in the tab and
+  on the icon of the app.
 
 ## State (December 2026)
 
@@ -60,8 +61,6 @@ Left before 1.0.0:
 
 Ideas, not decided:
 
-- Progress of long work on the icon of the app (Dock, taskbar), and a spinner in the tab that is working.
-- The full text in the tooltip of cut-off cells that have an icon.
 - No CI for changes to documents only, and a tag made automatically after a release is merged.
 - A fixed macOS version if macOS comes back into CI.
 - A link to the beta in the README of v1.

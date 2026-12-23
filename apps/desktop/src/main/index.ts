@@ -30,6 +30,7 @@ import {
   MatchTextsSchema,
   MAX_PARSER_CHARS,
   OpenedQueueSchema,
+  AppProgressSchema,
   ReadAgainSchema,
   PutMessagesSchema,
   QueueParserRequestSchema,
@@ -58,6 +59,7 @@ import type {
   ParserFile,
   QueueManagerDocument,
   QueueManagerInfo,
+  AppProgress,
   ReadAgain,
   Result,
   Settings,
@@ -658,6 +660,12 @@ async function mayLeave(): Promise<boolean> {
   return response === 0;
 }
 
+/** UI-036. Only Windows can show that the end is not known: elsewhere the bar would look full, so there is none. */
+function showProgress(win: BrowserWindow, progress: AppProgress): void {
+  const unknown = process.platform === 'win32' ? 2 : -1;
+  win.setProgressBar(progress === null ? -1 : progress === 'unknown' ? unknown : progress);
+}
+
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
@@ -687,9 +695,11 @@ function createMainWindow(): BrowserWindow {
     event.preventDefault();
     void mayLeave().then((yes) => {
       if (!yes || win.isDestroyed()) return;
+      showProgress(win, null); // on macOS the icon stays
       win.destroy(); // 'closed' disconnects
     });
   });
+  win.webContents.on('render-process-gone', () => showProgress(win, null));
   win.on('closed', () => {
     unsaved = false;
     // On macOS the app outlives its window; the documents went with the page, so their connections go too.
@@ -737,6 +747,10 @@ app.whenReady().then(() => {
   handle(Channels.setReadAgain, ReadAgainSchema, (can) => {
     readAgain = can;
     enableReadAgain(can);
+    return Promise.resolve({ ok: true, value: null });
+  });
+  handle(Channels.setProgress, AppProgressSchema, (progress) => {
+    if (mainWindow) showProgress(mainWindow, progress);
     return Promise.resolve({ ok: true, value: null });
   });
   handle(Channels.setUnsaved, z.boolean(), (value) => {

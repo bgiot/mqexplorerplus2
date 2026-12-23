@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { SortValue } from '@mqx/mq-core';
 import { ProgressLine, type ProgressInfo } from './progress.tsx';
 
@@ -24,6 +24,12 @@ const ROW_HEIGHT = 28;
 const HEADER_HEIGHT = 30;
 const CHECKBOX_WIDTH = 34;
 const OVERSCAN = 10;
+
+/** What `render` shows can differ from the value, so the tooltip of a cell that is cut off comes from the page. */
+function showCutText({ currentTarget: cell }: PointerEvent<HTMLElement>) {
+  if (cell.scrollWidth > cell.clientWidth) cell.title = cell.textContent ?? '';
+  else cell.removeAttribute('title');
+}
 
 /**
  * Sortable list (UI-050) that renders only the rows in view, so thousands of objects scroll smoothly
@@ -164,7 +170,13 @@ export function DataGrid<R>(props: {
             </div>
             {columns.map((c) => (
               // Long names are cut off: show them in full on hover, unless the row has something to say.
-              <div key={c.key} role="cell" className={c.numeric ? 'numeric' : undefined} title={title || c.render ? undefined : c.value(row)?.toString()}>
+              <div
+                key={c.key}
+                role="cell"
+                className={c.numeric ? 'numeric' : undefined}
+                title={title || c.render ? undefined : c.value(row)?.toString()}
+                onPointerEnter={title || !c.render ? undefined : showCutText}
+              >
                 {c.render ? c.render(row) : c.value(row)}
               </div>
             ))}

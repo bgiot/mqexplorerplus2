@@ -140,6 +140,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'rememberQueue',
     'saveParser',
     'saveSettings',
+    'setProgress',
     'setReadAgain',
     'setUnsaved',
     'startBrowse',
@@ -1129,6 +1130,18 @@ test.describe('against the developer queue manager', () => {
         await expect.poll(() => list.locator('.grid-line progress').getAttribute('value', { timeout: 1000 }), { intervals: [20] }).toMatch(/^[1-9]/u);
         expect(await signalWorkers('SIGSTOP')).toBe(1);
       };
+      // UI-036: what the icon of the app gets.
+      await app.evaluate(({ BrowserWindow }) => {
+        const bars: number[] = [];
+        Object.assign(globalThis, { bars });
+        const win = BrowserWindow.getAllWindows()[0];
+        if (win) win.setProgressBar = (value) => void bars.push(value);
+      });
+      const bars = () => app.evaluate(() => (globalThis as unknown as { bars: number[] }).bars);
+      const tab = page.getByRole('tab', { name: 'MQX.E2E.A@QM1' });
+      const tabWidth = async () => (await tab.boundingBox())?.width;
+      const quietWidth = await tabWidth();
+      await expect(tab).toHaveAttribute('aria-busy', 'false');
       await list.getByLabel('Limit').fill(String(count));
       // Nothing in the footer or above the list may move while the numbers grow.
       await page.evaluate(() => {
@@ -1146,12 +1159,18 @@ test.describe('against the developer queue manager', () => {
       await expect(list.locator('.grid-line progress')).toBeVisible();
       await holdWorker();
       await expect(popup).toContainText(/Browsing messages….*\d+ \/ 1000/u);
+      await expect(tab).toHaveAttribute('aria-busy', 'true');
+      await expect(tab.locator('.icon-working')).toBeVisible();
+      expect(await tabWidth()).toBe(quietWidth);
+      await expect.poll(async () => (await bars()).at(-1)).toBeGreaterThan(0);
       await page.screenshot({ path: 'test-results/progress.png' });
       expect(await page.evaluate(() => [...document.querySelectorAll('.content')].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0]);
       await signalWorkers('SIGCONT');
       await expect(status.locator('.count')).toContainText(`of ${count} selected`, { timeout: 30_000 });
       await expect(popup).toHaveCount(0);
       await expect(status).toHaveAttribute('aria-busy', 'false');
+      await expect(tab).toHaveAttribute('aria-busy', 'false');
+      await expect.poll(async () => (await bars()).at(-1)).toBe(-1);
       expect(await page.evaluate(() => [...(window as unknown as { seenPlaces: Set<string> }).seenPlaces])).toHaveLength(1);
 
       const forward = async (beforeStart?: () => Promise<void>) => {
@@ -1175,6 +1194,11 @@ test.describe('against the developer queue manager', () => {
       const question = page.getByRole('dialog', { name: 'Close MQX.E2E.A@QM1' });
       await expect(question).toContainText('An action is still running');
       await question.getByRole('button', { name: 'Keep open' }).click();
+      // The tab shows that it is working while another one is in front.
+      await page.getByRole('tab', { name: 'QM1', exact: true }).click();
+      await expect(tab.locator('.icon-working')).toBeVisible();
+      await page.screenshot({ path: 'test-results/working-tab.png' });
+      await tab.click();
       await popup.getByRole('button', { name: 'Cancel' }).click();
       await signalWorkers('SIGCONT');
       const notice = list.locator('.job-errors');
@@ -1274,7 +1298,17 @@ test.describe('against the developer queue manager', () => {
       await stop.getByLabel('Mode').selectOption('force');
       await stop.getByRole('button', { name: 'OK' }).click();
       await expect(sender).toContainText('Stopped', { timeout: 10_000 });
-      await expect(sender.locator('.status-off .icon')).toBeVisible(); // UI-070
+      const stopped = sender.locator('.status-bad');
+      await expect(stopped.locator('.icon')).toBeVisible(); // UI-070
+      // A cell with an icon has its text as tooltip only when it is cut off.
+      const cell = sender.getByRole('cell').filter({ hasText: 'Stopped' });
+      await cell.hover();
+      await expect(cell).not.toHaveAttribute('title');
+      await sender.getByRole('cell').nth(1).hover();
+      await cell.evaluate((el) => (el.style.width = '50px'));
+      await cell.hover();
+      await expect(cell).toHaveAttribute('title', 'Stopped');
+      await cell.evaluate((el) => (el.style.width = ''));
       await page.screenshot({ path: 'test-results/channel-status.png' });
       await sender.click({ button: 'right' });
       await expect(menuItem('Start')).toBeVisible();

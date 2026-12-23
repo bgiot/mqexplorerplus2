@@ -29,6 +29,7 @@ const PATHS = {
   warning: 'M8 2.25 14.5 13.5h-13zM8 6.5v3.25M8 11.6h.01',
   busy: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM8 4.75V8l2.25 1.5',
   stopped: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM6 6h4v4H6z',
+  working: 'M8 2a6 6 0 1 1-6 6',
   idle: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM5.5 8h5',
 };
 

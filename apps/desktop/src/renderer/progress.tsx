@@ -1,5 +1,6 @@
 /** Progress (UI-030): a thin line under the headers of the list at once, and a pop-up with the details when it takes long. */
 import { useEffect, useId, useRef, useState } from 'react';
+import { useReportWork } from './tab-work.ts';
 
 const POPUP_DELAY_MS = 1000;
 /** Quick work still shows for this long, so it can be seen. */
@@ -44,6 +45,7 @@ function Bar({ title, done, total }: ProgressInfo) {
 /** Lies over the border of the header, so nothing moves. With `automatic` the user did not start it: no busy cursor. */
 export function ProgressLine(props: { info: ProgressInfo | undefined; automatic?: boolean | undefined; width: number }) {
   const info = useVisibleProgress(props.info);
+  useReportWork(props.automatic ? undefined : props.info);
   if (!info) return null;
   return (
     <div className={props.automatic ? 'grid-line' : 'grid-line working'} style={{ width: props.width }}>

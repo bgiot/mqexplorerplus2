@@ -12,6 +12,7 @@ import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
 import { StartPage, type FormStart } from './StartPage.tsx';
+import { useLongWork } from './tab-work.ts';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
 type OpenDocument = { id: string; title: string } & (
@@ -172,6 +173,9 @@ export function App() {
   const unsaved = documents.some((d) => d.kind === 'parserEditor' && d.changed);
   useEffect(() => void window.mqx.setUnsaved(unsaved), [unsaved]);
 
+  const longWork = useLongWork();
+  useEffect(() => void window.mqx.setProgress(longWork.progress), [longWork.progress]);
+
   const shown = documents.find((d) => d.id === active);
   const shownKind = shown && !lost.has(connectionOf(shown) ?? '') ? shown.kind : undefined;
   useEffect(() => void window.mqx.setReadAgain(shownKind === 'queueManager' ? ['refresh', 'reload'] : shownKind === 'messages' ? ['refresh'] : []), [shownKind]);
@@ -201,8 +205,8 @@ export function App() {
               if (e.button === 1) askToClose([d]);
             }}
           >
-            <button role="tab" aria-selected={active === d.id} onClick={() => setActive(d.id)}>
-              <Icon name={DOCUMENT_ICONS[d.kind]} />
+            <button role="tab" aria-selected={active === d.id} aria-busy={longWork.tabs.has(d.id)} onClick={() => setActive(d.id)}>
+              <Icon name={longWork.tabs.has(d.id) ? 'working' : DOCUMENT_ICONS[d.kind]} />
               {d.title}
               {isLost(d) ? ' (disconnected)' : ''}
               {d.kind === 'parserEditor' && d.changed ? ' *' : ''}

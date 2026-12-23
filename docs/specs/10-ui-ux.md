@@ -46,6 +46,7 @@
 - **UI-033 [P]** Single errors show a modal error dialog with the MQ details (MQO-070) and a "copy details" button **[N]**.
 - **UI-034 [P]** Confirmations use Yes/No dialogs with the exact texts given in specs 03–05. Destructive buttons are not the default button **[N]**.
 - **UI-035 [P]** Completion messages for file outputs: "File '<name>' generated." with "Open folder" **[N]**.
+- **UI-036 [N]** Work of more than a second also shows outside its document: a turning circle takes the place of the icon in its tab, and the icon of the app has a progress bar, in the Dock on macOS and in the taskbar on Windows (on Linux it depends on the desktop). With several at once, the bar shows their average. When it is not known how much there is to do, only Windows shows a moving bar; elsewhere there is none. Automatic refresh shows neither.
 
 ## 5. Dialogs
 
@@ -69,10 +70,11 @@
 - **UI-051 [P]** Visual highlights: depth over threshold (warning colour), zero values greyed, inhibited get/put highlighted.
 - **UI-052 [N]** Keyboard navigation in grids (arrows, Space toggles selection, Ctrl+A selects all, Delete triggers Delete… in message lists).
 - **UI-053 [N]** Copy selected rows as text/CSV (Ctrl+C).
+- **UI-054 [N]** The tooltip of a cell has its full text; a cell with an icon or other markup has one only when it is cut off.
 
 ## 7. Icons
 
-- **UI-070 [N]** Icons stand next to a text, never instead of it, and only where they help to find something: document tabs, object type tabs, actions on messages and objects, Search from top, Refresh, Reload, the status of channels and listeners, and whether get and put are allowed (green open lock) or inhibited (red closed lock), with the same locks in the menus that change it. Start is green and Stop is red. All/None/Invert have none. Icons take the colour of the text; a status icon has its own shape as well as its own colour (UI-060). They are drawn for this app, so there is no icon package.
+- **UI-070 [N]** Icons stand next to a text, never instead of it, and only where they help to find something: document tabs, object type tabs, actions on messages and objects, Search from top, Refresh, Reload, the status of channels and listeners, and whether get and put are allowed (green open lock) or inhibited (red closed lock), with the same locks in the menus that change it. Start is green and Stop is red, and so is the icon of the status "Stopped". All/None/Invert have none. Icons take the colour of the text; a status icon has its own shape as well as its own colour (UI-060). They are drawn for this app, so there is no icon package.
 
 ## 8. Accessibility
 
