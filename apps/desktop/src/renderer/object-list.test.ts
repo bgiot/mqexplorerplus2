@@ -48,6 +48,17 @@ describe('ObjectList', () => {
     expect(list.getState().rows).toEqual([{ name: 'A', depth: 1 }, { name: 'B', depth: 1, deleted: true }]);
   });
 
+  it('knows whether the timer or the user started the last read', async () => {
+    const { s } = source(['A'], (name) => ({ name }));
+    const list = new ObjectList(s, 'c', 'queues');
+    await list.reload();
+    expect(list.getState().automatic).toBe(false);
+    await list.refresh(['A'], true);
+    expect(list.getState().automatic).toBe(true);
+    await list.refresh(['A']);
+    expect(list.getState().automatic).toBe(false);
+  });
+
   it('drops objects that are gone on reload', async () => {
     const { s } = source(['A', 'B'], (name) => ({ name }));
     const list = new ObjectList(s, 'c', 'queues');

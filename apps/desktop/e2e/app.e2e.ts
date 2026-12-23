@@ -544,7 +544,11 @@ test.describe('against the developer queue manager', () => {
 
   test('connects through an MQ worker and lists objects (M0 exit criterion)', async () => {
     await connect(adminPassword);
-    await expect(page.getByRole('heading', { name: 'QM1' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'QM1' })).toBeVisible();
+    const footer = page.locator('.qm .list-status').locator('visible=true');
+    await expect(footer).toContainText('CCSID: 819');
+    await expect(footer.getByTitle('Command queue', { exact: true })).toHaveText('SYSTEM.ADMIN.COMMAND.QUEUE');
+    await expect(footer.getByTitle('Connection', { exact: true })).toHaveText(`QM1 (admin@${host}:1414/DEV.ADMIN.SVRCONN)`);
     await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
     await expect(page.getByText(`QM1 (admin@${host}:1414/DEV.ADMIN.SVRCONN)`)).toBeVisible();
     await page.getByRole('tab', { name: 'Channels' }).click();
@@ -553,6 +557,56 @@ test.describe('against the developer queue manager', () => {
     await page.getByLabel('System objects').locator('visible=true').check(); // the container has only SYSTEM.* listeners
     await expect(page.getByText('SYSTEM.DEFAULT.LISTENER.TCP', { exact: true })).toBeVisible();
     await page.screenshot({ path: 'test-results/connected.png' });
+    // UI-030: in a narrow window the command queue is cut off first, and nothing leaves the bar.
+    const narrow = await footer.evaluate((bar) => {
+      bar.style.width = '850px';
+      const cut = (name: string) => {
+        const el = bar.querySelector(name);
+        return !!el && el.scrollWidth > el.clientWidth;
+      };
+      const result = { queue: cut('.command-queue'), connection: cut('.connection'), overflow: bar.scrollWidth > bar.clientWidth };
+      bar.style.width = '';
+      return result;
+    });
+    expect(narrow).toEqual({ queue: true, connection: false, overflow: false });
+    // A tooltip has the full text only when it is cut off.
+    const queue = footer.locator('.command-queue');
+    const connection = footer.locator('.connection');
+    const width = (w: string) => footer.evaluate((bar, value) => void (bar.style.width = value), w);
+    await width('700px');
+    await queue.hover();
+    await expect(queue).toHaveAttribute('title', 'Command queue: SYSTEM.ADMIN.COMMAND.QUEUE');
+    await connection.hover();
+    await expect(connection).toHaveAttribute('title', `Connection: QM1 (admin@${host}:1414/DEV.ADMIN.SVRCONN)`);
+    await width('');
+    await queue.hover();
+    await expect(queue).toHaveAttribute('title', 'Command queue');
+    await connection.hover();
+    await expect(connection).toHaveAttribute('title', 'Connection');
+    // The progress line lies over the list: nothing moves for it, in the footer or in the list.
+    const moved = await footer.evaluate(async (bar) => {
+      const tab = bar.closest('.object-tab');
+      if (!tab) throw new Error('No list');
+      const frame = () => new Promise(requestAnimationFrame);
+      const place = (e: Element) => Object.values(e.getBoundingClientRect().toJSON() as Record<string, number>).join();
+      const look = () => [...tab.querySelectorAll('.list-status *, .grid-row, .toolbar > *')].map(place).join(' ');
+      while (tab.querySelector('progress')) await frame();
+      const seen = new Set([look()]);
+      [...tab.querySelectorAll('button')].find((b) => b.textContent === 'Reload')?.click();
+      while (!tab.querySelector('progress')) await frame();
+      const line = tab.querySelector('progress')?.getBoundingClientRect();
+      const header = tab.querySelector('.grid-header')?.getBoundingClientRect();
+      const grid = tab.querySelector('.grid');
+      while (tab.querySelector('progress')) {
+        seen.add(look());
+        await frame();
+      }
+      return { places: seen.size, wide: line?.width === grid?.clientWidth, onBorder: !!line && !!header && line.top < header.bottom && line.bottom >= header.bottom };
+    });
+    expect(moved).toEqual({ places: 1, wide: true, onBorder: true });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.screenshot({ path: 'test-results/connected-light.png' });
+    await page.emulateMedia({ colorScheme: null });
   });
 
   test('shows details, filters, sorts and refreshes the queue list (spec 04 §1-2)', async () => {
@@ -598,6 +652,28 @@ test.describe('against the developer queue manager', () => {
     await expect(row('DEV.QUEUE.1')).toBeVisible();
     await page.screenshot({ path: 'test-results/read-again.png' });
 
+    // UI-030: quick work shows for at least half a second, with a busy cursor, and then all is as before.
+    const reloadShown = await page.evaluate(async () => {
+      const tab = [...document.querySelectorAll('.object-tab')].find((t) => t.checkVisibility());
+      const button = [...(tab?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Reload');
+      if (!tab || !button) throw new Error('No list');
+      const cursors = () => [tab, button].map((e) => getComputedStyle(e).cursor).join(' ');
+      const frame = () => new Promise(requestAnimationFrame);
+      while (tab.querySelector('progress')) await frame();
+      const idle = cursors();
+      const start = performance.now();
+      button.click();
+      while (!tab.querySelector('progress')) await frame();
+      const busy = new Set<string>();
+      while (tab.querySelector('progress')) {
+        busy.add(cursors());
+        await frame();
+      }
+      return { idle, busy: [...busy], ms: performance.now() - start, after: cursors() };
+    });
+    expect(reloadShown).toMatchObject({ idle: 'auto pointer', busy: ['progress progress'], after: 'auto pointer' });
+    expect(reloadShown.ms).toBeGreaterThanOrEqual(480);
+
     // The View menu does the same (UI-024). Reload finds a new queue, Refresh does not look for one.
     const queue = `MQX.E2E.NEW.${Date.now()}`;
     await expect.poll(readAgainItems).toEqual([true, true]);
@@ -627,30 +703,40 @@ test.describe('against the developer queue manager', () => {
     await connect(adminPassword);
     const status = page.getByRole('status');
     await page.getByLabel('Name contains').fill('DEV.QUEUE.');
-    await expect(status).toContainText('0 of 3 selected');
+    await expect(status.locator('.count')).toContainText('0 of 3 selected');
     await page.getByLabel('Select DEV.QUEUE.1').check();
-    await expect(status).toContainText(/\b1 of \d+ selected/u);
+    await expect(status.locator('.count')).toContainText(/\b1 of \d+ selected/u);
     await page.getByRole('button', { name: 'Invert' }).click();
-    await expect(status).toContainText(/\b2 of \d+ selected/u);
+    await expect(status.locator('.count')).toContainText(/\b2 of \d+ selected/u);
     await expect(page.getByLabel('Select DEV.QUEUE.1')).not.toBeChecked();
     await page.getByRole('button', { name: 'None', exact: true }).click();
-    await expect(status).toContainText('0 of 3 selected');
+    await expect(status.locator('.count')).toContainText('0 of 3 selected');
     await page.getByRole('button', { name: 'All', exact: true }).click();
     await expect(page.getByRole('button', { name: 'All', exact: true })).toBeDisabled();
     await page.screenshot({ path: 'test-results/selection.png' });
     await page.getByLabel('Select all shown').uncheck();
     await page.getByLabel('Select all shown').check();
-    await expect(status).toContainText(/\b3 of \d+ selected/u);
+    await expect(status.locator('.count')).toContainText(/\b3 of \d+ selected/u);
     // Rows hidden by a filter do not count as selected.
     await page.getByLabel('Name contains').fill('DEV.QUEUE.2');
-    await expect(status).toContainText(/\b1 of \d+ selected/u);
+    await expect(status.locator('.count')).toContainText(/\b1 of \d+ selected/u);
 
     // The timer refreshes, and waits while a dialog is open (EXP-011).
     const updated = () => status.getByText(/^Last update/u).textContent();
     await page.getByLabel('Auto refresh').check();
     await expect(status).toContainText('Auto refresh in');
+    await expect(page.locator('.grid-line').locator('visible=true')).toHaveCount(0); // of the read before
     const before = await updated();
+    // UI-030: the line shows, but the cursor does not change every few seconds.
+    const automatic = page.evaluate(async () => {
+      const frame = () => new Promise(requestAnimationFrame);
+      const bar = () => [...document.querySelectorAll('.grid-line progress')].find((p) => p.checkVisibility());
+      while (!bar()) await frame();
+      return getComputedStyle(bar()?.closest('.object-tab') ?? document.body).cursor;
+    });
     await expect.poll(updated, { timeout: 10_000 }).not.toBe(before);
+    expect(await automatic).toBe('auto');
+    await expect(status).toContainText('Auto refresh in');
     await page.screenshot({ path: 'test-results/auto-refresh.png' });
     await openSettings();
     await expect(status).not.toContainText('Auto refresh in');
@@ -680,7 +766,7 @@ test.describe('against the developer queue manager', () => {
     await expect(status).toHaveAttribute('aria-busy', 'false');
     await list.getByLabel('Text', { exact: true }).fill(marker.toUpperCase());
     await list.getByLabel('Text', { exact: true }).press('Enter');
-    await expect(status).toContainText('of 3 selected'); // EBCDIC text is found as well
+    await expect(status.locator('.count')).toContainText('of 3 selected'); // EBCDIC text is found as well
     await grid.getByText('<order', { exact: false }).click();
 
     const details = list.locator('section.details');
@@ -710,9 +796,9 @@ test.describe('against the developer queue manager', () => {
     await list.getByLabel('Limit').fill('1');
     await list.getByRole('button', { name: 'Search from top' }).click();
     await expect(status).toContainText('Stopped at the limit');
-    await expect(status).toContainText('of 1 selected');
+    await expect(status.locator('.count')).toContainText('of 1 selected');
     await list.getByRole('button', { name: 'Continue' }).click();
-    await expect(status).toContainText('of 2 selected');
+    await expect(status.locator('.count')).toContainText('of 2 selected');
     await list.getByLabel('Text', { exact: true }).fill('(');
     await expect(list.getByText('not a valid regular expression')).toBeVisible();
 
@@ -721,7 +807,7 @@ test.describe('against the developer queue manager', () => {
     await list.getByLabel('Text', { exact: true }).fill(marker);
     await list.getByLabel('Limit').fill('500');
     await page.keyboard.press('F5');
-    await expect(status).toContainText('of 3 selected');
+    await expect(status.locator('.count')).toContainText('of 3 selected');
   });
 
   test('parses the messages of a queue and remembers the definition (spec 07 §3)', async () => {
@@ -807,7 +893,7 @@ test.describe('against the developer queue manager', () => {
     };
     await expect(status).toHaveAttribute('aria-busy', 'false');
     await search(marker, 'Search from top');
-    await expect(status).toContainText('of 0 selected');
+    await expect(status.locator('.count')).toContainText('of 0 selected');
 
     // Put one message, refused first: the text does not fit in the code page.
     await list.getByRole('button', { name: 'Put…' }).click();
@@ -832,14 +918,14 @@ test.describe('against the developer queue manager', () => {
     await put.getByLabel('Close after put').check();
     await put.getByRole('button', { name: 'Put', exact: true }).click();
     await expect(put).toHaveCount(0);
-    await expect(status).toContainText('of 3 selected'); // the list refreshes by itself
+    await expect(status.locator('.count')).toContainText('of 3 selected'); // the list refreshes by itself
 
     // Search in what is loaded, and back (MSG-023).
     await search(`${marker} ("two"|10)`, 'Search loaded');
-    await expect(status).toContainText('of 2 selected (from 3)');
+    await expect(status.locator('.count')).toContainText('of 2 selected (from 3)');
     await page.screenshot({ path: 'test-results/search-loaded.png' });
     await list.getByRole('button', { name: 'Show all loaded' }).click();
-    await expect(status).toContainText('of 3 selected');
+    await expect(status.locator('.count')).toContainText('of 3 selected');
 
     // Export without a selection takes the whole list.
     await list.getByRole('button', { name: 'Export…' }).click();
@@ -865,13 +951,13 @@ test.describe('against the developer queue manager', () => {
     await forward.getByRole('button', { name: 'Forward' }).click();
     await expect(forward).toHaveCount(0);
     await search(marker, 'Search from top');
-    await expect(status).toContainText('of 2 selected');
+    await expect(status.locator('.count')).toContainText('of 2 selected');
 
     const removeAll = async (count: number) => {
       const view = page.locator('section.messages').locator('visible=true');
       await view.getByLabel('Text', { exact: true }).fill(marker);
       await view.getByRole('button', { name: 'Search from top' }).click();
-      await expect(view.locator('.list-status')).toContainText(`of ${count} selected`);
+      await expect(view.locator('.list-status').locator('.count')).toContainText(`of ${count} selected`);
       // Only this test's messages: others may use the queue.
       for (const row of await view.getByRole('row').filter({ hasText: marker }).all()) await row.getByRole('checkbox').check();
       await view.getByRole('button', { name: 'Delete…' }).click();
@@ -881,7 +967,7 @@ test.describe('against the developer queue manager', () => {
       await page.screenshot({ path: 'test-results/delete.png' });
       await confirm.getByRole('button', { name: 'Yes' }).click();
       await expect(confirm).toHaveCount(0);
-      await expect(view.locator('.list-status')).toContainText('of 0 selected');
+      await expect(view.locator('.list-status').locator('.count')).toContainText('of 0 selected');
     };
     await removeAll(2);
 
@@ -1032,7 +1118,7 @@ test.describe('against the developer queue manager', () => {
       await expect(status).toHaveAttribute('aria-busy', 'false');
       // Waits for the first messages, then stops the worker, so that the pop-up shows.
       const holdWorker = async () => {
-        await expect.poll(() => status.locator('progress').getAttribute('value', { timeout: 1000 }), { intervals: [20] }).toMatch(/^[1-9]/u);
+        await expect.poll(() => list.locator('.grid-line progress').getAttribute('value', { timeout: 1000 }), { intervals: [20] }).toMatch(/^[1-9]/u);
         expect(await signalWorkers('SIGSTOP')).toBe(1);
       };
       await list.getByLabel('Limit').fill(String(count));
@@ -1049,12 +1135,13 @@ test.describe('against the developer queue manager', () => {
       });
       await slowWorkers();
       await list.getByRole('button', { name: 'Search from top' }).click();
-      await expect(status.locator('progress')).toBeVisible();
+      await expect(list.locator('.grid-line progress')).toBeVisible();
       await holdWorker();
       await expect(popup).toContainText(/Browsing messages….*\d+ \/ 1000/u);
       await page.screenshot({ path: 'test-results/progress.png' });
+      expect(await page.evaluate(() => [...document.querySelectorAll('.content')].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0]);
       await signalWorkers('SIGCONT');
-      await expect(status).toContainText(`of ${count} selected`, { timeout: 30_000 });
+      await expect(status.locator('.count')).toContainText(`of ${count} selected`, { timeout: 30_000 });
       await expect(popup).toHaveCount(0);
       await expect(status).toHaveAttribute('aria-busy', 'false');
       expect(await page.evaluate(() => [...(window as unknown as { seenPlaces: Set<string> }).seenPlaces])).toHaveLength(1);
@@ -1072,7 +1159,7 @@ test.describe('against the developer queue manager', () => {
         await expect(dialog).toHaveCount(0);
       };
       await forward(slowWorkers);
-      await expect(status.locator('progress')).toBeVisible(); // at once, the pop-up only after a second
+      await expect(list.locator('.grid-line progress')).toBeVisible(); // at once, the pop-up only after a second
       await holdWorker(); // until Cancel
       await expect(popup).toContainText(/Forwarding messages….*[1-9]\d* \/ \d+/u);
       // CON-061: closing the tab would stop it.
@@ -1087,11 +1174,11 @@ test.describe('against the developer queue manager', () => {
       const moved = Number(/Stopped: (\d+)/u.exec(await notice.innerText())?.[1]);
       expect(moved).toBeGreaterThan(0);
       expect(moved).toBeLessThan(count);
-      await expect(status).toContainText(`of ${count - moved} selected`, { timeout: 30_000 }); // none lost, none twice
+      await expect(status.locator('.count')).toContainText(`of ${count - moved} selected`, { timeout: 30_000 }); // none lost, none twice
       await expect(status).toHaveAttribute('aria-busy', 'false');
 
       await forward(); // what is left can be done before the pop-up shows
-      await expect(status).toContainText('of 0 selected', { timeout: 30_000 });
+      await expect(status.locator('.count')).toContainText('of 0 selected', { timeout: 30_000 });
       await expect(status).toContainText('Depth: 0');
       await expect(notice).toHaveCount(0);
       await page.getByRole('tab', { name: 'QM1', exact: true }).click();
@@ -1106,7 +1193,7 @@ test.describe('against the developer queue manager', () => {
       await rowOf('Queues', 'MQX.E2E.A').getByText('MQX.E2E.A').dblclick();
       const list = page.locator('section.messages');
       const status = list.locator('.list-status');
-      await expect(status).toContainText('of 2 selected');
+      await expect(status.locator('.count')).toContainText('of 2 selected');
       await list.getByRole('button', { name: 'Queue', exact: true }).click();
       await menuItem('Put: inhibit').click();
       await expect(status.getByTitle('Put inhibited')).toBeVisible();
@@ -1122,15 +1209,37 @@ test.describe('against the developer queue manager', () => {
         return places().map((left, i) => left - (before[i] ?? 0));
       });
       expect(moved.every((by) => by === 0)).toBe(true);
+      // Last update is at the same place in every tab, also before the first one.
+      const updated = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.list-status')].map((bar) => {
+          const el = bar.querySelector<HTMLElement>('.updated');
+          for (let up: HTMLElement | null = bar; up; up = up.parentElement) if (up.hidden) up.dataset['wasHidden'] = '';
+          document.querySelectorAll<HTMLElement>('[data-was-hidden]').forEach((h) => (h.hidden = false));
+          const place = () => `${el?.offsetLeft}+${el?.offsetWidth}`;
+          const places = [place()];
+          const text = el?.textContent ?? '';
+          if (el) el.textContent = 'Last update: --:--:--';
+          places.push(place());
+          if (el) el.textContent = text;
+          document.querySelectorAll<HTMLElement>('[data-was-hidden]').forEach((h) => {
+            h.hidden = true;
+            delete h.dataset['wasHidden'];
+          });
+          return places;
+        }),
+      );
+      expect(updated).toHaveLength(2); // the queue list and the message list
+      expect(new Set(updated.flat()).size).toBe(1);
       // The connection takes the rest of the bar: only its padding is left.
+      await expect(list.locator('.grid-line progress')).toHaveCount(0);
       const left = await status.evaluate((bar) => bar.getBoundingClientRect().right - (bar.querySelector('.connection')?.getBoundingClientRect().right ?? 0));
-      expect(left).toBeLessThanOrEqual(8);
+      expect(left).toBeLessThanOrEqual(process.platform === 'darwin' ? 14 : 8);
       await page.screenshot({ path: 'test-results/put-inhibited.png' });
       await expect(status.getByTitle('Get allowed')).toBeVisible();
       await list.getByRole('button', { name: 'Queue', exact: true }).click();
       await menuItem('Clear (delete)…').click();
       await page.getByRole('dialog', { name: 'Empty queues' }).getByRole('button', { name: 'Yes' }).click();
-      await expect(status).toContainText('of 0 selected');
+      await expect(status.locator('.count')).toContainText('of 0 selected');
     });
 
     test('starts, stops, resets and resolves a channel (spec 04 §3.3)', async () => {

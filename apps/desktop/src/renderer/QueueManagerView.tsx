@@ -36,18 +36,12 @@ export function QueueManagerView({
   };
 
   return (
-    <section className="qm" hidden={!visible}>
+    <section className="qm" aria-label={doc.title} hidden={!visible}>
       {lost && (
         <div className="banner warn" role="alert">
           Connection lost. Close this tab and open the queue manager again.
         </div>
       )}
-      <div className="qm-head">
-        <h2>{doc.title}</h2>
-        <span className="muted">
-          CCSID {doc.info.ccsid} · command queue {doc.info.commandInputQueue}
-        </span>
-      </div>
       <div className="subtabs" role="tablist" aria-label="Object types">
         {kinds.map((k) => (
           <button key={k.kind} role="tab" aria-selected={tab === k.kind} onClick={() => show(k.kind)}>

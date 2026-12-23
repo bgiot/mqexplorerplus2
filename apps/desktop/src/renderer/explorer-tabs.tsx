@@ -210,8 +210,8 @@ export function ExplorerTab({
   doc,
   onBrowse,
   ...rest
-}: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings; onBrowse: (queue: string) => void } & Omit<TabProps, 'connectionId' | 'connectionInfo'>) {
-  const common = { connectionId: doc.connectionId, connectionInfo: doc.info.connectionInfo, ...rest };
+}: { kind: ObjectKind; doc: QueueManagerDocument; settings: Settings; onBrowse: (queue: string) => void } & Omit<TabProps, 'connectionId' | 'info'>) {
+  const common = { connectionId: doc.connectionId, info: doc.info, ...rest };
   const base = { nameContains: '', includeSystem: includeSystemByDefault(doc.filter) };
   switch (kind) {
     case 'queues':
