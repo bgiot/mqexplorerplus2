@@ -4,7 +4,7 @@ name: Package
 on:
   workflow_call:
     inputs:
-      platforms: { type: string, default: '["win32", "linux", "darwin"]' }
+      platforms: { type: string, default: '["win32", "linux"]' }
     secrets:
       WIN_CSC_LINK: { required: false }
       WIN_CSC_KEY_PASSWORD: { required: false }
@@ -15,11 +15,6 @@ on:
       AZURE_SIGN_ACCOUNT: { required: false }
       AZURE_SIGN_PROFILE: { required: false }
       AZURE_SIGN_PUBLISHER: { required: false }
-      MAC_CSC_LINK: { required: false }
-      MAC_CSC_KEY_PASSWORD: { required: false }
-      APPLE_ID: { required: false }
-      APPLE_APP_SPECIFIC_PASSWORD: { required: false }
-      APPLE_TEAM_ID: { required: false }
 
 permissions:
   contents: read
@@ -35,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON(inputs.platforms) }}
-    runs-on: ${{ fromJSON('{"win32":"windows-latest","linux":"ubuntu-latest","darwin":"macos-latest"}')[matrix.platform] }}
+    runs-on: ${{ fromJSON('{"win32":"windows-latest","linux":"ubuntu-latest"}')[matrix.platform] }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,7 +40,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - uses: actions/cache@v4
-        if: matrix.platform != 'darwin'
         with:
           path: apps/desktop/resources/mq-client
           key: mq-client-${{ matrix.platform }}-${{ hashFiles('mq-client.json', 'scripts/fetch-mq-client.mjs') }}
@@ -67,16 +61,6 @@ jobs:
           AZURE_SIGN_ACCOUNT: ${{ secrets.AZURE_SIGN_ACCOUNT }}
           AZURE_SIGN_PROFILE: ${{ secrets.AZURE_SIGN_PROFILE }}
           AZURE_SIGN_PUBLISHER: ${{ secrets.AZURE_SIGN_PUBLISHER }}
-      - name: Make the installers (macOS)
-        if: matrix.platform == 'darwin'
-        working-directory: apps/desktop
-        run: node scripts/package.mjs darwin
-        env:
-          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - name: Make the installers (Linux)
         if: matrix.platform == 'linux'
         working-directory: apps/desktop
@@ -91,13 +75,6 @@ jobs:
           Start-Process $installer.FullName -ArgumentList "/S", "/currentuser", "/D=$folder" -Wait
           node scripts/smoke.mjs "$folder\MQ Explorer Plus 2.exe"
           exit $LASTEXITCODE
-      - name: Start it (macOS)
-        if: matrix.platform == 'darwin'
-        working-directory: apps/desktop
-        run: |
-          hdiutil attach release/darwin/dist/*.dmg -nobrowse -mountpoint "$RUNNER_TEMP/dmg"
-          cp -R "$RUNNER_TEMP/dmg/MQ Explorer Plus 2.app" "$RUNNER_TEMP/"
-          node scripts/smoke.mjs "$RUNNER_TEMP/MQ Explorer Plus 2.app/Contents/MacOS/MQ Explorer Plus 2"
       - name: Install it, start it and connect to IBM MQ (Linux)
         if: matrix.platform == 'linux'
         run: |
@@ -112,7 +89,6 @@ jobs:
           name: installers-${{ matrix.platform }}
           path: |
             apps/desktop/release/*/dist/*.exe
-            apps/desktop/release/*/dist/*.dmg
             apps/desktop/release/*/dist/*.deb
             apps/desktop/release/*/dist/*.rpm
             apps/desktop/release/*/dist/*.AppImage

@@ -27,8 +27,8 @@ Check a packaged or installed app (`MQX_E2E_HOST` and `MQX_E2E_ADMIN_PASSWORD` m
 node apps/desktop/scripts/smoke.mjs "<path of the executable>"
 ```
 
-CI does this for a pull request from a branch called `release/<version>`, with the installers of all platforms as
-artifacts. For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
+CI does this for a pull request from a branch called `release/<version>`, with the Windows and Linux installers
+as artifacts. For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
 client, `package.mjs`):
 
 ```bash
@@ -38,17 +38,20 @@ gh workflow run CI --ref <branch>
 It makes the installers of a platform only when the checks on that platform and
 the tests against IBM MQ have passed.
 
+CI does nothing for macOS: it is a preview, and GitHub often has no Mac runner available. Check, package and try it on a Mac.
+
 ## Sign
 
 Without certificates the packages are not signed, and Windows and macOS warn about them. To sign, add these secrets to the
 GitHub repository (Settings > Secrets and variables > Actions). Nothing else has to change. Pull requests never get them.
+For macOS, set the variables on the Mac that makes the package.
 
-| Secret | For |
+| Secret or variable | For |
 |---|---|
 | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows, certificate in a file: the `.pfx` in base64, and its password |
 | `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `AZURE_SIGN_PUBLISHER`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Windows, with Azure's signing service instead of a file |
-| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` | macOS: the "Developer ID Application" certificate as `.p12` in base64, and its password |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarisation |
+| `CSC_LINK`, `CSC_KEY_PASSWORD` | macOS, on the Mac: the "Developer ID Application" certificate as `.p12` in base64, and its password |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarisation, on the Mac |
 
 New code signing certificates for Windows are usually kept in hardware, so they cannot be exported to a `.pfx`: check that
 before buying one, or use a signing service. IBM's programs in the package are left as IBM signed them.
@@ -59,14 +62,25 @@ before buying one, or use a signing service. IBM's programs in the package are l
    [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
 2. In a pull request from a branch called `release/<version>`, set `version` in `apps/desktop/package.json` and write
    `docs/releases/<version>.md`. If the packages are signed, take the paragraph about that out of the notes. A version with a hyphen, such as `1.0.0-beta.1`, becomes a pre-release on GitHub.
-3. Try the installers of that pull request (artifacts of its CI run) on Windows, Linux and macOS: install over the previous
+3. Try the installers of that pull request (artifacts of its CI run) on Windows and Linux, and your own on macOS: install over the previous
    version, connect with a saved password, and connect with TLS.
 4. After merging, tag it:
    ```bash
    git tag v<version> && git push origin v<version>
    ```
 5. The *Release* workflow runs all tests again. Only if they pass on Windows and Linux, it makes a **draft** release with
-   their installers and `SHA256SUMS.txt`. The macOS installer is added when its own checks have passed, which can take
-   long or fail because GitHub has no Mac runner available: then use *Re-run failed jobs*, or publish without it and take
-   macOS out of the notes. After publishing, the workflow no longer adds it.
-6. Look at the draft and publish it.
+   their installers and `SHA256SUMS.txt`.
+6. On a Mac, on that tag, make the macOS installer and add it to the draft:
+   ```bash
+   pnpm run check && pnpm --filter @mqx/desktop package
+   ```
+   ```bash
+   gh release download v<version> --pattern SHA256SUMS.txt --dir apps/desktop/release/darwin/dist --clobber
+   ```
+   ```bash
+   cd apps/desktop/release/darwin/dist && shasum -a 256 *-<version>-mac-*.dmg >> SHA256SUMS.txt
+   ```
+   ```bash
+   gh release upload v<version> --clobber *-<version>-mac-*.dmg SHA256SUMS.txt
+   ```
+7. Look at the draft and publish it.

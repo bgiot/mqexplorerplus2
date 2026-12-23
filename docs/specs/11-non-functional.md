@@ -39,8 +39,8 @@
 | End-to-end | Main user flows (connect, browse, search, put, delete, forward, unload/load, channel stop/start) | Playwright for Electron, against the container |
 | Manual | Windows identity (CON-040) and SSPI exit (CON-052) against a Windows queue manager, with the bundled client and with an installed client; z/OS connections with RACF password check (option A) when a z/OS queue manager is available, checking `MCAUSER` in channel status | Checklist per release |
 
-- **NFR-040** CI builds and tests on Windows, Linux and macOS for every pull request; integration and e2e tests on Linux, using the bundled client.
-- **NFR-041** CI makes installers only for a pull request that prepares a release (branch `release/<version>`) or when started by hand, to save time; a release always makes its own. The installers of a platform are made only after its own checks and the tests against IBM MQ have passed; a release needs all tests on Windows and Linux. It does not wait for macOS, a preview: that installer is added to the draft when its checks have passed. Packaging CI checks that the Windows and Linux installers contain the pinned bundled client version and that the app starts and connects with it from the installed location (ARC-041, ARC-045).
+- **NFR-040** CI builds and tests on Windows and Linux for every pull request; macOS, a preview, is checked on a Mac before each push, because GitHub often has no runner for it; integration and e2e tests on Linux, using the bundled client.
+- **NFR-041** CI makes installers only for a pull request that prepares a release (branch `release/<version>`) or when started by hand, to save time; a release always makes its own. The installers of a platform are made only after its own checks and the tests against IBM MQ have passed; a release needs all tests on Windows and Linux. The macOS installer is made on a Mac and added to the draft by hand. Packaging CI checks that the Windows and Linux installers contain the pinned bundled client version and that the app starts and connects with it from the installed location (ARC-041, ARC-045).
 
 ## 6. Internationalisation
 
