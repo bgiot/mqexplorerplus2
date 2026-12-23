@@ -39,6 +39,7 @@ export const Channels = {
   chooseMqClientFolder: 'settings.chooseMqClientFolder',
   settingsChanged: 'settings.changed',
   setUnsaved: 'app.setUnsaved',
+  setReadAgain: 'app.setReadAgain',
   importV1: 'settings.importV1',
   declineV1: 'settings.declineV1',
   menuCommand: 'app.menuCommand',

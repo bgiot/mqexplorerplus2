@@ -8,8 +8,8 @@ import { QUEUE_TYPES } from './explorer-tabs.tsx';
 import { checkDump, loadEnd, runDump, unloadEnd } from './dump.ts';
 import { CreateDumpDialog, LoadDumpDialog } from './dump-dialogs.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
-import { isDialogOpen } from './form.tsx';
 import { fromHex } from './hex.ts';
+import { Icon } from './Icon.tsx';
 import { JobPanel, jobProgress, useObjectJob } from './JobPanel.tsx';
 import { MenuButton } from './Menu.tsx';
 import { useQueueActions } from './object-actions.tsx';
@@ -24,7 +24,9 @@ import { PutDialog } from './PutDialog.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
+import { REFRESH_KEYS } from './shortcuts.ts';
 import { StatusBar } from './StatusBar.tsx';
+import { useReadAgain } from './use-read-again.ts';
 
 const CP1252 = 1252;
 const timestamp = new Intl.DateTimeFormat(undefined, {
@@ -115,6 +117,7 @@ function Access({ label, inhibited }: { label: string; inhibited: boolean | unde
   if (inhibited === undefined) return <span>{label}</span>;
   return (
     <span className={inhibited ? 'inhibited' : 'allowed'} title={`${label} ${inhibited ? 'inhibited' : 'allowed'}`}>
+      <Icon name={inhibited ? 'lock' : 'unlock'} />
       {label}
     </span>
   );
@@ -240,18 +243,8 @@ export function MessageListView(props: {
       });
   }
 
-  // UI-024: F5 searches from the top.
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== 'F5' || e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault();
-    if (!isDialogOpen()) search('top');
-  });
-  useEffect(() => {
-    if (!visible) return;
-    const listener = (e: KeyboardEvent) => onKey(e);
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, [visible]);
+  // UI-024: refreshing a message list is searching from the top.
+  useReadAgain(visible, (what) => what === 'refresh' && search('top'));
 
   const change = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const { queue: info } = state;
@@ -288,7 +281,8 @@ export function MessageListView(props: {
         </div>
         <div className="toolbar">
           <span className="joined" role="group" aria-label="Search the queue">
-            <button type="submit" className="plain" disabled={!ready} title="Read the queue from the first message (F5)">
+            <button type="submit" className="plain" disabled={!ready} title={`Read the queue from the first message (${REFRESH_KEYS})`}>
+              <Icon name="search" />
               Search from top
             </button>
             <button type="button" onClick={() => search('continue')} disabled={!ready || state.ended === undefined} title="Read on after the last message read">
@@ -321,21 +315,27 @@ export function MessageListView(props: {
         <SelectionButtons selected={selected.size} total={rows.length} onSelectAll={selectAll} onInvert={invert} />
         <span className="joined" role="group" aria-label="Messages of the queue">
           <button type="button" onClick={() => setDialog('put')} disabled={!canAct} title="Put a message on this queue">
+            <Icon name="put" />
             Put…
           </button>
           <button type="button" onClick={() => setDialog('delete')} disabled={!canAct || chosen.length === 0}>
+            <Icon name="delete" />
             Delete…
           </button>
           <button type="button" onClick={() => setDialog('forward')} disabled={!canAct || chosen.length === 0}>
+            <Icon name="forward" />
             Forward…
           </button>
           <button type="button" onClick={() => setDialog('export')} disabled={!canAct || rows.length === 0}>
+            <Icon name="export" />
             Export…
           </button>
           <button type="button" onClick={() => setDialog('unload')} disabled={!canAct} title="Write the selected messages, or the whole queue, to a dump file">
+            <Icon name="unload" />
             Unload…
           </button>
           <button type="button" onClick={() => setDialog('load')} disabled={!canAct} title="Put the messages of a dump file on this queue">
+            <Icon name="load" />
             Load…
           </button>
         </span>

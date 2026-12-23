@@ -110,24 +110,36 @@ button:disabled { opacity: 0.5; cursor: default; }
 .grid .deleted { color: var(--muted); text-decoration: line-through; }
 .zero { color: var(--muted); }
 .flag { background: var(--warn-bg); color: var(--warn-text); padding: 1px 6px; border-radius: 4px; }
+.flag.inhibited { background: color-mix(in srgb, var(--error) 14%, var(--panel)); color: var(--error); }
 /* One bar over the full width at the bottom of the window: it undoes the padding of .content. */
 .list-status { position: relative; z-index: 6; display: flex; align-items: center; gap: 4px; margin: 4px -16px -16px; padding: 3px 6px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Each section keeps its place and width while numbers grow and texts change. */
 .list-status > * { flex: none; height: 24px; padding: 0 6px; line-height: 22px; border: 1px solid var(--border); border-radius: 4px; }
 .list-status > .count { min-width: 174px; }
 .list-status > .type { min-width: 114px; }
-.list-status > .depth { min-width: 100px; }
-.list-status > .uncommitted { min-width: 112px; }
+/* Room for 999999999, the most messages a queue can hold. */
+.list-status > .depth { min-width: 125px; }
+.list-status > .uncommitted { min-width: 165px; }
 .list-status > .updated { min-width: 132px; }
-.list-status > .connection { flex: 0 1 auto; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
+/* Takes the rest of the bar, and makes room when there is progress to show. */
+.list-status > .connection { flex: 1 1 0; min-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 .list-status > .footer-progress { display: inline-flex; align-items: center; width: 150px; }
 .list-status > .allowed { background: var(--ok-bg); color: var(--ok-text); }
 .list-status > .inhibited { background: var(--error); color: var(--panel); }
-/* An empty section keeps its room without a border; a dropdown has a border of its own. */
-.list-status > :empty { border-color: transparent; }
+/* A dropdown has a border of its own. */
+.list-status > .footer-progress:empty { display: none; }
 .list-status > .filter { padding: 0; border: 0; }
 .list-status select { height: 24px; padding: 0 4px; font-size: 12px; }
 .grid input[type='checkbox'] { margin: 0; vertical-align: middle; }
+
+/* Icons (UI-070) take the colour of the text, so they follow the theme and the disabled state. */
+.icon { flex: none; margin-right: 5px; vertical-align: -2.5px; fill: none; stroke: currentcolor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.menu:has(.icon) button:not(:has(.icon)) { padding-left: 32px; }
+.status-ok .icon, .menu .icon-unlock, .icon-start { color: var(--ok-text); }
+.menu .icon-lock, .icon-stop { color: var(--error); }
+.status-warn .icon { color: var(--warn-text); }
+.status-busy .icon { color: var(--accent); }
+.status-off .icon { color: var(--muted); }
 
 .link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 .plain, .dialog-buttons button[type='button'], .folder button { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 4px 12px; cursor: pointer; font: inherit; }

@@ -22,6 +22,7 @@ import {
 } from '@mqx/mq-core';
 import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types.ts';
 import type { Column } from './DataGrid.tsx';
+import { Icon, type IconName } from './Icon.tsx';
 import { useObjectJob } from './JobPanel.tsx';
 import { useChannelActions, useListenerActions, useQueueActions, type Refresh } from './object-actions.tsx';
 import { Check, Choice, ObjectTab, type BaseCriteria, type TabProps } from './ObjectTab.tsx';
@@ -77,6 +78,28 @@ const LISTENER_STATUSES: Record<ListenerStatus, string> = {
   unknown: 'Unknown',
 };
 
+/** Icon and colour of the statuses that are not on their way to another one. */
+const STATUS_ICONS: Partial<Record<ChannelStatus | ListenerStatus, [IconName, string]>> = {
+  running: ['ok', 'ok'],
+  retrying: ['warning', 'warn'],
+  stopped: ['stopped', 'off'],
+  inactive: ['idle', 'off'],
+  disconnected: ['idle', 'off'],
+  paused: ['idle', 'off'],
+  unknown: ['idle', 'off'],
+};
+
+function status<S extends ChannelStatus | ListenerStatus>(value: S | undefined, labels: Record<S, string>) {
+  if (value === undefined) return null;
+  const [icon, tone] = STATUS_ICONS[value] ?? ['busy', 'busy'];
+  return (
+    <span className={`status-${tone}`}>
+      <Icon name={icon} />
+      {labels[value]}
+    </span>
+  );
+}
+
 const INHIBIT_OPTIONS: [InhibitCriterion, string][] = [
   ['any', 'Any'],
   ['allowed', 'Allowed'],
@@ -97,6 +120,17 @@ function count(value: number | undefined) {
 
 function inhibit(inhibited: boolean | undefined): string | undefined {
   return inhibited === undefined ? undefined : inhibited ? 'Inhibited' : 'Allowed';
+}
+
+/** The same locks as in the menu that changes it. */
+function access(inhibited: boolean | undefined) {
+  if (inhibited === undefined) return null;
+  return (
+    <span className={inhibited ? 'flag inhibited' : 'status-ok'}>
+      <Icon name={inhibited ? 'lock' : 'unlock'} />
+      {inhibit(inhibited)}
+    </span>
+  );
 }
 
 function isOver(row: QueueRow, threshold: string): boolean {
@@ -125,8 +159,8 @@ const queueColumns = (threshold: string): Column<QueueRow>[] => [
       ),
   },
   { key: 'maxDepth', label: 'Max depth', width: 100, numeric: true, value: (r) => r.maxDepth },
-  { key: 'get', label: 'Get', width: 90, value: (r) => inhibit(r.getInhibited), render: (r) => text(inhibit(r.getInhibited), r.getInhibited) },
-  { key: 'put', label: 'Put', width: 90, value: (r) => inhibit(r.putInhibited), render: (r) => text(inhibit(r.putInhibited), r.putInhibited) },
+  { key: 'get', label: 'Get', width: 115, value: (r) => inhibit(r.getInhibited), render: (r) => access(r.getInhibited) },
+  { key: 'put', label: 'Put', width: 115, value: (r) => inhibit(r.putInhibited), render: (r) => access(r.putInhibited) },
   { key: 'openInput', label: 'Open read', width: 95, numeric: true, value: (r) => r.openInput, render: (r) => count(r.openInput) },
   { key: 'openOutput', label: 'Open write', width: 95, numeric: true, value: (r) => r.openOutput, render: (r) => count(r.openOutput) },
   {
@@ -146,7 +180,7 @@ const queueColumns = (threshold: string): Column<QueueRow>[] => [
 const CHANNEL_COLUMNS: Column<ChannelRow>[] = [
   { ...NAME, value: (r) => r.name },
   { key: 'type', label: 'Type', width: 150, value: (r) => r.type && CHANNEL_TYPES[r.type] },
-  { key: 'status', label: 'Status', width: 120, value: (r) => r.status && CHANNEL_STATUSES[r.status] },
+  { key: 'status', label: 'Status', width: 120, value: (r) => r.status && CHANNEL_STATUSES[r.status], render: (r) => status(r.status, CHANNEL_STATUSES) },
   {
     key: 'inDoubt',
     label: 'In doubt',
@@ -163,7 +197,7 @@ const LISTENER_COLUMNS: Column<ListenerRow>[] = [
   { key: 'protocol', label: 'Protocol', width: 120, value: (r) => r.protocol && PROTOCOLS[r.protocol] },
   { key: 'ip', label: 'IP', width: 140, grow: 1, value: (r) => r.ip },
   { key: 'port', label: 'Port', width: 90, numeric: true, value: (r) => r.port },
-  { key: 'status', label: 'Status', width: 120, value: (r) => r.status && LISTENER_STATUSES[r.status] },
+  { key: 'status', label: 'Status', width: 120, value: (r) => r.status && LISTENER_STATUSES[r.status], render: (r) => status(r.status, LISTENER_STATUSES) },
 ];
 
 /** Messages can be browsed on local queues, and through an alias. */
@@ -222,6 +256,7 @@ function QueuesTab({ doc, onBrowse, common, base }: { doc: QueueManagerDocument;
         actions={(refresh) => [
           {
             label: 'Browse',
+            icon: 'browse',
             title: 'Show the messages of the selected queues (or double-click a queue)',
             button: true,
             enabled: (rows) => rows.some(canBrowse),
@@ -229,6 +264,7 @@ function QueuesTab({ doc, onBrowse, common, base }: { doc: QueueManagerDocument;
           },
           {
             label: 'Put message…',
+            icon: 'put',
             title: 'Put a message to the selected queue',
             button: true,
             enabled: (rows) => rows.length === 1 && canPut(rows[0]),

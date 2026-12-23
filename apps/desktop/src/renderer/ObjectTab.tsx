@@ -1,10 +1,10 @@
-import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { formatMqError, isSystemObjectName, sortRows } from '@mqx/mq-core';
 import type { ObjectKind, ObjectRows, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { Countdown } from './Countdown.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
-import { isDialogOpen } from './form.tsx';
+import { Icon } from './Icon.tsx';
 import { JobPanel, jobProgress } from './JobPanel.tsx';
 import { Menu, MenuButton, type MenuPosition } from './Menu.tsx';
 import type { JobState, ObjectJob } from './object-job.ts';
@@ -13,7 +13,9 @@ import type { ProgressInfo } from './progress.tsx';
 import { menuItems, type RowAction } from './row-actions.ts';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
+import { REFRESH_KEYS, RELOAD_KEYS } from './shortcuts.ts';
 import { StatusBar } from './StatusBar.tsx';
+import { useReadAgain } from './use-read-again.ts';
 
 /** What every tab's filter has in common (EXP-007). */
 export interface BaseCriteria {
@@ -80,24 +82,16 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   const refresh = () => {
     if (!busy && !lost && !blocked) void list.refresh(names);
   };
+  const reload = () => {
+    if (!busy && !lost && !blocked) void list.reload();
+  };
   const actions = props.actions((changed) => list.afterAction(changed, props.settles));
   const chosen = shown.filter((r) => selected.has(r.name));
   const ready = !lost && !acting;
   const buttons = actions.filter((a) => a.button);
   const others = actions.filter((a) => !a.button);
 
-  // UI-024: F5 refreshes the visible tab.
-  const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== 'F5' || e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault();
-    if (!isDialogOpen()) refresh();
-  });
-  useEffect(() => {
-    if (!visible) return;
-    const listener = (e: KeyboardEvent) => onKey(e);
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, [visible]);
+  useReadAgain(visible, (what) => (what === 'refresh' ? refresh() : reload()));
 
   // Reading details does not need a pop-up: the list can be used meanwhile (NFR-002).
   const progress: ProgressInfo | undefined =
@@ -129,6 +123,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
           <span className="joined" role="group" aria-label={`Selected ${props.label.toLowerCase()}`}>
             {menuItems(buttons, chosen, ready).map((a) => (
               <button key={a.label} disabled={a.disabled} title={a.title} onClick={a.onSelect}>
+                {a.icon && <Icon name={a.icon} />}
                 {a.label}
               </button>
             ))}
@@ -138,10 +133,12 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         <span className="refresh">
           <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
           <span className="joined" role="group" aria-label="Read again">
-            <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title="Read the details of the objects shown (F5)">
+            <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title={`Read the details of the objects shown (${REFRESH_KEYS})`}>
+              <Icon name="refresh" />
               Refresh
             </button>
-            <button onClick={() => void list.reload()} disabled={busy || lost || acting} title="Read the list again, to find new and deleted objects">
+            <button onClick={reload} disabled={busy || lost || acting} title={`Read the list again, to find new and deleted objects (${RELOAD_KEYS})`}>
+              <Icon name="reload" />
               Reload
             </button>
           </span>

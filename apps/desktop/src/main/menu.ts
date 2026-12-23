@@ -1,7 +1,15 @@
 /** Application menu (spec 10 §2). Commands that need the page are sent to it as a MenuCommand. */
 import { app, Menu, type MenuItemConstructorOptions } from 'electron';
 import { describeRecent } from '../shared/recent.ts';
-import type { MenuCommand, RecentConnection } from '../shared/types.ts';
+import type { MenuCommand, ReadAgain, RecentConnection } from '../shared/types.ts';
+
+/** Refresh and Reload are only there for a document that has them. */
+export function enableReadAgain(can: readonly ReadAgain[]): void {
+  for (const what of ['refresh', 'reload'] as const) {
+    const item = Menu.getApplicationMenu()?.getMenuItemById(what);
+    if (item) item.enabled = can.includes(what);
+  }
+}
 
 export function installMenu(options: {
   recentConnections: readonly RecentConnection[];
@@ -97,13 +105,17 @@ export function installMenu(options: {
     {
       label: 'View',
       submenu: [
+        // UI-024. The page handles these keys itself; here they show what the keys are.
+        { id: 'refresh', label: 'Refresh', accelerator: mac ? 'Cmd+R' : 'F5', enabled: false, click: () => send({ type: 'readAgain', what: 'refresh' }) },
+        { id: 'reload', label: 'Reload', accelerator: mac ? 'Alt+Cmd+R' : 'Ctrl+F5', enabled: false, click: () => send({ type: 'readAgain', what: 'reload' }) },
+        { type: 'separator' },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        // Reloading the page would lose the open documents, so it exists in development only.
-        ...(app.isPackaged ? [] : ([{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] satisfies MenuItemConstructorOptions[])),
+        // Reloading the page would lose the open documents, so it exists in development only. ⌘R belongs to Refresh (UI-024).
+        ...(app.isPackaged ? [] : ([{ type: 'separator' }, { role: 'reload', label: 'Reload Window', accelerator: 'CmdOrCtrl+Shift+F5' }, { role: 'toggleDevTools' }] satisfies MenuItemConstructorOptions[])),
       ],
     },
     { label: 'Tools', submenu: [{ label: 'Parser Editor…', click: () => send({ type: 'parserEditor' }) }] },

@@ -20,6 +20,8 @@
 | | Recent Connections ▸ (list, Clear History) | |
 | | Exit | Alt+F4 · ⌘Q |
 | Edit | Settings… | Ctrl+, · ⌘, **[N]** |
+| View | Refresh | F5 · ⌘R **[N]** |
+| | Reload | Ctrl+F5 · ⌥⌘R **[N]** |
 | Tools | Parser Editor… | |
 | Help | User Guide | |
 | | Open Log Folder (NFR-032) | |
@@ -34,11 +36,11 @@
 - **UI-021 [P]** Tab context menu: Close, Close All, Close All But This. When an action is running in a tab, or the parser editor has unsaved changes, one question covers all tabs to close: "Keep open" or "Close anyway".
 - **UI-022 [P]** Opening something already open activates its tab (CON-014, CON-023).
 - **UI-023 [N]** Tabs can be reordered by drag and drop; middle-click closes.
-- **UI-024 [P]** Document-level keyboard: **F5** = refresh / search from top, **Ctrl+F5** = apply filter, **Enter** in a filter field = apply.
+- **UI-024 [P]** Document-level keyboard: **F5**, on macOS also **⌘R** = refresh / search from top; **Ctrl+F5**, on macOS **⌥⌘R** = reload the list of objects **[C]**. v1 applied the filters with Ctrl+F5; in v2 they apply as they are changed (EXP-003). On macOS, ⌘F5 is left alone because it switches VoiceOver. **Enter** in the text field of a message list = search from top. The tooltips and the View menu show the shortcuts of the system in use. The menu items are disabled when the visible document cannot do it: a message list has Refresh only, Start and the parser editor have neither, nor does a lost connection.
 
 ## 4. Feedback
 
-- **UI-030 [P]** Long operations show a small progress bar in the footer of the document at once. After 1 s a pop-up over that document adds a title (e.g. "Forwarding messages…"), a larger bar, "x / n" when the total is known, and Cancel. The rest of the app stays usable. Reading object details shows only the footer bar, because the list can be used meanwhile (NFR-002) **[C]**. Put and CSV export show their progress in their own dialog **[C]**. The zones of the footer keep their place and width while numbers grow **[N]**. The status bar is one bar at the bottom of the window, with the sections of v1 in the same order **[P]**: "x of y selected" with "(from z)" during a search in the loaded messages; for messages also type, depth, uncommitted, display code page, Get and Put (green when allowed, red when inhibited); last update; connection; progress bar or automatic refresh countdown.
+- **UI-030 [P]** Long operations show a small progress bar in the footer of the document at once. After 1 s a pop-up over that document adds a title (e.g. "Forwarding messages…"), a larger bar, "x / n" when the total is known, and Cancel. The rest of the app stays usable. Reading object details shows only the footer bar, because the list can be used meanwhile (NFR-002) **[C]**. Put and CSV export show their progress in their own dialog **[C]**. The zones of the footer keep their place and width while numbers grow; the connection takes the space that is left, less when there is progress to show **[N]**. The status bar is one bar at the bottom of the window, with the sections of v1 in the same order **[P]**: "x of y selected" with "(from z)" during a search in the loaded messages; for messages also type, depth, uncommitted, display code page, Get and Put (green when allowed, red when inhibited); last update; connection; progress bar or automatic refresh countdown.
 - **UI-031 [P]** Short blocking operations (connect, open dialog validation) show a global busy indicator.
 - **UI-032 [P]** Errors during bulk operations are collected in a per-document **error panel** (list of messages, Close clears it) instead of one modal per error.
 - **UI-033 [P]** Single errors show a modal error dialog with the MQ details (MQO-070) and a "copy details" button **[N]**.
@@ -68,6 +70,10 @@
 - **UI-052 [N]** Keyboard navigation in grids (arrows, Space toggles selection, Ctrl+A selects all, Delete triggers Delete… in message lists).
 - **UI-053 [N]** Copy selected rows as text/CSV (Ctrl+C).
 
-## 7. Accessibility
+## 7. Icons
+
+- **UI-070 [N]** Icons stand next to a text, never instead of it, and only where they help to find something: document tabs, object type tabs, actions on messages and objects, Search from top, Refresh, Reload, the status of channels and listeners, and whether get and put are allowed (green open lock) or inhibited (red closed lock), with the same locks in the menus that change it. Start is green and Stop is red. All/None/Invert have none. Icons take the colour of the text; a status icon has its own shape as well as its own colour (UI-060). They are drawn for this app, so there is no icon package.
+
+## 8. Accessibility
 
 - **UI-060 [N]** Every action reachable by keyboard; visible focus; ARIA roles on grids/trees; colour is never the only signal (icons or text next to warning colours); contrast AA in both themes.

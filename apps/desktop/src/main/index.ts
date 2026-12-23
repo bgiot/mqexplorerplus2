@@ -30,6 +30,7 @@ import {
   MatchTextsSchema,
   MAX_PARSER_CHARS,
   OpenedQueueSchema,
+  ReadAgainSchema,
   PutMessagesSchema,
   QueueParserRequestSchema,
   ReadMessageSchema,
@@ -57,6 +58,7 @@ import type {
   ParserFile,
   QueueManagerDocument,
   QueueManagerInfo,
+  ReadAgain,
   Result,
   Settings,
   SettingsState,
@@ -65,7 +67,7 @@ import type {
 import { csvHeader, csvRow } from './csv.ts';
 import { CsvExports } from './exports.ts';
 import { LogFiles, logConsole } from './log.ts';
-import { installMenu } from './menu.ts';
+import { enableReadAgain, installMenu } from './menu.ts';
 import { workerEnvironment } from './mq-client.ts';
 import { appOrigin, assertTrustedSender, hardenSessions } from './security.ts';
 import { SecretStore, type Secrets } from './secrets.ts';
@@ -175,6 +177,9 @@ function useClients(choice: Settings['mqClient']): void {
   });
 }
 
+/** What the visible document can do (UI-024); kept for when the menu is made again. */
+let readAgain: readonly ReadAgain[] = [];
+
 /** Brings the window, the menu and the page in line with the stored settings (SET-001). */
 function settingsChanged(): void {
   // Drives prefers-color-scheme in the page and the native frame; 'system' follows OS changes live.
@@ -188,6 +193,7 @@ function settingsChanged(): void {
     openGuide: () => void shell.openExternal(USER_GUIDE),
     openLogs: () => void shell.openPath(logs.folder),
   });
+  enableReadAgain(readAgain);
   try {
     secrets.keepOnly(store.recentConnections.map((r) => secretKey(recentParams(r)) ?? ''));
   } catch (e) {
@@ -728,6 +734,11 @@ app.whenReady().then(() => {
   });
   handle(Channels.openQueueManager, ConnectRequestSchema, openQueueManager);
   handle(Channels.chooseConnectionFile, ConnectionFileSchema, chooseConnectionFile);
+  handle(Channels.setReadAgain, ReadAgainSchema, (can) => {
+    readAgain = can;
+    enableReadAgain(can);
+    return Promise.resolve({ ok: true, value: null });
+  });
   handle(Channels.setUnsaved, z.boolean(), (value) => {
     unsaved = value;
     return Promise.resolve({ ok: true, value: null });
