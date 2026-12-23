@@ -82,8 +82,9 @@ list of queues and turn on *Avoid PCF commands for queues* in Settings.
 An open queue manager has one tab for each. In every tab you can filter, sort by clicking a column, and select rows with
 the checkboxes. Actions work on the selected rows; a right-click works on that row only.
 
-- **Reload** reads the names again; **Refresh** (F5) reads the details of the rows shown.
-  **Auto refresh** does that regularly, with a countdown in the footer.
+- **Reload** (Ctrl+F5, on macOS ⌥⌘R) reads the names again; **Refresh** (F5, on macOS also ⌘R) reads the details of the
+  rows shown. Both are also in the **View** menu.
+  **Auto refresh** refreshes regularly, with a countdown in the footer.
 - **Clear** sets the filters back to what they were when the list opened.
 - **Queues:** browse, put a message, allow or inhibit get and put, and clear. Clear can *delete* message by message, or
   *truncate*, which is faster but refused by MQ while a program has the queue open.
@@ -98,7 +99,7 @@ Browsing never removes messages.
 
 - Fill in the criteria at the top of the search panel: a text (a regular expression), a priority and the put dates.
   **Clear** empties them. Messages that are not text always pass the text criterion.
-- **Search from top** (F5) reads the first messages, as many as the number next to it says. **Continue** reads that many more.
+- **Search from top** (F5, on macOS also ⌘R) reads the first messages, as many as the number next to it says. **Continue** reads that many more.
 - **Search loaded** looks only through the messages already listed; **Show all loaded** lists them all again.
 - The limit counts every message read, matching or not.
 - Below the list, the message shows as Raw, Hex, XML, Json or Parser. In the footer, choose Windows or EBCDIC for hex data and IDs.
