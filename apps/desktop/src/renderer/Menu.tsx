@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Icon, type IconName } from './Icon.tsx';
 
 export interface MenuItem {
   label: string;
+  icon?: IconName | undefined;
   title?: string | undefined;
   disabled: boolean;
   /** Starts a new group. */
@@ -80,6 +82,7 @@ export function Menu({ label, items, at, onClose }: { label: string; items: read
             item.onSelect();
           }}
         >
+          {item.icon && <Icon name={item.icon} />}
           {item.label}
         </button>
       ))}

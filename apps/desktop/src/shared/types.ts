@@ -107,7 +107,10 @@ export interface V1Import {
 }
 
 /** What the application menu asks the page to do. */
-export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' } | { type: 'importV1' };
+/** Refresh reads the details of the objects shown, or the queue from the top; Reload reads the list of objects. */
+export type ReadAgain = 'refresh' | 'reload';
+
+export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' } | { type: 'importV1' } | { type: 'readAgain'; what: ReadAgain };
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 

@@ -95,6 +95,7 @@ export function useQueueActions(connectionId: string, job: ObjectJob): { actions
 
   const inhibit = (type: 'get' | 'put', inhibited: boolean, refresh: Refresh): RowAction<QueueRow> => ({
     label: `${type === 'get' ? 'Get' : 'Put'}: ${inhibited ? 'inhibit' : 'allow'}`,
+    icon: inhibited ? 'lock' : 'unlock',
     separated: type === 'get' && !inhibited,
     enabled: (rows) => rows.some((q) => canChangeQueue(q, type)),
     run: (rows) =>
@@ -133,6 +134,7 @@ export function useQueueActions(connectionId: string, job: ObjectJob): { actions
       inhibit('put', true, refresh),
       {
         label: 'Clear (delete)…',
+        icon: 'delete',
         title: 'Deletes the messages one by one. Works while other programs use the queue.',
         separated: true,
         enabled: (rows) => rows.every(canEmptyQueue),
@@ -140,6 +142,7 @@ export function useQueueActions(connectionId: string, job: ObjectJob): { actions
       },
       {
         label: 'Clear (truncate)…',
+        icon: 'delete',
         title: 'Removes all messages at once. Only for local queues that no program has open.',
         enabled: (rows) => rows.every((q) => canChangeQueue(q, 'truncate')),
         run: (rows) => setEmptying({ rows, mode: 'truncate', refresh }),
@@ -257,6 +260,7 @@ export function useChannelActions(connectionId: string, ownChannel: string | und
     actions: (refresh) => [
       {
         label: 'Start',
+        icon: 'start',
         button: true,
         enabled: (rows) => rows.some((c) => canChangeChannel(c, 'start')),
         run: (rows) =>
@@ -266,7 +270,7 @@ export function useChannelActions(connectionId: string, ownChannel: string | und
             refresh,
           ),
       },
-      ask('stop', 'Stop…', 'Stop the selected channels', refresh),
+      { ...ask('stop', 'Stop…', 'Stop the selected channels', refresh), icon: 'stop' },
       ask('reset', 'Reset…', 'Set the message sequence number. Not for AMQP, MQTT and server-connection channels', refresh),
       ask('resolve', 'Resolve…', 'Commit or back out messages in doubt. Only for sender, server and cluster-sender channels', refresh),
     ],
@@ -290,8 +294,8 @@ export function useListenerActions(connectionId: string, job: ObjectJob): { acti
   const enabled = (rows: ListenerRow[]) => rows.every(canChangeListener);
   return {
     actions: (refresh) => [
-      { label: 'Start', button: true, enabled, run: (rows) => run(rows, 'start', refresh) },
-      { label: 'Stop…', button: true, enabled, run: (rows) => setStopping({ rows, refresh }) },
+      { label: 'Start', icon: 'start', button: true, enabled, run: (rows) => run(rows, 'start', refresh) },
+      { label: 'Stop…', icon: 'stop', button: true, enabled, run: (rows) => setStopping({ rows, refresh }) },
     ],
     dialog: stopping && (
       <Dialog

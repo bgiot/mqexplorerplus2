@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react';
 import { recentFilter, recentParams, recentQueue } from '../shared/recent.ts';
 import type { AppStatus, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
+import { Icon, type IconName } from './Icon.tsx';
 import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
 import { NEW_PARSER, ParserEditor, type EditorState } from './ParserEditor.tsx';
@@ -19,6 +20,8 @@ type OpenDocument = { id: string; title: string } & (
   | { kind: 'parserEditor'; changed: boolean }
 );
 const connectionOf = (d: OpenDocument): string | undefined => ('qm' in d ? d.qm.connectionId : undefined);
+
+const DOCUMENT_ICONS: Record<OpenDocument['kind'], IconName> = { queueManager: 'server', messages: 'mail', parserEditor: 'code' };
 
 export function App() {
   const [status, setStatus] = useState<AppStatus | undefined>();
@@ -125,7 +128,7 @@ export function App() {
     else if (command.type === 'parserEditor') open({ kind: 'parserEditor', id: crypto.randomUUID(), title: NEW_PARSER, changed: false });
     else if (command.type === 'importV1') void importV1(true);
     else if (command.type === 'open') showForm({ target: command.target, mode: command.mode });
-    else {
+    else if (command.type === 'openRecent') {
       const recent = state?.recentConnections.find((r) => r.id === command.id);
       if (recent) void openRecent(recent);
     }
@@ -169,6 +172,10 @@ export function App() {
   const unsaved = documents.some((d) => d.kind === 'parserEditor' && d.changed);
   useEffect(() => void window.mqx.setUnsaved(unsaved), [unsaved]);
 
+  const shown = documents.find((d) => d.id === active);
+  const shownKind = shown && !lost.has(connectionOf(shown) ?? '') ? shown.kind : undefined;
+  useEffect(() => void window.mqx.setReadAgain(shownKind === 'queueManager' ? ['refresh', 'reload'] : shownKind === 'messages' ? ['refresh'] : []), [shownKind]);
+
   const openTabMenu = (e: MouseEvent, doc: OpenDocument | undefined) => {
     e.preventDefault();
     setTabMenu({ doc, at: { x: e.clientX, y: e.clientY } });
@@ -176,13 +183,13 @@ export function App() {
 
   if (!status || !state) return null;
   const { settings, recentConnections, notice } = state;
-  const current = documents.find((d) => d.id === active);
   const isLost = (d: OpenDocument) => lost.has(connectionOf(d) ?? '');
 
   return (
     <div className="shell">
       <nav className="doc-tabs" role="tablist" aria-label="Open documents">
         <button role="tab" aria-selected={active === 'start'} onClick={() => setActive('start')} onContextMenu={(e) => openTabMenu(e, undefined)}>
+          <Icon name="home" />
           Start
         </button>
         {documents.map((d) => (
@@ -195,6 +202,7 @@ export function App() {
             }}
           >
             <button role="tab" aria-selected={active === d.id} onClick={() => setActive(d.id)}>
+              <Icon name={DOCUMENT_ICONS[d.kind]} />
               {d.title}
               {isLost(d) ? ' (disconnected)' : ''}
               {d.kind === 'parserEditor' && d.changed ? ' *' : ''}
@@ -209,8 +217,8 @@ export function App() {
       <main className="content">
         {/* Documents stay mounted while hidden, so each keeps its lists, filters and sorting. */}
         {documents.map((d) => {
-          if (d.kind === 'parserEditor') return <ParserEditor key={d.id} visible={d === current} onState={(state) => editorChanged(d.id, state)} />;
-          const common = { lost: isLost(d), visible: d === current, settings };
+          if (d.kind === 'parserEditor') return <ParserEditor key={d.id} visible={d === shown} onState={(state) => editorChanged(d.id, state)} />;
+          const common = { lost: isLost(d), visible: d === shown, settings };
           return (
             <TabId key={d.id} value={d.id}>
               {d.kind === 'messages' ? (
@@ -221,7 +229,7 @@ export function App() {
             </TabId>
           );
         })}
-        {!current && (
+        {!shown && (
           <>
             {notice && (
               <div className="banner warn" role="alert">
@@ -247,7 +255,7 @@ export function App() {
       </main>
 
       {/* A document has its own status bar in this place. */}
-      {(!current || current.kind === 'parserEditor') && <AppFooter status={status} />}
+      {(!shown || shown.kind === 'parserEditor') && <AppFooter status={status} />}
       {choosingOn && (
         <QueuePicker
           title={`Open queue on ${choosingOn.info.name}`}

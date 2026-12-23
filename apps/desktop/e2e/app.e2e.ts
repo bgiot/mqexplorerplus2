@@ -50,6 +50,9 @@ const menu = (...path: string[]) =>
     item.click();
   }, path);
 
+/** Whether Refresh and Reload can be used in the View menu. */
+const readAgainItems = () => app.evaluate(({ Menu }) => ['refresh', 'reload'].map((id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled));
+
 /** On macOS it is in the first menu, which has the name of the app (spec 10 §2). */
 const openSettings = () => menu(process.platform === 'darwin' ? '' : 'Edit', 'Settings');
 
@@ -137,6 +140,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'rememberQueue',
     'saveParser',
     'saveSettings',
+    'setReadAgain',
     'setUnsaved',
     'startBrowse',
     'startDump',
@@ -574,15 +578,48 @@ test.describe('against the developer queue manager', () => {
     await expect(grid.getByRole('columnheader', { name: /^Depth/u })).toHaveAttribute('aria-sort', 'descending');
     await page.screenshot({ path: 'test-results/queues.png' });
 
-    // The tab keeps its filters while another one shows; F5 refreshes the visible tab.
+    // The tab keeps its filters while another one shows; the keys refresh or reload the visible tab.
     await page.getByLabel('Name contains').fill('DEV.QUEUE.1');
     await page.getByRole('tab', { name: 'Channels' }).click();
     await expect(page.getByRole('table', { name: 'Channels' }).getByRole('row').filter({ hasText: 'DEV.ADMIN.SVRCONN' })).toContainText('Running');
     await page.screenshot({ path: 'test-results/channels.png' });
     await page.getByRole('tab', { name: 'Queues' }).click();
     await expect(grid.getByRole('row')).toHaveCount(2);
-    await page.keyboard.press('F5');
+    const updated = page.locator('.list-status .updated').locator('visible=true');
+    const mac = process.platform === 'darwin';
+    for (const keys of ['F5', mac ? 'Meta+r' : 'F5', mac ? 'Alt+Meta+r' : 'Control+F5']) {
+      const before = await updated.textContent();
+      // The time counts in seconds: press again when the first one fell in the same second.
+      await expect(async () => {
+        await page.keyboard.press(keys);
+        await expect(updated).not.toHaveText(before ?? '', { timeout: 500 });
+      }).toPass({ timeout: 10_000 });
+    }
     await expect(row('DEV.QUEUE.1')).toBeVisible();
+    await page.screenshot({ path: 'test-results/read-again.png' });
+
+    // The View menu does the same (UI-024). Reload finds a new queue, Refresh does not look for one.
+    const queue = `MQX.E2E.NEW.${Date.now()}`;
+    await expect.poll(readAgainItems).toEqual([true, true]);
+    await page.getByLabel('Name contains').locator('visible=true').fill(queue);
+    mqsc(`DEFINE QLOCAL(${queue})`);
+    try {
+      const before = await updated.textContent();
+      await expect(async () => {
+        await menu('View', 'Refresh');
+        await expect(updated).not.toHaveText(before ?? '', { timeout: 500 });
+      }).toPass({ timeout: 10_000 });
+      await expect(row(queue)).toHaveCount(0);
+      await menu('View', 'Reload');
+      await expect(row(queue)).toContainText('Local');
+    } finally {
+      mqsc(`DELETE QLOCAL(${queue})`);
+    }
+    await page.getByLabel('Name contains').locator('visible=true').fill('DEV.QUEUE.1');
+    await row('DEV.QUEUE.1').dblclick();
+    await expect.poll(readAgainItems).toEqual([true, false]);
+    await page.getByRole('tab', { name: 'Start', exact: true }).click();
+    await expect.poll(readAgainItems).toEqual([false, false]);
   });
 
   test('remembers the connection, selects rows and refreshes by itself (CON-030, EXP-004, EXP-010)', async () => {
@@ -920,9 +957,17 @@ test.describe('against the developer queue manager', () => {
       await visible('More').click();
       await expect(menuItem('Get: allow')).toBeFocused();
       await page.screenshot({ path: 'test-results/queue-menu.png' });
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.screenshot({ path: 'test-results/queue-menu-light.png' });
+      await page.emulateMedia({ colorScheme: null });
       await menuItem('Get: inhibit').click();
       await expect(a).toContainText('Inhibited');
       await expect(b).toContainText('Inhibited');
+      await expect(a.locator('.flag.inhibited .icon')).toBeVisible(); // UI-070
+      await page.screenshot({ path: 'test-results/inhibited.png' });
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.screenshot({ path: 'test-results/inhibited-light.png' });
+      await page.emulateMedia({ colorScheme: null });
 
       // Emptying message by message needs get: the error stays, and the other queue is tried too (UI-032).
       await visible('More').click();
@@ -1065,6 +1110,22 @@ test.describe('against the developer queue manager', () => {
       await list.getByRole('button', { name: 'Queue', exact: true }).click();
       await menuItem('Put: inhibit').click();
       await expect(status.getByTitle('Put inhibited')).toBeVisible();
+      // UI-030: the largest numbers fit, so the sections after them stay in place.
+      const moved = await status.evaluate((bar) => {
+        const sections = [...bar.children].map((el) => el as HTMLElement);
+        const places = () => sections.map((el) => el.offsetLeft);
+        const before = places();
+        for (const [name, label] of [['depth', 'Depth'], ['uncommitted', 'Uncommitted']] as const) {
+          const section = bar.querySelector(`.${name}`);
+          if (section) section.textContent = `${label}: 999999999`;
+        }
+        return places().map((left, i) => left - (before[i] ?? 0));
+      });
+      expect(moved.every((by) => by === 0)).toBe(true);
+      // The connection takes the rest of the bar: only its padding is left.
+      const left = await status.evaluate((bar) => bar.getBoundingClientRect().right - (bar.querySelector('.connection')?.getBoundingClientRect().right ?? 0));
+      expect(left).toBeLessThanOrEqual(8);
+      await page.screenshot({ path: 'test-results/put-inhibited.png' });
       await expect(status.getByTitle('Get allowed')).toBeVisible();
       await list.getByRole('button', { name: 'Queue', exact: true }).click();
       await menuItem('Clear (delete)…').click();
@@ -1096,6 +1157,14 @@ test.describe('against the developer queue manager', () => {
       await stop.getByLabel('Mode').selectOption('force');
       await stop.getByRole('button', { name: 'OK' }).click();
       await expect(sender).toContainText('Stopped', { timeout: 10_000 });
+      await expect(sender.locator('.status-off .icon')).toBeVisible(); // UI-070
+      await page.screenshot({ path: 'test-results/channel-status.png' });
+      await sender.click({ button: 'right' });
+      await expect(menuItem('Start')).toBeVisible();
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.screenshot({ path: 'test-results/channel-menu-light.png' });
+      await page.emulateMedia({ colorScheme: null });
+      await page.keyboard.press('Escape');
 
       await visible('Reset…').click();
       const reset = page.getByRole('dialog', { name: 'Reset channel' });

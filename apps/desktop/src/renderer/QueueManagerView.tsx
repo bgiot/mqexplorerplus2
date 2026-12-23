@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types.ts';
 import { OBJECT_KINDS } from './common.tsx';
 import { ExplorerTab } from './explorer-tabs.tsx';
+import { Icon } from './Icon.tsx';
 
 /** Queue manager document (spec 04). */
 export function QueueManagerView({
@@ -50,6 +51,7 @@ export function QueueManagerView({
       <div className="subtabs" role="tablist" aria-label="Object types">
         {kinds.map((k) => (
           <button key={k.kind} role="tab" aria-selected={tab === k.kind} onClick={() => show(k.kind)}>
+            <Icon name={k.kind} />
             {k.label}
           </button>
         ))}

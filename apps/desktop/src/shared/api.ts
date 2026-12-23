@@ -19,6 +19,7 @@ import type {
   ParserFile,
   PutRequest,
   QueueManagerDocument,
+  ReadAgain,
   Result,
   Settings,
   SettingsState,
@@ -93,6 +94,8 @@ export interface MqxApi {
   chooseMqClientFolder(): Promise<Result<string | null>>;
   /** Tells whether closing the app would lose changes. */
   setUnsaved(unsaved: boolean): Promise<Result<null>>;
+  /** Which of Refresh and Reload the visible document has, for the View menu. */
+  setReadAgain(can: readonly ReadAgain[]): Promise<Result<null>>;
   /** Imports settings and recent connections of v1 (SET-020), from its usual place or a chosen file; null when cancelled. */
   importV1(choose: boolean): Promise<Result<V1Import | null>>;
   /** Do not offer it again. */
