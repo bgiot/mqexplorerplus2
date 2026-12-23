@@ -9,7 +9,6 @@ on:
       installers: { description: Make the installers too, type: boolean, default: true }
   workflow_call: # by the release, which makes the installers itself, signed
     inputs:
-      tests-only: { type: boolean, default: false }
       installers: { type: boolean, default: false }
 
 permissions:
@@ -23,6 +22,8 @@ env:
   MQIJS_NOREDIST: '1' # we pin and fetch the IBM MQ client ourselves (ARC-024)
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
+# macOS is a preview and its runners are often not available, so it is checked and packaged on a Mac by hand: see
+# docs/releasing.md. `pnpm run check` runs the checks.
 jobs:
   check-windows:
     name: Check (Windows)
@@ -32,11 +33,6 @@ jobs:
     name: Check (Linux)
     uses: ./.github/workflows/check.yml
     with: { os: ubuntu-latest }
-  check-macos:
-    name: Check (macOS)
-    if: ${{ !inputs.tests-only }} # the release checks macOS by itself, so that it need not wait for it
-    uses: ./.github/workflows/check.yml
-    with: { os: macos-latest }
 
   integration:
     name: Integration and e2e against IBM MQ (Linux)
@@ -70,12 +66,6 @@ jobs:
     needs: [check-linux, integration]
     uses: ./.github/workflows/package.yml
     with: { platforms: '["linux"]' }
-  package-macos:
-    name: Package (macOS)
-    if: ${{ inputs.installers || startsWith(github.head_ref, 'release/') }}
-    needs: [check-macos, integration]
-    uses: ./.github/workflows/package.yml
-    with: { platforms: '["darwin"]' }
 
   audit:
     name: Dependency audit

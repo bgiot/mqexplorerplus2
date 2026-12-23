@@ -27,6 +27,10 @@ MQIJS_NOREDIST=1 corepack pnpm install
 | `pnpm lint` / `pnpm typecheck` | ESLint (layer import rules, ARC-001) and TypeScript on every package |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm --filter @mqx/desktop test:e2e` | Playwright tests of the built app; MQ tests are skipped unless `MQX_E2E_HOST` is set. The app runs invisibly and does not take the focus; set `MQX_E2E_SHOW=1` to watch it. On Linux in CI it is shown: an invisible window is very slow there |
+| `pnpm run check` | All of the above: lint, types, unit tests, build and Playwright tests |
+
+CI checks Windows and Linux only. Run `pnpm run check` on a Mac before you push, best with `MQX_E2E_HOST` and
+`MQX_E2E_ADMIN_PASSWORD` set, so that the MQ tests run too.
 
 ## Debugging
 

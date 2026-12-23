@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "typecheck": "corepack pnpm -r --parallel typecheck",
     "test": "vitest run --project unit",
+    "check": "node --run lint && node --run typecheck && node --run test && node --run build && cd apps/desktop && node --run test:e2e",
     "test:integration": "vitest run --project integration",
     "fetch:mq-client": "node scripts/fetch-mq-client.mjs"
   },

@@ -1,5 +1,5 @@
 # A tag v<version> runs the tests, then makes a draft release with the installers; see docs/releasing.md.
-# macOS is a preview and its runners are often not available: the draft does not wait for it. Its installer is added later.
+# The macOS installer is made on a Mac and added to the draft by hand.
 name: Release
 
 on:
@@ -23,7 +23,6 @@ jobs:
   tests:
     needs: version
     uses: ./.github/workflows/ci.yml
-    with: { tests-only: true }
 
   package:
     needs: tests
@@ -52,44 +51,3 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; *) prerelease=false ;; esac
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --prerelease="$prerelease" \
             --title "MQ Explorer Plus 2, version ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"
-
-  check-macos:
-    name: Check (macOS)
-    needs: version
-    uses: ./.github/workflows/check.yml
-    with: { os: macos-latest }
-
-  package-macos:
-    name: Package (macOS)
-    needs: [check-macos, tests]
-    uses: ./.github/workflows/package.yml
-    with: { platforms: '["darwin"]' }
-    secrets: inherit
-
-  add-macos:
-    name: Add the macOS installer to the draft
-    needs: [draft, package-macos]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: installers-darwin
-          path: installers
-      - name: Add it, unless the release is published already
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != true ]; then
-            echo "::warning::The release is no longer a draft. The macOS installer is in the artifacts of this run."
-            exit 0
-          fi
-          mkdir files && find installers -type f -exec mv {} files/ \;
-          cd files
-          sha256sum -- * > ../macos.txt
-          gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS.txt --dir ..
-          # A second run of this job must not list the installer twice.
-          { grep -v -- '-mac-' ../SHA256SUMS.txt; cat ../macos.txt; } > SHA256SUMS.txt
-          gh release upload "$GITHUB_REF_NAME" --clobber ./*
