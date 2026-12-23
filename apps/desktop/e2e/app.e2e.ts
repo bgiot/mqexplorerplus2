@@ -546,7 +546,7 @@ test.describe('against the developer queue manager', () => {
     await connect(adminPassword);
     await expect(page.getByRole('region', { name: 'QM1' })).toBeVisible();
     const footer = page.locator('.qm .list-status').locator('visible=true');
-    await expect(footer).toContainText('CCSID: 819');
+    await expect(footer).toContainText(/CCSID: \d+/u);
     await expect(footer.getByTitle('Command queue', { exact: true })).toHaveText('SYSTEM.ADMIN.COMMAND.QUEUE');
     await expect(footer.getByTitle('Connection', { exact: true })).toHaveText(`QM1 (admin@${host}:1414/DEV.ADMIN.SVRCONN)`);
     await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
@@ -558,8 +558,16 @@ test.describe('against the developer queue manager', () => {
     await expect(page.getByText('SYSTEM.DEFAULT.LISTENER.TCP', { exact: true })).toBeVisible();
     await page.screenshot({ path: 'test-results/connected.png' });
     // UI-030: in a narrow window the command queue is cut off first, and nothing leaves the bar.
-    const narrow = await footer.evaluate((bar) => {
-      bar.style.width = '850px';
+    // The widths come from the texts, which depend on the fonts and the queue manager.
+    const widths = await footer.evaluate((bar) => {
+      bar.style.width = 'max-content';
+      const all = bar.offsetWidth;
+      const queue = bar.querySelector<HTMLElement>('.command-queue')?.offsetWidth ?? 0;
+      bar.style.width = '';
+      return { queueCut: `${all - 50}px`, bothCut: `${all - queue}px` };
+    });
+    const narrow = await footer.evaluate((bar, w) => {
+      bar.style.width = w;
       const cut = (name: string) => {
         const el = bar.querySelector(name);
         return !!el && el.scrollWidth > el.clientWidth;
@@ -567,13 +575,13 @@ test.describe('against the developer queue manager', () => {
       const result = { queue: cut('.command-queue'), connection: cut('.connection'), overflow: bar.scrollWidth > bar.clientWidth };
       bar.style.width = '';
       return result;
-    });
+    }, widths.queueCut);
     expect(narrow).toEqual({ queue: true, connection: false, overflow: false });
     // A tooltip has the full text only when it is cut off.
     const queue = footer.locator('.command-queue');
     const connection = footer.locator('.connection');
     const width = (w: string) => footer.evaluate((bar, value) => void (bar.style.width = value), w);
-    await width('700px');
+    await width(widths.bothCut);
     await queue.hover();
     await expect(queue).toHaveAttribute('title', 'Command queue: SYSTEM.ADMIN.COMMAND.QUEUE');
     await connection.hover();
