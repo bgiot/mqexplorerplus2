@@ -44,8 +44,7 @@ This repository is public: no passwords, host names, email addresses or other pe
 - The tab of a queue manager has no header; its details are in the footer. Tooltips there have only a title, plus the full text when
   it is cut off.
 - **Last update** is the first part of the footer, at the same place in every tab.
-- Progress is a thin line under the column headers, and nothing may move when it appears. A title bar with progress was considered
-  and not chosen.
+- Progress is a thin line under the column headers, and nothing may move when it appears.
 
 ## State (December 2026)
 
