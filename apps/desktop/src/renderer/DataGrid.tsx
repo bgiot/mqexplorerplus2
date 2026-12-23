@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { SortValue } from '@mqx/mq-core';
+import { ProgressLine, type ProgressInfo } from './progress.tsx';
 
 export interface Column<R> {
   key: string;
@@ -51,15 +52,18 @@ export function DataGrid<R>(props: {
   rowClass?: (row: R) => string;
   rowTitle?: (row: R) => string | undefined;
   empty: string;
+  /** What goes on with these rows, and whether the app started it by itself. */
+  progress?: ProgressInfo | undefined;
+  automatic?: boolean;
 }) {
   const { columns, rows, sort } = props;
   const scroller = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, height: 600 });
+  const [view, setView] = useState({ top: 0, height: 600, width: 0 });
 
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setView({ top: el.scrollTop, height: el.clientHeight }));
+    const observer = new ResizeObserver(() => setView({ top: el.scrollTop, height: el.clientHeight, width: el.clientWidth }));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -92,6 +96,7 @@ export function DataGrid<R>(props: {
   }
 
   return (
+    <div className="grid-frame">
     <div
       className="grid"
       role="table"
@@ -100,7 +105,7 @@ export function DataGrid<R>(props: {
       ref={scroller}
       tabIndex={0}
       onKeyDown={moveCurrent}
-      onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
+      onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight, width: e.currentTarget.clientWidth })}
     >
       <div className="grid-row grid-header" role="row" aria-rowindex={1} style={template}>
         <div role="columnheader">
@@ -167,6 +172,8 @@ export function DataGrid<R>(props: {
           );
         })}
       </div>
+    </div>
+    <ProgressLine info={props.progress} automatic={props.automatic} width={view.width} />
     </div>
   );
 }

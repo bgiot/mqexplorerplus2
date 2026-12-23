@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { formatMqError, isSystemObjectName, sortRows } from '@mqx/mq-core';
-import type { ObjectKind, ObjectRows, Settings } from '../shared/types.ts';
+import type { ObjectKind, ObjectRows, QueueManagerDocument, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { Countdown } from './Countdown.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
@@ -14,7 +14,7 @@ import { menuItems, type RowAction } from './row-actions.ts';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
 import { REFRESH_KEYS, RELOAD_KEYS } from './shortcuts.ts';
-import { StatusBar } from './StatusBar.tsx';
+import { CutSection, StatusBar } from './StatusBar.tsx';
 import { useReadAgain } from './use-read-again.ts';
 
 /** What every tab's filter has in common (EXP-007). */
@@ -27,7 +27,7 @@ export interface BaseCriteria {
 export interface TabProps {
   connectionId: string;
   /** For the status bar (CON-016). */
-  connectionInfo: string;
+  info: QueueManagerDocument['info'];
   visible: boolean;
   lost: boolean;
   blocked: boolean;
@@ -79,8 +79,8 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   const { selected, toggle, selectAll, invert } = useSelection(names);
 
   const busy = state.loadingNames || state.progress !== undefined;
-  const refresh = () => {
-    if (!busy && !lost && !blocked) void list.refresh(names);
+  const refresh = (automatic = false) => {
+    if (!busy && !lost && !blocked) void list.refresh(names, automatic);
   };
   const reload = () => {
     if (!busy && !lost && !blocked) void list.reload();
@@ -133,7 +133,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         <span className="refresh">
           <Check label="Auto refresh" checked={props.autoRefresh} onChange={props.onAutoRefresh} />
           <span className="joined" role="group" aria-label="Read again">
-            <button onClick={refresh} disabled={busy || lost || acting || shown.length === 0} title={`Read the details of the objects shown (${REFRESH_KEYS})`}>
+            <button onClick={() => refresh()} disabled={busy || lost || acting || shown.length === 0} title={`Read the details of the objects shown (${REFRESH_KEYS})`}>
               <Icon name="refresh" />
               Refresh
             </button>
@@ -159,6 +159,8 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         rowLabel={(r) => r.name}
         onMenu={(row, at) => setMenu({ row, at })}
         {...(props.onOpen ? { onOpen: props.onOpen } : {})}
+        progress={progress}
+        automatic={state.automatic && !acting}
         rowClass={(r) => (r.deleted ? 'deleted' : '')}
         rowTitle={(r) => (r.deleted ? 'This object no longer exists' : r.error && formatMqError(r.error))}
         empty={state.loadingNames ? 'Loading…' : state.rows.length === 0 ? 'Nothing to show' : 'No object matches the filters'}
@@ -169,11 +171,22 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         selected={selected.size}
         total={shown.length}
         updatedAt={state.updatedAt}
-        connection={props.connectionInfo}
-        progress={progress}
-        idle={
+        server={
+          <>
+            <span>CCSID: {props.info.ccsid}</span>
+            <CutSection className="command-queue" title="Command queue">
+              {props.info.commandInputQueue}
+            </CutSection>
+          </>
+        }
+        connection={props.info.connectionInfo}
+        note={
           props.autoRefresh && visible && !lost && !blocked ? (
-            <Countdown key={props.settings.autoRefreshInterval} seconds={props.settings.autoRefreshInterval} onElapsed={refresh} />
+            busy ? (
+              'Refreshing…'
+            ) : (
+              <Countdown key={props.settings.autoRefreshInterval} seconds={props.settings.autoRefreshInterval} onElapsed={() => refresh(true)} />
+            )
           ) : null
         }
       />

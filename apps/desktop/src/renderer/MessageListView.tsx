@@ -366,6 +366,7 @@ export function MessageListView(props: {
         onSelectAll={selectAll}
         current={current}
         onCurrent={(m) => setCurrent(rowKey(m))}
+        progress={progress}
         empty={busy ? 'Browsing messages…' : 'No messages'}
       />
       {message && (
@@ -388,8 +389,7 @@ export function MessageListView(props: {
         loaded={state.loaded}
         updatedAt={state.updatedAt}
         connection={qm.info.connectionInfo}
-        progress={progress}
-        idle={state.ended === 'limit' ? 'Stopped at the limit' : state.ended === 'cancelled' ? 'Cancelled' : null}
+        note={state.ended === 'limit' ? 'Stopped at the limit' : state.ended === 'cancelled' ? 'Cancelled' : null}
       >
         <span className="type">Type: {info?.type ? QUEUE_TYPES[info.type] : '?'}</span>
         <span className="depth">Depth: {info?.depth ?? '?'}</span>

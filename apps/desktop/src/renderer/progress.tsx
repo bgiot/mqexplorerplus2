@@ -1,7 +1,9 @@
-/** Progress as in v1 (UI-030): a small bar in the footer at once, and a pop-up with the details when it takes long. */
-import { useEffect, useId, useState } from 'react';
+/** Progress (UI-030): a thin line under the headers of the list at once, and a pop-up with the details when it takes long. */
+import { useEffect, useId, useRef, useState } from 'react';
 
 const POPUP_DELAY_MS = 1000;
+/** Quick work still shows for this long, so it can be seen. */
+const MIN_SHOWN_MS = 500;
 
 export interface ProgressInfo {
   title: string;
@@ -11,15 +13,42 @@ export interface ProgressInfo {
   detail?: string | undefined;
 }
 
-function Bar({ done, total }: ProgressInfo) {
-  return total === undefined ? <progress /> : <progress max={Math.max(total, 1)} value={Math.min(done, total)} />;
+/** The progress to show: it stays, as finished, until it has been there for a moment. The work itself does not wait. */
+export function useVisibleProgress(info: ProgressInfo | undefined): ProgressInfo | undefined {
+  const [last, setLast] = useState<ProgressInfo | undefined>();
+  if (info && info !== last) setLast(info);
+  const since = useRef<number | undefined>(undefined);
+  const working = info !== undefined;
+  useEffect(() => {
+    if (working) {
+      since.current ??= performance.now();
+      return;
+    }
+    if (since.current === undefined) return;
+    const timer = setTimeout(
+      () => {
+        since.current = undefined;
+        setLast(undefined);
+      },
+      since.current + MIN_SHOWN_MS - performance.now(),
+    );
+    return () => clearTimeout(timer);
+  }, [working]);
+  return info ?? (last && { ...last, done: last.total ?? last.done });
 }
 
-export function FooterProgress({ info }: { info: ProgressInfo }) {
+function Bar({ title, done, total }: ProgressInfo) {
+  return total === undefined ? <progress aria-label={title} /> : <progress aria-label={title} max={Math.max(total, 1)} value={Math.min(done, total)} />;
+}
+
+/** Lies over the border of the header, so nothing moves. With `automatic` the user did not start it: no busy cursor. */
+export function ProgressLine(props: { info: ProgressInfo | undefined; automatic?: boolean | undefined; width: number }) {
+  const info = useVisibleProgress(props.info);
+  if (!info) return null;
   return (
-    <span className="footer-progress" title={info.title}>
+    <div className={props.automatic ? 'grid-line' : 'grid-line working'} style={{ width: props.width }}>
       <Bar {...info} />
-    </span>
+    </div>
   );
 }
 

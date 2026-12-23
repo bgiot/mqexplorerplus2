@@ -18,6 +18,8 @@ export interface ObjectListState<R> {
   /** Details read so far while loading; undefined when idle. */
   progress: { done: number; total: number } | undefined;
   loadingNames: boolean;
+  /** The last read was started by the timer (EXP-010), not by the user. */
+  automatic: boolean;
   error: MqError | undefined;
   updatedAt: Date | undefined;
 }
@@ -27,6 +29,7 @@ export class ObjectList<K extends ObjectKind> {
     rows: [],
     progress: undefined,
     loadingNames: false,
+    automatic: false,
     error: undefined,
     updatedAt: undefined,
   };
@@ -60,7 +63,7 @@ export class ObjectList<K extends ObjectKind> {
   /** Reads the names again, then all details. Known rows keep their values until the new ones arrive. */
   async reload(): Promise<void> {
     const run = ++this.run;
-    this.set({ loadingNames: true, progress: undefined, error: undefined });
+    this.set({ loadingNames: true, automatic: false, progress: undefined, error: undefined });
     const result = await this.source.listObjects(this.connectionId, this.kind);
     if (run !== this.run) return;
     if (!result.ok) {
@@ -73,9 +76,9 @@ export class ObjectList<K extends ObjectKind> {
   }
 
   /** Reads the details of these rows only (F5: the ones shown). */
-  async refresh(names: readonly string[]): Promise<void> {
+  async refresh(names: readonly string[], automatic = false): Promise<void> {
     const run = ++this.run;
-    this.set({ loadingNames: false, progress: undefined, error: undefined });
+    this.set({ loadingNames: false, automatic, progress: undefined, error: undefined });
     await this.describe(names, run);
   }
 

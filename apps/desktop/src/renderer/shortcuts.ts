@@ -3,7 +3,7 @@ import type { ReadAgain } from '../shared/types.ts';
 
 type Keys = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>;
 
-const MAC = navigator.platform.startsWith('Mac');
+export const MAC = navigator.platform.startsWith('Mac');
 
 /** F5 or ⌘R refreshes; Ctrl+F5 or ⌥⌘R reloads. */
 export function readAgainKey(e: Keys, mac = MAC): ReadAgain | undefined {
