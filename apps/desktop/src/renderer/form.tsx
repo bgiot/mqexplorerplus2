@@ -1,5 +1,6 @@
 /** Building blocks shared by the dialogs and forms. */
 import { useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
+import { useReportWork } from './tab-work.ts';
 
 /** Value of a number field while typing; an empty or odd text becomes NaN, which validation rejects. */
 export const toNumber = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text));
@@ -88,6 +89,7 @@ export function TextField(props: {
 }
 
 export function Progress({ title, done, total }: { title: string; done: number; total: number }) {
+  useReportWork({ done, total });
   return (
     <label className="progress">
       {title} {done} / {total}

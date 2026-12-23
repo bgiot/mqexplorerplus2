@@ -110,6 +110,9 @@ export interface V1Import {
 /** Refresh reads the details of the objects shown, or the queue from the top; Reload reads the list of objects. */
 export type ReadAgain = 'refresh' | 'reload';
 
+/** For the icon of the app: from 0 to 1, or null when nothing takes long. */
+export type AppProgress = number | 'unknown' | null;
+
 export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' } | { type: 'importV1' } | { type: 'readAgain'; what: ReadAgain };
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';

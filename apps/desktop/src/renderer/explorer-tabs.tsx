@@ -82,7 +82,7 @@ const LISTENER_STATUSES: Record<ListenerStatus, string> = {
 const STATUS_ICONS: Partial<Record<ChannelStatus | ListenerStatus, [IconName, string]>> = {
   running: ['ok', 'ok'],
   retrying: ['warning', 'warn'],
-  stopped: ['stopped', 'off'],
+  stopped: ['stopped', 'bad'],
   inactive: ['idle', 'off'],
   disconnected: ['idle', 'off'],
   paused: ['idle', 'off'],

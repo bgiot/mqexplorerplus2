@@ -40,6 +40,7 @@ export const Channels = {
   settingsChanged: 'settings.changed',
   setUnsaved: 'app.setUnsaved',
   setReadAgain: 'app.setReadAgain',
+  setProgress: 'app.setProgress',
   importV1: 'settings.importV1',
   declineV1: 'settings.declineV1',
   menuCommand: 'app.menuCommand',
