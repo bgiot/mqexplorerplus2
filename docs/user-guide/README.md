@@ -72,7 +72,8 @@ Use the form on the *Start* tab or the File menu.
 | 2035 not authorised | Wrong or missing password, or a channel authentication rule. For z/OS, see [Connecting to z/OS](zos.md) |
 | 2059 not available | Wrong host or port, or the listener is not running |
 | 2058 name error | The queue manager has another name |
-| 2393, 2397 TLS errors | Another cipher than the channel, or a certificate that is not trusted |
+| 2393, 2397 TLS errors | Another cipher than the channel, a wrong peer name, or a certificate that is missing or not trusted |
+| 2393 for every user, AMQ9660E in the queue manager's log | The queue manager cannot read its own key repository: on Windows, let the `mqm` group read the `.sth` file |
 
 If you may use queues but not the command queue of the queue manager (`SYSTEM.ADMIN.COMMAND.QUEUE`), connect with a fixed
 list of queues and turn on *Avoid PCF commands for queues* in Settings.

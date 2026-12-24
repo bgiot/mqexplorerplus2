@@ -8,7 +8,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 |---|---|---|---|
 | Browse limit | 500 | required, ≥ 0 (v1). v2: ≥ 1 **[C]** | MSG-020 |
 | Auto refresh interval (s) | 15 | required, ≥ 0 (v1). v2: ≥ 1 **[C]** | EXP-010 |
-| Put priority | 5 | required, 0–9, the same as in the put dialog (Q-11) | MSG-063 |
+| Put priority | 5 | required, 0–9, the same as in the put dialog | MSG-063 |
 | Default port | 1414 | required, ≥ 0 (v1). v2: 1–65535 **[C]** | CON-010 |
 | Default channel | `SYSTEM.ADMIN.SVRCONN` | required. v2 adds max 20 chars **[C]** | CON-010 |
 | Queue depth warning threshold | `80%` | required; `^\d+$` or `^\d{1,2}%$` or `^100%$` ("Can be expressed in absolute value or percentage") | EXP-030 |
@@ -22,7 +22,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 - **SET-001 [P]** "Save" writes the settings and applies them immediately to open documents (threshold, refresh interval). Save failure shows "Failed to save settings."
 - **SET-002 [N]** Advanced settings: MQ client for remote connections, one of bundled (default where available), installed, or a custom path (ARC-021), `avoidPCFWhenPossible` (MQO-021), message body size warning (MSG-035), log level, theme (light/dark/system).
 
-- **SET-003 [N]** A setting appears in the dialog together with the feature that uses it. M1 has auto refresh interval, default port and channel, depth threshold, max recent connections, MQ client and theme. M2 adds browse limit and EBCDIC code page with browsing, and put priority with the put dialog; M7 adds `avoidPCFWhenPossible` as "Avoid PCF commands for queues". The log level is not a setting yet.
+- **SET-003 [N]** A setting appears in the dialog together with the feature that uses it. `avoidPCFWhenPossible` is shown as "Avoid PCF commands for queues". The log level is not a setting.
 - **SET-004 [N]** A custom MQ client folder is accepted only when picked in the native folder dialog, because the app loads native libraries from it (ARC-014).
 
 ## 2. Storage locations

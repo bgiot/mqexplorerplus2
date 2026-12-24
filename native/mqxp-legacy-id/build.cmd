@@ -1,5 +1,5 @@
 @echo off
-rem Builds the P-01 draft exit on Windows (x64 Native Tools prompt) against an IBM MQ client install.
+rem Builds the test exit on Windows (x64 Native Tools prompt) against an IBM MQ client install.
 rem Usage: build.cmd ["C:\Program Files\IBM\MQ"]   Output: out\mqxp_legacy_id.dll
 setlocal
 set MQ=%~1

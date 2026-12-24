@@ -543,7 +543,7 @@ test.describe('against the developer queue manager', () => {
     await page.getByRole('button', { name: 'Open' }).click();
   }
 
-  test('connects through an MQ worker and lists objects (M0 exit criterion)', async () => {
+  test('connects through an MQ worker and lists objects', async () => {
     await connect(adminPassword);
     await expect(page.getByRole('region', { name: 'QM1' })).toBeVisible();
     const footer = page.locator('.qm .list-status').locator('visible=true');

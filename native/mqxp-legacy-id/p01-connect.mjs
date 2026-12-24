@@ -1,5 +1,5 @@
-// P-01 harness: connects once with the draft exit and keeps the connection open so the z/OS team can run
-// DISPLAY CHSTATUS(<channel>) ALL and read MCAUSER. Usage (see docs/prototypes/P-01-zos-legacy-identity.md):
+// Connects once with the test exit and keeps the connection open so the z/OS team can run
+// DISPLAY CHSTATUS(<channel>) ALL and read MCAUSER. Usage:
 //   node p01-connect.mjs <qm> <host> <port> <channel> <userId> <exitPath> [MCA|REMOTE|BOTH] [--password]
 import { createInterface } from 'node:readline/promises';
 import { createRequire } from 'node:module';
@@ -13,7 +13,7 @@ if (!exitPath) {
   process.exit(2);
 }
 const rl = createInterface({ input: process.stdin, output: process.stdout });
-const password = pwFlag === '--password' ? await rl.question('Password (CON-078 case): ') : '';
+const password = pwFlag === '--password' ? await rl.question('Password: ') : '';
 
 const cd = new mq.MQCD();
 cd.ConnectionName = `${host}(${port})`;

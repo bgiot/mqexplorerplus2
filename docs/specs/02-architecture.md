@@ -7,7 +7,7 @@
 | Shell | Electron (current stable) | One code base for Windows, Linux, macOS |
 | Language | TypeScript, `strict: true`, everywhere | No plain JS sources |
 | Build | electron-vite (Vite) | Fast dev loop, separate main/preload/renderer builds |
-| UI | React | Specified in spec 10; component library is open question Q-07 |
+| UI | React | Specified in spec 10 |
 | Grids | Own small virtualised grid with fixed row height (`DataGrid`); TanStack Table + Virtual if column resizing or variable heights need it | Message lists of 10k+ rows must scroll smoothly |
 | Text/XML/JSON viewers & editors | Monaco editor | Replaces v1 AvalonEdit-based XML editor (folding, formatting, search) |
 | IBM MQ access | IBM `ibmmq` npm package (MQI for Node.js) on top of the **native IBM MQ C client** | See §4: this is what keeps Windows identity behaviour working |
@@ -58,7 +58,7 @@ Rule **ARC-001 [N]**: `mq-core`, `pcf`, `dump`, `parser` and `codepages` MUST NO
 ```
 
 - **ARC-010 [N]** Every MQ connection lives in its own Electron `utilityProcess` ("MQ worker"). MQI calls are blocking; isolating them keeps the main process and UI responsive and contains native crashes.
-- **ARC-011 [P]** Long-running jobs (dump create/load, forward, bulk delete, bulk put from file) open a **separate connection** to the same queue manager, like v1 `IQueue.NewConnection()`, so the explorer tab stays usable meanwhile. As built for dumps (M4): the second connection lives in the same worker process, and the page runs the job in steps of about 250 ms, so other requests get their turn in between. It keeps the password inside the worker, and a dump never shares a unit of work with another action.
+- **ARC-011 [P]** Long-running jobs (dump create/load, forward, bulk delete, bulk put from file) open a **separate connection** to the same queue manager, like v1 `IQueue.NewConnection()`, so the explorer tab stays usable meanwhile. For dumps, the second connection lives in the same worker process, and the page runs the job in steps of about 250 ms, so other requests get their turn in between. It keeps the password inside the worker, and a dump never shares a unit of work with another action.
 - **ARC-012 [N]** A crashed worker MUST be reported to the user ("connection lost"), the document switches to a disconnected state with a Reconnect action. The app itself MUST NOT crash.
 - **ARC-013 [N]** The renderer never receives credentials back once entered. Passwords travel renderer → main → worker only at connect time.
 - **ARC-014 [N]** Electron security baseline: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, strict CSP, no remote content loaded, `setWindowOpenHandler` denies new windows, all IPC inputs validated (zod or equivalent) in main and worker.
@@ -66,8 +66,6 @@ Rule **ARC-001 [N]**: `mq-core`, `pcf`, `dump`, `parser` and `codepages` MUST NO
 ## 4. IBM MQ access layer
 
 ### 4.1 Why the native C client
-
-The full discussion and the options compared are in [ADR-0001](../decisions/0001-platform-and-technology.md).
 
 v1 could use the IBM .NET client in *unmanaged* mode (native C client underneath). That path sends the logged-on Windows identity (and lets the queue manager use the Windows SID), and can load C security exits such as the SSPI exit `amqrspin`. The newer IBM .NET client for .NET 6+ only supports managed mode and drops domain-level authentication, which is why the .NET Core port failed to authenticate.
 
@@ -128,22 +126,16 @@ Exact MQI options and PCF commands per call are in spec 08.
 
 ## 6. Packaging & distribution
 
-- **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS. The build signs as soon as the certificates are in the secrets of the repository (`docs/releasing.md`); until then the packages are not signed and the release notes say so (Q-05). Packages: NSIS for Windows x64; deb, rpm and AppImage for Linux x64; dmg for macOS arm64. On Linux the app is in `/opt/mq-explorer-plus-2`: Chromium's sandbox helper cannot start an app from a path with spaces.
-- **ARC-041 [N]** The Windows x64 and Linux x64 installers MUST bundle the **IBM MQ C redistributable client** (decided in Q-01), so users need no separate MQ install for remote connections:
+- **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS. The build signs as soon as the certificates are in the secrets of the repository (`docs/releasing.md`); until then the packages are not signed and the release notes say so. Packages: NSIS for Windows x64; deb, rpm and AppImage for Linux x64; dmg for macOS arm64. On Linux the app is in `/opt/mq-explorer-plus-2`: Chromium's sandbox helper cannot start an app from a path with spaces.
+- **ARC-041 [N]** The Windows x64 and Linux x64 installers MUST bundle the **IBM MQ C redistributable client**, so users need no separate MQ install for remote connections:
   - complete and unmodified: IBM's `genmqpkg` script can make a smaller set, but says itself that IBM supports only the unmodified one. Our signing leaves IBM's programs alone;
   - shipped outside the asar (`extraResources`) so the native libraries can be loaded;
   - its version pinned in the repository, and installed by our build rather than by the `ibmmq` install step (`MQIJS_NOREDIST` set in CI and development).
-- **ARC-044 [N]** The macOS installer does **not** bundle a client: IBM's macOS toolkit is for development only and may not be redistributed. On macOS the user installs the toolkit and the app finds it through ARC-021 (see Q-16).
-- **ARC-046 [N]** Windows on ARM64: IBM ships no ARM64 Windows client, and an ARM64 process cannot load the x64 `mqm.dll`. The Windows build is x64 only; on Windows on ARM64 it runs under x64 emulation, with the bundled x64 client or an installed (x64) MQ. P-02 showed this works on Windows 11 ARM64.
+- **ARC-044 [N]** The macOS installer does **not** bundle a client: IBM's macOS toolkit is for development only and may not be redistributed. On macOS the user installs the toolkit and the app finds it through ARC-021.
+- **ARC-046 [N]** Windows on ARM64: IBM ships no ARM64 Windows client, and an ARM64 process cannot load the x64 `mqm.dll`. The Windows build is x64 only; on Windows on ARM64 it runs under x64 emulation, with the bundled x64 client or an installed (x64) MQ. This works on Windows 11 ARM64.
 - **ARC-045 [N]** Bundled client maintenance: each app release ships the latest fix pack of the pinned IBM MQ client line; a security fix in the client (TLS/GSKit included) triggers an app patch release. CI checks that the packaged client version matches the pinned one, and the installer's third-party notices include the IBM licence terms. ARC-022 shows whether the active client is bundled, installed or custom.
 
 Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html), [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm), [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq).
 
-**Prototype P-02 (part of M0):** with the trimmed bundled client on Windows, connect to a Windows queue manager and confirm that (a) the logged-on user and SID reach the queue manager as with a full client install (CON-040), (b) the SSPI exit `amqrspin` loads and authenticates (CON-052), and (c) TLS connections work. Repeat (c) on Linux. Also confirm whether IBM supports `genmqpkg` output or only the full unmodified package; if only the latter, ship the full package (it is the latter, so the full package ships). If (a) or (b) fails, document it and require an installed client for those users through the settings choice of ARC-021.
-
-**P-02 results so far (2026-12-21, Windows 11 ARM64 VM, QM01 on MQ 9.4.5, full untrimmed redistributable client 10.0.1.0 under x64 emulation; details in `docs/prototypes/P-02-bundled-client.md`):**
-- (a) **Confirmed.** With no user ID, the bundled client sends the logged-on Windows user exactly as the installed 9.4.5 client does. A non-admin user (`mqxtest`) connected and listed objects with the minimal authorities, and the queue manager identified it as `mqxtest@desktop-ovsmlm2` (the Windows SID-based principal). An administrator without a password is refused with 2035 by both clients under the default `CHCKCLNT(REQDADM)`: that is queue manager policy, not the client.
-- Local bindings to a local queue manager work with the installed MQ (ARC-022).
-- (b) SSPI and (c) TLS: not run yet. The `genmqpkg` question is answered: the full package ships (ARC-041).
 - **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 1.0.
 - **ARC-043 [N]** Logs, settings and parser files live in the per-user app data folder (spec 09).

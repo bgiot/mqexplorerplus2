@@ -80,13 +80,10 @@ The v1 exit asserts an identity without proving it. v2 cannot do that (see the e
 | C. CHLAUTH user mapping | Nothing: the native client sends the OS user (CON-040) | `CHLAUTH TYPE(USERMAP) CLNTUSER('<os user>') USERSRC(MAP) MCAUSER('<RACF ID>')`, optionally limited with `ADDRESS(...)` | Still trust-based; only for controlled networks; one rule per user or a naming convention |
 
 - **CON-070 [N]** The user guide MUST include a "Connecting to z/OS" page with options A–C, the MQSC above and how to fill the v2 connection dialog for each.
-- **CON-071 [N]** A connection without a user ID failing with `MQRC_NOT_AUTHORIZED` (2035) shows a hint to enter one, naming RACF for z/OS (done in M6). It links to the page of CON-070. The platform is not known at that point, so the hint is the same for every queue manager.
+- **CON-071 [N]** A connection without a user ID failing with `MQRC_NOT_AUTHORIZED` (2035) shows a hint to enter one, naming RACF for z/OS. It links to the page of CON-070. The platform is not known at that point, so the hint is the same for every queue manager.
 
-**Compatibility mode ("z/OS legacy identity"): dropped (December 2026, Q-03).**
-
-The plan was an opt-in C security exit that asserts the typed user ID as v1 did (CON-075 to CON-078, CON-080).
-Prototype [P-01](../prototypes/P-01-zos-legacy-identity.md) showed that it cannot work: as soon as a channel has a client
-security exit, IBM's C client sends no user ID, whatever the exit sets. Those requirement numbers are not reused.
+**Why there is no exit that asserts the user ID as v1 did:** as soon as a channel has a client security exit, IBM's C client
+sends no user ID, whatever the exit sets. The numbers CON-075 to CON-078 and CON-080 are not used.
 
 - **CON-079 [N]** After importing v1 settings (SET-020) with remote connections that have a user ID, the app tells the user once that these now need the password.
 
