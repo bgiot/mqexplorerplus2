@@ -276,6 +276,9 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 :is(.object-tab, .messages):has(.working) { cursor: progress; }
 :is(.object-tab, .messages):has(.working) :is(.toolbar, .grid, .search-panel) :is(button, select) { cursor: progress; }
 .progress-popup button:enabled { cursor: pointer; }
+/* UI-031: here the user can only wait. Text fields keep their cursor, and so does a button that still works in a dialog. */
+:is(.start-page, .modal):is(:has([aria-busy='true']), [aria-busy='true']) { cursor: wait; }
+:is(.start-page, .modal):is(:has([aria-busy='true']), [aria-busy='true']) :is(button:disabled, select, summary, [type='radio'], [type='checkbox']) { cursor: wait; }
 .progress-cover { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgb(0 0 0 / 25%); border-radius: 6px; }
 .progress-popup { display: flex; flex-direction: column; gap: 10px; width: 380px; max-width: calc(100% - 32px); padding: 16px; font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
 .progress-popup progress { width: 100%; height: 14px; accent-color: var(--accent); }
