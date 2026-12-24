@@ -4,6 +4,7 @@ import type { MessageBody, MqError } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { ParserTab, type QueueParserState } from './ParserTab.tsx';
 import { HexView } from './HexView.tsx';
+import { PropertiesView } from './PropertiesView.tsx';
 import { parseJson, parseXml } from './structure.tsx';
 import { Tree, type TreeNode } from './Tree.tsx';
 
@@ -14,13 +15,14 @@ const ALL_BYTES = 104_857_600;
 const MAX_SHOWN_TEXT = 2 * 1024 * 1024;
 const MAX_MATCHES = 1000;
 
-type Viewer = 'raw' | 'hex' | 'xml' | 'json' | 'parser';
+type Viewer = 'raw' | 'hex' | 'xml' | 'json' | 'parser' | 'properties';
 const VIEWERS: [Viewer, string][] = [
   ['raw', 'Raw'],
   ['hex', 'Hex'],
   ['xml', 'XML'],
   ['json', 'JSON'],
   ['parser', 'Parser'],
+  ['properties', 'Properties'],
 ];
 
 type Loaded = { status: 'loading' } | { status: 'gone' } | { status: 'error'; error: MqError } | { status: 'done'; body: MessageBody };
@@ -71,7 +73,7 @@ export function MessageDetails({ connectionId, queue, message, viewer, onViewer,
           Message {message.index} · {message.length.toLocaleString()} bytes
         </span>
       </div>
-      {partial && (
+      {partial && viewer !== 'properties' && (
         <div className="banner warn">
           Only the first {body.data.length.toLocaleString()} of {body.length.toLocaleString()} bytes are loaded.{' '}
           <button className="link" onClick={() => setMaxBytes(ALL_BYTES)}>
@@ -79,11 +81,12 @@ export function MessageDetails({ connectionId, queue, message, viewer, onViewer,
           </button>
         </div>
       )}
-      {loaded.status === 'loading' && <p className="muted">Loading…</p>}
-      {loaded.status === 'gone' && <p className="muted">This message is no longer on the queue.</p>}
-      {loaded.status === 'error' && <ErrorText error={loaded.error} />}
+      {viewer === 'properties' && <PropertiesView connectionId={connectionId} queue={queue} msgId={msgId} correlId={correlId} displayCcsid={displayCcsid} />}
+      {viewer !== 'properties' && loaded.status === 'loading' && <p className="muted">Loading…</p>}
+      {viewer !== 'properties' && loaded.status === 'gone' && <p className="muted">This message is no longer on the queue.</p>}
+      {viewer !== 'properties' && loaded.status === 'error' && <ErrorText error={loaded.error} />}
       {body && viewer === 'hex' && <HexView data={body.data} displayCcsid={displayCcsid} />}
-      {body && viewer !== 'hex' && body.text === undefined && (
+      {body && viewer !== 'hex' && viewer !== 'properties' && body.text === undefined && (
         <p className="muted">This message has no text (format {message.format || 'none'}). See the Hex view.</p>
       )}
       {body?.text !== undefined && viewer === 'raw' && <RawView text={body.text} initialFind={find} />}

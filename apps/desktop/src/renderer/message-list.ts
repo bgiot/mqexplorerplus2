@@ -1,5 +1,5 @@
 /** State of a message list document (spec 05 §3). Pulls chunks from the MQ worker, so it can stop at any time. */
-import { compileTextCriterion, matchesMqmd, type MessageCriteria, type MessagePosition, type MessageSummary, type QueueRow } from '@mqx/mq-core';
+import { compileTextCriterion, matchesMqmd, type CopyKey, type MessageCriteria, type MessagePosition, type MessageSummary, type QueueRow } from '@mqx/mq-core';
 import type { MqxApi } from '../shared/api.ts';
 import type { MqError } from '../shared/types.ts';
 
@@ -177,4 +177,21 @@ export class MessageList {
     stop();
     if (!superseded()) this.set({ browsing: undefined, ended: 'limit', updatedAt: new Date() });
   }
+}
+
+/**
+ * The chosen messages in queue order, to copy (MSG-041). Messages can have the same IDs: `nth` counts those before it
+ * in the list. Browsing by ID would otherwise find the first one each time.
+ */
+export function copyKeys(chosen: readonly MessageSummary[], all: readonly MessageSummary[]): CopyKey[] {
+  const wanted = new Set(chosen.map((m) => m.index));
+  const seen = new Map<string, number>();
+  const keys: CopyKey[] = [];
+  for (const { index, msgId, correlId } of [...all].sort((a, b) => a.index - b.index)) {
+    const id = msgId + correlId;
+    const nth = seen.get(id) ?? 0;
+    seen.set(id, nth + 1);
+    if (wanted.has(index)) keys.push({ msgId, correlId, nth });
+  }
+  return keys;
 }

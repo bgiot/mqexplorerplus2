@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeTextFile, splitLines } from './text-file.ts';
+import { decodeTextFile, isSurelyText, splitLines } from './text-file.ts';
 
 describe('text files to put (MSG-062)', () => {
   it.each([
@@ -15,4 +15,16 @@ describe('text files to put (MSG-062)', () => {
     expect(splitLines('a\n\n')).toEqual(['a', '']);
     expect(splitLines('')).toEqual([]);
   });
+});
+
+describe('isSurelyText (MSG-067)', () => {
+  it.each([
+    ['UTF-8', [0xc3, 0xa9, 0x0a], true],
+    ['an empty file', [], true],
+    ['UTF-16', [0xff, 0xfe, 0xe9, 0x00], true],
+    ['windows-1252', [0xe9, 0x0a], false],
+    ['EBCDIC', [0xc1, 0x82, 0x40], false],
+    ['a NUL', [0x41, 0x00], false],
+    ['UTF-16 with a NUL', [0xff, 0xfe, 0x00, 0x00], false],
+  ])('%s', (_name, bytes, text) => expect(isSurelyText(Uint8Array.from(bytes))).toBe(text));
 });

@@ -46,7 +46,7 @@ A **message list document** shows messages of one queue. It is opened from the q
 - **MSG-028 [N]** Optional search on hex bytes (`MsgId`, `CorrelId`, body contains hex sequence).
 - **MSG-029 [C]** v1 shows a "Multi-Thread" toggle (setting `browseMultiThread`) that the browse code does not use. v2 does not have it.
 
-- **MSG-019 [C]** Browsing leaves out message properties (`MQGMO_NO_PROPERTIES`), so body, length and format are those the application put, whatever the queue's `PROPCTL`. The Properties tab (MSG-036) will ask for them.
+- **MSG-019 [C]** Browsing leaves out message properties (`MQGMO_NO_PROPERTIES`), so body, length and format are those the application put, whatever the queue's `PROPCTL`. The Properties tab (MSG-036) asks for them.
 
 ## 4. Message details viewers
 
@@ -56,7 +56,7 @@ A **message list document** shows messages of one queue. It is opened from the q
 - **MSG-033 [P] Json**: if the text parses as JSON, a collapsible tree with type colouring and array lengths; otherwise says that the text is not valid JSON **[C]**.
 - **MSG-034 [P] Parser**: result of the loaded parser definition applied to the message text (spec 07). Shows the definition file name and a Load… action.
 - **MSG-035 [C]** Viewers load the full body on demand (ARC-033); bodies over 1 MiB show a warning and the first part only, with "load all". Making the size a setting is optional. The raw view draws at most 2 MiB of text; copying takes everything loaded.
-- **MSG-036 [N]** A **Properties** tab shows the full MQMD and message properties (MQRFH2 / named properties retrieved with `MQGMO_PROPERTIES_IN_HANDLE`). v1 did not show them.
+- **MSG-036 [N]** A **Properties** tab shows the message properties (name, value, type) and every field of the MQMD, with the name of the MQ constant where there is one. Both are read when the tab opens, for every message, text or not. Properties come as an MQRFH2 header (`MQGMO_PROPERTIES_FORCE_MQRFH2`), whose folders are read in any CCSID and encoding. Names in the `usr` folder are shown without it, others as `folder.name`. A folder that is not name and value pairs is shown as it is. Identifiers are in hexadecimal; the message, correlation and group ID are also shown as characters in the display code page, as in the list, or as "none" when they are not set. v1 did not show any of this.
 
 ## 5. Message actions
 
@@ -73,7 +73,7 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 | Unload… / Load… | Queue | Dump (spec 06) **[P]** |
 
 - **MSG-040 [P]** Forward to a queue on another queue manager: v1 supports committing both connections (not atomic across queue managers). The v1 screens never offered it, and v2 does not either: only queues of the same queue manager can be chosen, which includes remote queue definitions.
-- **MSG-041 [N]** Forward option "copy" (browse + put, leave original) in addition to move.
+- **MSG-041 [N]** The Forward dialog has the choice **Move** (default) or **Copy**. A copy reads the messages with browse, so the originals stay and no authority to get them is needed; the rest is as for a move: groups of 100 per unit of work, the same IDs and properties, the same queue is not allowed. Messages with the same message ID and correlation ID are each copied; they are told apart by their order in the list, so this needs a list that is not filtered. The document tells how many were copied, also when all went well, because the list does not change.
 
 ### 5.1 CSV export
 
@@ -89,12 +89,13 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 
 ## 7. Put message dialog
 
-- **MSG-060 [P]** Shows the destination queue. Modes: **Single message** or **From text file**.
+- **MSG-060 [P]** Shows the destination queue. Modes: **Single message**, **From text file** or **Whole file** (MSG-067 **[N]**).
 - **MSG-061 [P]** Single: content (multi-line text, required, non-empty).
 - **MSG-062 [P]** From text file: file picker (`.txt`); the file is read and validated, showing the number of lines; **each line becomes one message**; option "skip blank lines". The file is read as UTF-8 or UTF-16, else as windows-1252, up to 50 MiB. An unreadable file shows "We encountered an error reading the file!".
 - **MSG-063 [P]** Properties: priority (required, 0–9 (MSG-066), default = "put priority" setting, 5), CCSID (required, default = queue manager CCSID), "set correlation ID" with a 48-hex-digit value (24 bytes), generated automatically when checked and empty (16 random bytes + first 8 repeated).
-- **MSG-064 [P]** Messages are put with format `MQSTR`, the given priority and CCSID; text encoded with that CCSID. When a character does not exist in it, nothing is put and the dialog names the character **[C]**. Messages are put one by one without syncpoint, as in v1; after an error the dialog tells how many were put, and a put is never repeated automatically after a lost connection. If a group ID is set, `MsgSeqNumber` is the logical sequence number, incremented per line in file mode (internal API, not shown in v1 UI).
+- **MSG-064 [P]** Messages are put with format `MQSTR` (unless changed, MSG-068), the given priority and CCSID; text encoded with that CCSID. When a character does not exist in it, nothing is put and the dialog names the character **[C]**. Messages are put one by one without syncpoint, as in v1; after an error the dialog tells how many were put, and a put is never repeated automatically after a lost connection. If a group ID is set, `MsgSeqNumber` is the logical sequence number, incremented per line in file mode (internal API, not shown in v1 UI).
 - **MSG-065 [P]** "Close after put" option. If unchecked, the dialog stays open and shows "N message put @H:mm:ss".
 - **MSG-066 [C]** Priority 0 is allowed (MQ allows 0–9); v1 restricted to 1–9.
-- **MSG-067 [N]** Put from file mode "whole file as one message" and binary file put.
-- **MSG-068 [N]** Optional MQMD fields: persistence, expiry, reply-to queue / queue manager, message type, format, and message properties.
+- **MSG-067 [N]** **Whole file**: any file, up to 100 MiB, becomes one message. The dialog shows its name and size. **As text** reads it as in MSG-062 and writes it in the chosen CCSID; line breaks stay. Otherwise the bytes are put as they are, and the CCSID only describes them; the default format is then blank instead of `MQSTR`. *As text* is on by default only when the file is UTF-8 or UTF-16 without NUL characters, so other files are not changed by accident. The MQ worker reads the file; the page only knows its name.
+- **MSG-068 [N]** **More options**, closed at first, for every mode: persistence (as the queue says, yes, no), expiry in seconds (blank = never), message type (datagram, request, reply, report), reply-to queue and queue manager, format. A request needs a reply-to queue. They go for every message of a file.
+- **MSG-069 [N]** Message properties, also under More options: name, type (text, whole number, decimal, true/false) and value. They are put as the `usr` folder of an MQRFH2 header in UTF-8, as JMS does, which the queue manager turns into message properties. Names have letters, digits and `_`, do not start with a digit or `JMS`, and are used once.

@@ -32,9 +32,12 @@ import {
   OpenedQueueSchema,
   AppProgressSchema,
   ReadAgainSchema,
+  MAX_MESSAGE_BYTES,
+  PutFileSchema,
   PutMessagesSchema,
   QueueParserRequestSchema,
   ReadMessageSchema,
+  ReadPropertiesSchema,
   SaveParserSchema,
   SettingsSchema,
   StartBrowseSchema,
@@ -54,6 +57,7 @@ import type {
   DumpRequest,
   ExportProgress,
   MessageBody,
+  MessageProperties,
   ObjectKind,
   ObjectRows,
   ParserFile,
@@ -64,6 +68,7 @@ import type {
   Result,
   Settings,
   SettingsState,
+  PutFile,
   TextFile,
 } from '../shared/types.ts';
 import { csvHeader, csvRow } from './csv.ts';
@@ -77,7 +82,7 @@ import { readV1Settings } from './v1-settings.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
 import { SettingsStore } from './settings-store.ts';
 import { detectClients, installedVersion, localQueueManager, type ClientState } from './status.ts';
-import { decodeTextFile, splitLines } from './text-file.ts';
+import { decodeTextFile, isSurelyText, splitLines } from '../shared/text-file.ts';
 import { MqWorker, type RequestBody } from './workers.ts';
 
 /** SET-010: the data folder is not that of v1, and stays the same whatever the app is called. */
@@ -469,6 +474,26 @@ async function chooseTextFile(): Promise<Result<TextFile | null>> {
   }
 }
 
+/** Files chosen to put as one message. The page only knows their ids. */
+const putFiles = new Map<string, string>();
+
+async function choosePutFile(): Promise<Result<PutFile | null>> {
+  if (!mainWindow) return fail('No window');
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'File to put as one message', properties: ['openFile'] });
+  const path = filePaths[0];
+  if (path === undefined) return { ok: true, value: null };
+  try {
+    const { size } = await stat(path);
+    if (size > MAX_MESSAGE_BYTES) return fail('This file is larger than 100 MiB, the most a message can have');
+    const isText = isSurelyText(await readFile(path));
+    const fileId = randomUUID();
+    putFiles.set(fileId, path);
+    return { ok: true, value: { fileId, name: basename(path), size, isText } };
+  } catch (e) {
+    return fileError('We encountered an error reading the file!', e);
+  }
+}
+
 async function startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>> {
   if (!mainWindow) return fail('No window');
   const { filePath } = await dialog.showSaveDialog(mainWindow, {
@@ -771,16 +796,24 @@ app.whenReady().then(() => {
   handle(Channels.readMessage, ReadMessageSchema, (r) =>
     askWorker<MessageBody | null>(r.connectionId, { type: 'readMessage', queue: r.queue, key: r.key, maxBytes: r.maxBytes }),
   );
+  handle(Channels.readProperties, ReadPropertiesSchema, (r) =>
+    askWorker<MessageProperties | null>(r.connectionId, { type: 'readProperties', queue: r.queue, key: r.key }),
+  );
   handle(Channels.findQueues, ConnectionIdSchema, (id) => askWorker<string[]>(id, { type: 'list', kind: 'queues', filter: NO_FILTER }));
   handle(Channels.rememberQueue, OpenedQueueSchema, (r) => rememberQueue(r.connectionId, r.queue));
   handle(Channels.matchTexts, MatchTextsSchema, ({ connectionId, ...r }) => askWorker<(boolean | null)[]>(connectionId, { type: 'matchTexts', ...r }));
   handle(Channels.putMessages, PutMessagesSchema, (r) => askWorker<number>(r.connectionId, { type: 'putMessages', request: r.request }));
   handle(Channels.deleteMessages, DeleteMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'deleteMessages', ...r }));
+  handle(Channels.putFile, PutFileSchema, ({ connectionId, fileId, request }) => {
+    const path = putFiles.get(fileId);
+    return path === undefined ? Promise.resolve(fail('Choose the file first')) : askWorker<number>(connectionId, { type: 'putFile', path, request });
+  });
   handle(Channels.forwardMessages, ForwardMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'forwardMessages', ...r }));
   handle(Channels.changeQueue, ChangeQueueSchema, ({ connectionId, ...r }) => askWorker<null>(connectionId, { type: 'changeQueue', ...r }));
   handle(Channels.emptyQueue, EmptyQueueSchema, ({ connectionId, ...r }) => askWorker<EmptyProgress>(connectionId, { type: 'emptyQueue', ...r }));
   handle(Channels.changeChannel, ChangeChannelSchema, ({ connectionId, ...r }) => askWorker<null>(connectionId, { type: 'changeChannel', ...r }));
   handle(Channels.changeListener, ChangeListenerSchema, ({ connectionId, ...r }) => askWorker<null>(connectionId, { type: 'changeListener', ...r }));
+  handle(Channels.choosePutFile, z.undefined(), choosePutFile);
   handle(Channels.chooseTextFile, z.undefined(), chooseTextFile);
   handle(Channels.startExport, StartExportSchema, (r) => startExport(r.suggestedName, r.includeHex));
   handle(Channels.exportMessages, ExportMessagesSchema, (r) => exportMessages(r.exportId, r.connectionId, r.queue, r.messages));

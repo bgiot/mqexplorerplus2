@@ -114,6 +114,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'chooseDumpTarget',
     'chooseMqClientFolder',
     'chooseParser',
+    'choosePutFile',
     'chooseTextFile',
     'clearRecentConnections',
     'closeQueueManager',
@@ -135,8 +136,10 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'onMenuCommand',
     'onSettingsChanged',
     'openQueueManager',
+    'putFile',
     'putMessages',
     'readMessage',
+    'readProperties',
     'rememberQueue',
     'saveParser',
     'saveSettings',
@@ -955,9 +958,9 @@ test.describe('against the developer queue manager', () => {
     await list.getByRole('button', { name: 'Forward…' }).click();
     const forward = page.getByRole('dialog', { name: 'Forward messages' });
     await forward.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.1');
-    await expect(forward.getByRole('button', { name: 'Forward' })).toBeDisabled();
+    await expect(forward.getByRole('button', { name: 'Move' })).toBeDisabled();
     await forward.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.3');
-    await forward.getByRole('button', { name: 'Forward' }).click();
+    await forward.getByRole('button', { name: 'Move' }).click();
     await expect(forward).toHaveCount(0);
     await search(marker, 'Search from top');
     await expect(status.locator('.count')).toContainText('of 2 selected');
@@ -1178,11 +1181,11 @@ test.describe('against the developer queue manager', () => {
         await list.getByRole('button', { name: 'Forward…' }).click();
         const dialog = page.getByRole('dialog', { name: 'Forward messages' });
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.NONE');
-        await dialog.getByRole('button', { name: 'Forward' }).click();
+        await dialog.getByRole('button', { name: 'Move' }).click();
         await expect(dialog.getByRole('alert')).toContainText('does not exist');
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
         await beforeStart?.();
-        await dialog.getByRole('button', { name: 'Forward' }).click();
+        await dialog.getByRole('button', { name: 'Move' }).click();
         await expect(dialog).toHaveCount(0);
       };
       await forward(slowWorkers);
@@ -1217,6 +1220,120 @@ test.describe('against the developer queue manager', () => {
       await page.getByLabel('Name contains').fill('MQX.E2E.B');
       await visible('Refresh').click();
       await expect(rowOf('Queues', 'MQX.E2E.B').getByRole('cell').nth(3)).toHaveText(String(count));
+    });
+
+    test('puts with options, puts a whole file, and copies messages (MSG-041, MSG-067 to MSG-069)', async () => {
+      const file = join(userData, 'data.bin');
+      const choose = (path: string) =>
+        app.evaluate(({ dialog }, p) => {
+          dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [p] });
+        }, path);
+      await connect(adminPassword);
+      await rowOf('Queues', 'MQX.E2E.A').getByText('MQX.E2E.A').dblclick();
+      const list = page.locator('section.messages');
+      const status = list.locator('.list-status');
+      const grid = list.getByRole('table', { name: 'Messages' });
+      await expect(status.locator('.count')).toContainText('of 0 selected');
+      await list.getByRole('button', { name: 'Put…' }).click();
+      const put = page.getByRole('dialog', { name: 'Put message to MQX.E2E.A' });
+      const submit = put.getByRole('button', { name: 'Put', exact: true });
+      await put.getByLabel('Content').fill('order');
+      await page.screenshot({ path: 'test-results/put-closed.png' });
+      await put.getByText('More options').click();
+      await put.getByLabel('Persistent').selectOption('Yes');
+      await put.getByLabel('Expires after').fill('600');
+      await put.getByLabel('Message type').selectOption('Request');
+      await expect(put).toContainText('A request needs a reply-to queue');
+      await expect(submit).toBeDisabled();
+      await put.getByLabel('Reply-to queue', { exact: true }).fill('MQX.E2E.B');
+      await expect(submit).toBeEnabled();
+      await put.getByRole('button', { name: 'Add property' }).click();
+      await expect(put.getByLabel('Name of property 1')).toBeFocused();
+      await put.getByLabel('Name of property 1').fill('colour');
+      await put.getByLabel('Value of property 1').fill('été');
+      await put.getByRole('button', { name: 'Add property' }).click();
+      await put.getByLabel('Name of property 2').fill('count');
+      await put.getByLabel('Type of property 2').selectOption('Whole number');
+      await put.getByLabel('Value of property 2').fill('1.5');
+      await expect(put).toContainText('Enter a whole number');
+      await expect(submit).toBeDisabled();
+      await put.getByLabel('Value of property 2').fill('42');
+      await page.screenshot({ path: 'test-results/put-options.png' });
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.screenshot({ path: 'test-results/put-options-light.png' });
+      await page.emulateMedia({ colorScheme: null });
+      await submit.click();
+      await expect(put.getByRole('status')).toContainText('1 message put @');
+      await expect(put.locator('summary')).toContainText('(persistence, expiry, request, reply-to, 2 properties)');
+
+      // A binary file keeps its bytes; a text file is written in the CCSID.
+      writeFileSync(file, Buffer.from([0, 1, 0xe9, 255]));
+      await choose(file);
+      await put.getByLabel('Whole file').check();
+      await put.getByRole('button', { name: 'Choose file…' }).click();
+      await expect(put).toContainText('data.bin: 4 bytes');
+      await expect(put.getByLabel(/^As text/u)).not.toBeChecked();
+      await expect(put.getByLabel('Format')).toHaveValue('');
+      await put.locator('summary').click();
+      await page.screenshot({ path: 'test-results/put-file.png' });
+      await submit.click();
+      await expect(put.getByRole('status')).toContainText('1 message put @');
+      const text = join(userData, 'order.txt');
+      writeFileSync(text, 'line é\r\nline 2\r\n');
+      await choose(text);
+      await put.getByRole('button', { name: 'Choose file…' }).click();
+      await expect(put.getByLabel(/^As text/u)).toBeChecked();
+      await put.getByRole('textbox', { name: 'CCSID' }).fill('500');
+      await put.getByLabel('Close after put').check();
+      await submit.click();
+      await expect(put).toHaveCount(0);
+      await expect(status.locator('.count')).toContainText('of 3 selected');
+      const sizes = await page.evaluate(async () => {
+        const rows = [...document.querySelectorAll('section.messages:not([hidden]) .grid .grid-row:not(.grid-header)')];
+        return Promise.resolve(rows.map((r) => [...r.children].slice(3, 5).map((c) => c.textContent)));
+      });
+      expect(sizes).toEqual([['5', 'MQSTR'], ['4', ''], ['16', 'MQSTR']]);
+
+      // The Properties tab, for text and for other data.
+      await grid.getByText('order', { exact: true }).click();
+      const details = list.locator('section.details');
+      await details.getByRole('tab', { name: 'Properties' }).click();
+      const shown = details.getByRole('table', { name: 'Message properties' });
+      await expect(shown.getByRole('row', { name: 'colour' })).toContainText('étéText');
+      await expect(shown.getByRole('row', { name: 'count' })).toContainText('42Whole number');
+      const descriptor = details.getByRole('table', { name: 'Message descriptor' });
+      await expect(descriptor.getByRole('row', { name: 'Message type' })).toContainText('MQMT_REQUEST');
+      await expect(descriptor.getByRole('row', { name: 'Reply-to queue', exact: false }).first()).toContainText('MQX.E2E.B');
+      // IDs are characters too, as in the list.
+      const id = descriptor.getByRole('row', { name: 'Message ID' });
+      await expect(id).toContainText('AMQ QM1');
+      await expect(descriptor.getByRole('row', { name: 'Correlation ID' })).toContainText('none');
+      await page.screenshot({ path: 'test-results/properties.png' });
+      await list.getByLabel('Show bytes as').selectOption('ebcdic');
+      await expect(id).not.toContainText('AMQ QM1');
+      await list.getByLabel('Show bytes as').selectOption('cp1252');
+      await grid.press('ArrowDown');
+      await expect(descriptor.getByRole('row', { name: 'Format' })).toBeVisible();
+      await page.screenshot({ path: 'test-results/properties-binary.png' });
+
+      // A copy leaves the messages here, and says that it worked.
+      await list.getByLabel('Select all shown').check();
+      await list.getByRole('button', { name: 'Forward…' }).click();
+      const forward = page.getByRole('dialog', { name: 'Forward messages' });
+      await expect(forward.getByLabel('Move')).toBeChecked();
+      await forward.getByLabel('Copy').check();
+      await forward.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
+      await page.screenshot({ path: 'test-results/forward-copy.png' });
+      await forward.getByRole('button', { name: 'Copy' }).click();
+      await expect(list.locator('.job-result')).toContainText('3 messages were copied to MQX.E2E.B.');
+      await expect(status.locator('.count')).toContainText('3 of 3 selected');
+      await page.screenshot({ path: 'test-results/copied.png' });
+      await expect(grid.getByRole('row')).toHaveCount(4);
+      await page.getByRole('tab', { name: 'QM1', exact: true }).click();
+      await page.getByLabel('Name contains').fill('MQX.E2E.');
+      await visible('Refresh').click();
+      await expect(rowOf('Queues', 'MQX.E2E.B').getByRole('cell').nth(3)).toHaveText('3');
+      await expect(rowOf('Queues', 'MQX.E2E.A').getByRole('cell').nth(3)).toHaveText('3');
     });
 
     test('changes the queue of a message list (spec 05 §5)', async () => {

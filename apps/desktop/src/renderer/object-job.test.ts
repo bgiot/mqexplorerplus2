@@ -41,8 +41,11 @@ describe('ObjectJob (EXP-005)', () => {
     }, summary);
     expect(job.getState()).toEqual({ running: undefined, errors: [], notice: '99 moved' });
 
+    await job.runChunks('Copying…', 'Q', items, (chunk) => Promise.resolve({ ok: true, value: chunk.length }), summary, (n) => `${n} copied`);
+    expect(job.getState()).toMatchObject({ errors: [], notice: undefined, result: '250 copied' });
+
     let calls = 0;
-    await job.runChunks('Moving…', 'Q', items, () => Promise.resolve(calls++ === 0 ? { ok: true, value: 100 } : { ok: false, error: error(2053) }), summary);
+    await job.runChunks('Moving…', 'Q', items, () => Promise.resolve(calls++ === 0 ? { ok: true, value: 100 } : { ok: false, error: error(2053) }), summary, () => 'done');
     expect(calls).toBe(2);
     expect(job.getState()).toEqual({ running: undefined, errors: [{ name: 'Q', error: error(2053) }], notice: '100 moved' });
   });

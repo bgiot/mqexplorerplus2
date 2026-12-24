@@ -23,17 +23,20 @@ const api: MqxApi = {
   browseNext: (connectionId, browseId, max) => ipcRenderer.invoke(Channels.browseNext, { connectionId, browseId, max }),
   stopBrowse: (connectionId, browseId) => ipcRenderer.invoke(Channels.stopBrowse, { connectionId, browseId }),
   readMessage: (connectionId, queue, key, maxBytes) => ipcRenderer.invoke(Channels.readMessage, { connectionId, queue, key, maxBytes }),
+  readProperties: (connectionId, queue, key) => ipcRenderer.invoke(Channels.readProperties, { connectionId, queue, key }),
   findQueues: (connectionId) => ipcRenderer.invoke(Channels.findQueues, connectionId),
   rememberQueue: (connectionId, queue) => ipcRenderer.invoke(Channels.rememberQueue, { connectionId, queue }),
   matchTexts: (connectionId, queue, keys, text) => ipcRenderer.invoke(Channels.matchTexts, { connectionId, queue, keys, text }),
+  putFile: (connectionId, fileId, request) => ipcRenderer.invoke(Channels.putFile, { connectionId, fileId, request }),
   putMessages: (connectionId, request) => ipcRenderer.invoke(Channels.putMessages, { connectionId, request }),
   deleteMessages: (connectionId, queue, keys) => ipcRenderer.invoke(Channels.deleteMessages, { connectionId, queue, keys }),
-  forwardMessages: (connectionId, queue, keys, destination) =>
-    ipcRenderer.invoke(Channels.forwardMessages, { connectionId, queue, keys, destination }),
+  forwardMessages: (connectionId, queue, keys, destination, copy) =>
+    ipcRenderer.invoke(Channels.forwardMessages, { connectionId, queue, keys, destination, copy }),
   changeQueue: (connectionId, name, change) => ipcRenderer.invoke(Channels.changeQueue, { connectionId, name, change }),
   emptyQueue: (connectionId, name) => ipcRenderer.invoke(Channels.emptyQueue, { connectionId, name }),
   changeChannel: (connectionId, name, change) => ipcRenderer.invoke(Channels.changeChannel, { connectionId, name, change }),
   changeListener: (connectionId, name, change) => ipcRenderer.invoke(Channels.changeListener, { connectionId, name, change }),
+  choosePutFile: () => ipcRenderer.invoke(Channels.choosePutFile),
   chooseTextFile: () => ipcRenderer.invoke(Channels.chooseTextFile),
   startExport: (suggestedName, includeHex) => ipcRenderer.invoke(Channels.startExport, { suggestedName, includeHex }),
   exportMessages: (exportId, connectionId, queue, messages) =>

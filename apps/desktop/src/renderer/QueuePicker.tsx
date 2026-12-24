@@ -1,5 +1,5 @@
 import { isSystemObjectName, type MqError } from '@mqx/mq-core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorText } from './common.tsx';
 import { Dialog, Field } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
@@ -57,6 +57,8 @@ function QueueNameField(props: { connectionId: string; value: string; onChange: 
 export function QueuePicker(props: {
   title: string;
   text?: string;
+  /** Above the queue. */
+  children?: ReactNode;
   submit: string;
   busyText: string;
   connectionId: string;
@@ -84,6 +86,7 @@ export function QueuePicker(props: {
   return (
     <Dialog title={props.title} busy={busy} onClose={props.onClose} onSubmit={() => void choose()}>
       {props.text && <p>{props.text}</p>}
+      {props.children}
       <QueueNameField connectionId={props.connectionId} value={name} onChange={setName} />
       {same && <p className="error">The messages are on this queue already</p>}
       <ErrorText error={error} />

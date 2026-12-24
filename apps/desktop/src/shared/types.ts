@@ -9,10 +9,13 @@ import type {
   LoadContext,
   MessageBody,
   MessageKey,
+  MessageProperties,
   MessageSummary,
   MqError,
   ObjectNameFilter,
   ObjectRows,
+  CopyKey,
+  PutOptions,
   PutRequest,
   QueueManagerInfo,
 } from '@mqx/mq-core';
@@ -23,10 +26,13 @@ export type {
   ConnectionParams,
   MessageBody,
   MessageKey,
+  MessageProperties,
   MessageSummary,
   MqError,
   ObjectNameFilter,
   ObjectRows,
+  CopyKey,
+  PutOptions,
   PutRequest,
   QueueManagerInfo,
 };
@@ -159,6 +165,16 @@ export interface QueueParser {
   queue: string;
   path: string;
 }
+
+/** A file chosen to put as one message (MSG-067). The path stays in main. */
+export interface PutFile {
+  fileId: string;
+  name: string;
+  size: number;
+  /** It is text without doubt; otherwise only the user knows. */
+  isText: boolean;
+}
+export type PutFileRequest = PutOptions & { queue: string; asText: boolean };
 
 export interface TextFile {
   name: string;

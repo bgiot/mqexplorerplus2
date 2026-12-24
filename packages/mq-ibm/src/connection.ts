@@ -21,8 +21,10 @@ import {
   type LoadSession,
   type MessageBody,
   type MessageKey,
+  type MessageProperties,
   type MqError,
   type ObjectNameFilter,
+  type CopyKey,
   type PutRequest,
   type QueueChange,
   type QueueManagerConnection,
@@ -48,7 +50,8 @@ import {
 } from './details.ts';
 import { openLoad, openUnload } from './dump-sessions.ts';
 import { toMqError } from './errors.ts';
-import { deleteMessages, encodeTexts, forwardMessages, putMessages, readBodies } from './message-actions.ts';
+import { deleteMessages, forwardMessages, putMessages, readBodies, toBodies } from './message-actions.ts';
+import { readProperties } from './properties.ts';
 import { close, connect, disconnect, inquire, MQC, mq, open, type HConn } from './mqi.ts';
 import { PcfAgent, PcfTimeoutError } from './pcf-agent.ts';
 import { inquireQueueWithMqi } from './queue-fallback.ts';
@@ -392,6 +395,10 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     return this.run('Cannot read the message', { Queue: queue }, (s) => readMessage(s.hConn, s.info.ccsid, queue, key, maxBytes));
   }
 
+  readProperties(queue: string, key: MessageKey): Promise<MessageProperties | null> {
+    return this.run('Cannot read the properties of the message', { Queue: queue }, (s) => readProperties(s.hConn, s.info.ccsid, queue, key));
+  }
+
   readBodies(queue: string, keys: readonly MessageKey[]): Promise<(MessageBody | null)[]> {
     return this.run('Cannot read the messages', { Queue: queue }, (s) => readBodies(s.hConn, s.info.ccsid, queue, keys));
   }
@@ -406,7 +413,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     const details: Record<string, string> = { Queue: request.queue };
     let bodies: Buffer[];
     try {
-      bodies = encodeTexts(request);
+      bodies = toBodies(request);
     } catch (e) {
       if (!(e instanceof UnencodableTextError || e instanceof UnsupportedCcsidError)) throw e;
       const message = e instanceof UnsupportedCcsidError ? `Text cannot be written in CCSID ${e.ccsid}` : e.message;
@@ -439,18 +446,18 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     return this.run('Cannot delete the messages', { Queue: queue }, (s) => deleteMessages(s.hConn, queue, keys));
   }
 
-  async forwardMessages(queue: string, keys: readonly MessageKey[], destination: string): Promise<number> {
+  async forwardMessages(queue: string, keys: readonly CopyKey[], destination: string, copy = false): Promise<number> {
     let step: 'opening' | 'started' | 'committing' = 'opening';
     try {
       return await this.run(
         'Cannot forward the messages',
         { Queue: queue, Destination: destination },
-        (s) => forwardMessages(s.hConn, queue, keys, destination, (now) => (step = now)),
+        (s) => forwardMessages(s.hConn, queue, keys, destination, copy, (now) => (step = now)),
         () => step === 'opening',
       );
     } catch (e) {
       if (e instanceof MqOperationError && (step as string) === 'committing' && isReconnectReason(e.error.reasonCode)) {
-        e.error.message = `The connection was lost while finishing. Check both queues: the last ${keys.length} messages were either all moved, or none`;
+        e.error.message = `The connection was lost while finishing. Check both queues: the last ${keys.length} messages were either all ${copy ? 'copied' : 'moved'}, or none`;
       }
       throw e;
     }

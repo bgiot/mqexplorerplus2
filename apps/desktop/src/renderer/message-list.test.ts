@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowseChunk, BrowseRequest, MessageSummary } from '@mqx/mq-core';
 import type { Result } from '../shared/types.ts';
-import { MessageList, type MessageSource } from './message-list.ts';
+import { copyKeys, MessageList, type MessageSource } from './message-list.ts';
 
 const id = (n: number) => String(n).padStart(48, '0');
 const message = (index: number): MessageSummary => ({
@@ -126,5 +126,17 @@ describe('MessageList', () => {
     await list.search({ priority: 0 }, 10);
     await list.refresh();
     expect(requests.map((r) => r.criteria)).toEqual([{ priority: 0 }, { priority: 0 }]);
+  });
+});
+
+describe('copyKeys (MSG-041)', () => {
+  it('tells messages with the same IDs apart, in queue order', () => {
+    const twin = (index: number) => ({ ...message(index), msgId: id(7) });
+    const all = [twin(3), message(2), twin(1), twin(4)]; // sorted another way in the list
+    expect(copyKeys([twin(4), message(2), twin(3)], all)).toEqual([
+      { msgId: id(2), correlId: id(0), nth: 0 },
+      { msgId: id(7), correlId: id(0), nth: 1 },
+      { msgId: id(7), correlId: id(0), nth: 2 },
+    ]);
   });
 });
