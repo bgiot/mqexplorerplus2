@@ -704,7 +704,7 @@ test.describe('against the developer queue manager', () => {
     // The tab keeps its filters while another one shows; the keys refresh or reload the visible tab.
     await page.getByLabel('Name contains').fill('DEV.QUEUE.1');
     await page.getByRole('tab', { name: 'Channels' }).click();
-    await expect(page.getByRole('table', { name: 'Channels' }).getByRole('row').filter({ hasText: 'DEV.ADMIN.SVRCONN' })).toContainText('Running');
+    await expect(page.getByRole('table', { name: 'Channels' }).getByRole('row').filter({ hasText: 'DEV.ADMIN.SVRCONN' })).toContainText(/Running.*\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/u);
     await page.screenshot({ path: 'test-results/channels.png' });
     await page.getByRole('tab', { name: 'Queues' }).click();
     await expect(grid.getByRole('row')).toHaveCount(2);

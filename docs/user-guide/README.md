@@ -100,6 +100,8 @@ In these lists, and in the list of messages, you can use the keyboard after a cl
 - **Queues:** browse, put a message, allow or inhibit get and put, and clear. Clear can *delete* message by message, or
   *truncate*, which is faster but refused by MQ while a program has the queue open.
 - **Channels:** start, stop, reset and resolve. **Listeners:** start and stop.
+  *Messages* counts since the channel started; for a server-connection channel these are MQI calls. *Last message* is in the
+  time zone of the queue manager. Both are empty for an inactive channel.
 - For queues named `SYSTEM.…`, actions that destroy messages ask you to type the name.
 
 Long actions show their progress and can be cancelled. Drag a tab to move it; *Start* always stays first. Right-click a

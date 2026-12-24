@@ -164,16 +164,28 @@ export function queueStatus(send: SendPcf, name: string): Partial<QueueRow> {
   });
 }
 
+/** MQ writes `yyyy-mm-dd` and `hh.mm.ss`, or blanks when there was no message yet. */
+function lastMessage(m: PcfMessage): string | undefined {
+  const date = optString(m, MQ.MQCACH_LAST_MSG_DATE);
+  const time = optString(m, MQ.MQCACH_LAST_MSG_TIME);
+  return date && time ? `${date} ${time.replaceAll('.', ':')}` : undefined;
+}
+
 /**
  * MQO-031: a channel can have several current instances (server connections, receivers). The row shows
- * Running if any instance runs, otherwise the first instance's status; in doubt if any instance is.
+ * Running if any instance runs, otherwise the first instance's status; in doubt if any instance is. Messages are
+ * added up, and the last message is that of the instance that had one last (MQO-030).
  */
-function channelInstances(replies: PcfMessage[]): Pick<ChannelRow, 'status' | 'inDoubt'> {
+function channelInstances(replies: PcfMessage[]): Pick<ChannelRow, 'status' | 'inDoubt' | 'messages' | 'lastMessage'> {
   const statuses = replies.map((m) => CHANNEL_STATUSES[optInt(m, MQ.MQIACH_CHANNEL_STATUS) ?? -1] ?? 'unknown');
-  return {
+  const counts = replies.flatMap((m) => optInt(m, MQ.MQIACH_MSGS) ?? []);
+  const times = replies.flatMap((m) => lastMessage(m) ?? []);
+  return compact({
     status: statuses.includes('running') ? 'running' : (statuses[0] ?? 'inactive'),
     inDoubt: replies.some((m) => optInt(m, MQ.MQIACH_INDOUBT_STATUS) === MQ.MQCHIDS_INDOUBT),
-  };
+    messages: counts.length === 0 ? undefined : counts.reduce((sum, n) => sum + n, 0),
+    lastMessage: times.sort().at(-1),
+  });
 }
 
 /** Spec 08 §3.4. */
@@ -197,13 +209,20 @@ export function channelDefinition(send: SendPcf, name: string): ChannelRow {
   });
 }
 
-export function channelStatus(send: SendPcf, name: string): Pick<ChannelRow, 'status' | 'inDoubt'> {
+export function channelStatus(send: SendPcf, name: string): Pick<ChannelRow, 'status' | 'inDoubt' | 'messages' | 'lastMessage'> {
   try {
     return channelInstances(
       send(MQ.MQCMD_INQUIRE_CHANNEL_STATUS, [
         str(MQ.MQCACH_CHANNEL_NAME, name),
         int(MQ.MQIACH_CHANNEL_INSTANCE_TYPE, MQ.MQOT_CURRENT_CHANNEL),
-        ints(MQ.MQIACH_CHANNEL_INSTANCE_ATTRS, [MQ.MQCACH_CHANNEL_NAME, MQ.MQIACH_CHANNEL_STATUS, MQ.MQIACH_INDOUBT_STATUS]),
+        ints(MQ.MQIACH_CHANNEL_INSTANCE_ATTRS, [
+          MQ.MQCACH_CHANNEL_NAME,
+          MQ.MQIACH_CHANNEL_STATUS,
+          MQ.MQIACH_INDOUBT_STATUS,
+          MQ.MQIACH_MSGS,
+          MQ.MQCACH_LAST_MSG_DATE,
+          MQ.MQCACH_LAST_MSG_TIME,
+        ]),
       ]),
     );
   } catch (e) {

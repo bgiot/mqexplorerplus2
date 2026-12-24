@@ -62,6 +62,10 @@ export interface ChannelRow extends ObjectRow {
   type?: ChannelType;
   status?: ChannelStatus;
   inDoubt?: boolean;
+  /** Since the channel started, over all its instances. MQI calls for a server connection. */
+  messages?: number;
+  /** `yyyy-mm-dd hh:mm:ss`, in the time zone of the queue manager, which MQ does not tell. */
+  lastMessage?: string;
   connectionName?: string;
   transmissionQueue?: string;
 }

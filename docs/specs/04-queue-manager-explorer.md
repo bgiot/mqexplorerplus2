@@ -74,6 +74,8 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 | Type | `MQIACH_CHANNEL_TYPE` | AMQP, Client-connection, Server-connection, Sender, Receiver, Server, Requester, Cluster-sender, Cluster-receiver, MQTT **[N]**, Unknown |
 | Status | `MQIACH_CHANNEL_STATUS` (current instance) | Inactive when no current status is returned; otherwise Disconnected, Inactive, Binding, Starting, Running, Stopping, Retrying, Stopped, Requesting, Paused, Initializing, Switching |
 | In Doubt | `MQIACH_INDOUBT_STATUS` | Yes/No |
+| Messages | `MQIACH_MSGS` | Since the channel started, added up over its current instances; empty when it is inactive. For a server-connection channel MQ counts MQI calls, as the tooltip says **[N]** |
+| Last Message | `MQCACH_LAST_MSG_DATE`, `MQCACH_LAST_MSG_TIME` | The latest of the current instances, as `yyyy-mm-dd hh:mm:ss` in the time zone of the queue manager, which MQ does not tell. Empty when inactive or without messages **[N]** |
 | Connection Name | `MQCACH_CONNECTION_NAME` | Sender, Server, Requester, Cluster-sender, Cluster-receiver |
 | Transmission Queue | `MQCACH_XMIT_Q_NAME` | Sender, Server |
 
