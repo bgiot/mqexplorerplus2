@@ -16,6 +16,13 @@ export function useSelection(shown: readonly string[]) {
         return next;
       }),
     selectAll: (all: boolean) => setChecked(new Set(all ? shown : [])),
+    select: (select: readonly string[], deselect: readonly string[]) =>
+      setChecked((old) => {
+        const next = new Set(old);
+        for (const key of deselect) next.delete(key);
+        for (const key of select) next.add(key);
+        return next;
+      }),
     invert: () => setChecked(new Set(shown.filter((key) => !selected.has(key)))),
   };
 }

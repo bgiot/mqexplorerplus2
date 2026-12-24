@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { SortValue } from '@mqx/mq-core';
+import { extendRange, gridAction } from './grid-keys.ts';
 import { ProgressLine, type ProgressInfo } from './progress.tsx';
 
 export interface Column<R> {
@@ -48,10 +49,12 @@ export function DataGrid<R>(props: {
   selected: ReadonlySet<string>;
   onToggle: (key: string) => void;
   onSelectAll: (all: boolean) => void;
-  /** Key of the highlighted row. With `onCurrent`, a click or the arrow keys move it. */
-  current?: string | undefined;
-  onCurrent?: (row: R) => void;
-  /** Double click. */
+  /** Selects some rows and deselects others, by key. */
+  onSelect: (select: readonly string[], deselect: readonly string[]) => void;
+  /** Key of the highlighted row. A click or the keys of UI-052 move it. */
+  current: string | undefined;
+  onCurrent: (row: R) => void;
+  /** Double click or Enter. */
   onOpen?: (row: R) => void;
   /** Right click, or the menu key. */
   onMenu?: (row: R, at: { x: number; y: number }) => void;
@@ -85,20 +88,44 @@ export function DataGrid<R>(props: {
 
   const allSelected = rows.length > 0 && props.selected.size === rows.length;
 
-  function moveCurrent(e: KeyboardEvent) {
+  /** Where the range of Shift with a movement key starts. */
+  const anchor = useRef<string | undefined>(undefined);
+
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
     const el = scroller.current;
-    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-    if (!props.onCurrent || !el || step === 0) return;
-    e.preventDefault();
+    if (!el) return;
     const from = props.current === undefined ? -1 : rows.findIndex((r) => props.rowKey(r) === props.current);
-    const to = Math.max(0, Math.min(rows.length - 1, from + step));
-    const row = rows[to];
-    if (!row) return;
-    props.onCurrent(row);
-    const top = to * ROW_HEIGHT;
-    const room = el.clientHeight - HEADER_HEIGHT - ROW_HEIGHT;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top > el.scrollTop + room) el.scrollTop = top - room;
+    const page = Math.max(1, Math.floor((el.clientHeight - HEADER_HEIGHT) / ROW_HEIGHT) - 1);
+    const action = gridAction(e, from, rows.length, page);
+    if (!action) return;
+    // Checkboxes and column headers have their own use for these.
+    if ((action.type === 'toggle' || action.type === 'open') && e.target !== el) return;
+    e.preventDefault();
+    const row = rows[action.type === 'move' ? action.to : from];
+    if (action.type === 'selectAll') props.onSelectAll(true);
+    else if (!row) return;
+    else if (action.type === 'toggle') props.onToggle(props.rowKey(row));
+    else if (action.type === 'open') {
+      if (!e.repeat) props.onOpen?.(row);
+    } else {
+      if (action.extend) {
+        const known = rows.findIndex((r) => props.rowKey(r) === anchor.current);
+        const start = known !== -1 ? known : from !== -1 ? from : action.to;
+        const keyAt = (index: number) => rows.slice(index, index + 1).map(props.rowKey);
+        anchor.current = keyAt(start)[0];
+        const { select, deselect } = extendRange(start, from === -1 ? start : from, action.to);
+        props.onSelect(select.flatMap(keyAt), deselect.flatMap(keyAt));
+      } else {
+        anchor.current = undefined;
+      }
+      // A checkbox with the focus can scroll out of view and disappear, and the focus with it.
+      el.focus({ preventScroll: true });
+      props.onCurrent(row);
+      const top = action.to * ROW_HEIGHT;
+      const room = el.clientHeight - HEADER_HEIGHT - ROW_HEIGHT;
+      if (top < el.scrollTop) el.scrollTop = top;
+      else if (top > el.scrollTop + room) el.scrollTop = top - room;
+    }
   }
 
   return (
@@ -110,7 +137,7 @@ export function DataGrid<R>(props: {
       aria-rowcount={rows.length + 1}
       ref={scroller}
       tabIndex={0}
-      onKeyDown={moveCurrent}
+      onKeyDown={onKeyDown}
       onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight, width: e.currentTarget.clientWidth })}
     >
       <div className="grid-row grid-header" role="row" aria-rowindex={1} style={template}>
@@ -155,7 +182,10 @@ export function DataGrid<R>(props: {
             aria-rowindex={first + i + 2}
             aria-current={isCurrent || undefined}
             className={`grid-row ${props.rowClass?.(row) ?? ''}`}
-            onClick={() => props.onCurrent?.(row)}
+            onClick={() => {
+              anchor.current = undefined;
+              props.onCurrent(row);
+            }}
             onDoubleClick={() => props.onOpen?.(row)}
             onContextMenu={(e) => {
               if (!props.onMenu) return;

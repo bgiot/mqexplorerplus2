@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { recentFilter, recentParams, recentQueue } from '../shared/recent.ts';
 import type { AppStatus, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
 import { Icon, type IconName } from './Icon.tsx';
@@ -12,6 +12,7 @@ import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
 import { StartPage, type FormStart } from './StartPage.tsx';
+import { dropIndex, moveTab } from './tab-order.ts';
 import { useLongWork } from './tab-work.ts';
 
 /** An open tab. Message lists use the connection of the queue manager they were opened from. */
@@ -37,6 +38,8 @@ export function App() {
   /** Tabs about to be closed, of which some would lose something. */
   const [closing, setClosing] = useState<{ all: OpenDocument[]; next: string | undefined; warnings: string[] } | undefined>();
   const [tabMenu, setTabMenu] = useState<{ doc: OpenDocument | undefined; at: MenuPosition } | undefined>();
+  /** The tab being dragged, and where it would go. */
+  const [drag, setDrag] = useState<{ id: string; to?: number | undefined } | undefined>();
   /** Connected to open a queue, which is still to be chosen (CON-020). */
   const [choosingOn, setChoosingOn] = useState<QueueManagerDocument | undefined>();
 
@@ -185,21 +188,56 @@ export function App() {
     setTabMenu({ doc, at: { x: e.clientX, y: e.clientY } });
   };
 
+  const move = (id: string, to: number) => changeDocuments(moveTab(latest.current, id, to));
+  const dragOver = (e: DragEvent<HTMLElement>) => {
+    if (!drag) return; // something else, such as a file
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const places = Array.from(e.currentTarget.querySelectorAll('.doc-tab'), (tab) => tab.getBoundingClientRect());
+    const to = dropIndex(places, e.clientX);
+    if (to !== drag.to) setDrag({ ...drag, to });
+  };
+  const dragLeave = (e: DragEvent<HTMLElement>) => {
+    if (drag && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDrag({ id: drag.id });
+  };
+  const drop = (e: DragEvent<HTMLElement>) => {
+    if (!drag) return;
+    e.preventDefault();
+    if (drag.to !== undefined) move(drag.id, drag.to);
+    setDrag(undefined);
+  };
+  /** Shows where the dragged tab would go, unless it would stay where it is. */
+  const dropMark = (index: number): string => {
+    const from = documents.findIndex((d) => d.id === drag?.id);
+    if (drag?.to === undefined || drag.to === from || drag.to === from + 1) return '';
+    if (drag.to === index) return ' drop-before';
+    return drag.to === documents.length && index === documents.length - 1 ? ' drop-after' : '';
+  };
+
   if (!status || !state) return null;
   const { settings, recentConnections, notice } = state;
+  const menuIndex = documents.findIndex((d) => d.id === tabMenu?.doc?.id);
   const isLost = (d: OpenDocument) => lost.has(connectionOf(d) ?? '');
 
   return (
     <div className="shell">
-      <nav className="doc-tabs" role="tablist" aria-label="Open documents">
+      <nav className="doc-tabs" role="tablist" aria-label="Open documents" onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
         <button role="tab" aria-selected={active === 'start'} onClick={() => setActive('start')} onContextMenu={(e) => openTabMenu(e, undefined)}>
           <Icon name="home" />
           Start
         </button>
-        {documents.map((d) => (
+        {documents.map((d, index) => (
           <span
             key={d.id}
-            className="doc-tab"
+            className={`doc-tab${d.id === drag?.id ? ' dragged' : ''}${dropMark(index)}`}
+            draggable
+            onDragStart={(e) => {
+              // Its own type, so that no text field takes it.
+              e.dataTransfer.setData('application/x-mqx-tab', d.id);
+              e.dataTransfer.effectAllowed = 'move';
+              setDrag({ id: d.id });
+            }}
+            onDragEnd={() => setDrag(undefined)}
             onContextMenu={(e) => openTabMenu(e, d)}
             onAuxClick={(e) => {
               if (e.button === 1) askToClose([d]);
@@ -219,8 +257,9 @@ export function App() {
       </nav>
 
       <main className="content">
-        {/* Documents stay mounted while hidden, so each keeps its lists, filters and sorting. */}
-        {documents.map((d) => {
+        {/* Documents stay mounted while hidden, so each keeps its lists, filters and sorting. Their order here does not
+            follow the tabs: moving them in the page would lose their scroll position. */}
+        {documents.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map((d) => {
           if (d.kind === 'parserEditor') return <ParserEditor key={d.id} visible={d === shown} onState={(state) => editorChanged(d.id, state)} />;
           const common = { lost: isLost(d), visible: d === shown, settings };
           return (
@@ -283,7 +322,9 @@ export function App() {
           at={tabMenu.at}
           onClose={() => setTabMenu(undefined)}
           items={[
-            { label: 'Close', disabled: !tabMenu.doc, onSelect: () => tabMenu.doc && askToClose([tabMenu.doc]) },
+            { label: 'Move Left', disabled: menuIndex < 1, onSelect: () => tabMenu.doc && move(tabMenu.doc.id, menuIndex - 1) },
+            { label: 'Move Right', disabled: menuIndex === -1 || menuIndex === documents.length - 1, onSelect: () => tabMenu.doc && move(tabMenu.doc.id, menuIndex + 2) },
+            { label: 'Close', separated: true, disabled: !tabMenu.doc, onSelect: () => tabMenu.doc && askToClose([tabMenu.doc]) },
             { label: 'Close All', disabled: documents.length === 0, onSelect: () => askToClose(documents) },
             {
               label: 'Close All But This',

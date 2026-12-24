@@ -149,7 +149,7 @@ export function MessageListView(props: {
     return column ? sortRows(state.rows, column.value, sort.direction, (m) => m.index) : state.rows;
   }, [state.rows, columns, sort]);
   const keys = useMemo(() => rows.map(rowKey), [rows]);
-  const { selected, toggle, selectAll, invert } = useSelection(keys);
+  const { selected, toggle, selectAll, select, invert } = useSelection(keys);
   const message = current === undefined ? undefined : rows.find((m) => rowKey(m) === current);
 
   const parser = useQueueParser(connectionId, queue, viewer === 'parser' && message !== undefined);
@@ -372,6 +372,7 @@ export function MessageListView(props: {
         selected={selected}
         onToggle={toggle}
         onSelectAll={selectAll}
+        onSelect={select}
         current={current}
         onCurrent={(m) => setCurrent(rowKey(m))}
         progress={progress}
