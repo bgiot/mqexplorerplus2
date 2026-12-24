@@ -33,9 +33,9 @@
 ## 3. Documents (tabs)
 
 - **UI-020 [P]** Document kinds: Start, Queue manager (spec 04), Message list (spec 05), Parser editor (spec 07).
-- **UI-021 [P]** Tab context menu: Close, Close All, Close All But This. When an action is running in a tab, or the parser editor has unsaved changes, one question covers all tabs to close: "Keep open" or "Close anyway".
+- **UI-021 [P]** Tab context menu: Move Left, Move Right (UI-023), Close, Close All, Close All But This. When an action is running in a tab, or the parser editor has unsaved changes, one question covers all tabs to close: "Keep open" or "Close anyway".
 - **UI-022 [P]** Opening something already open activates its tab (CON-014, CON-023).
-- **UI-023 [N]** Tabs can be reordered by drag and drop; middle-click closes.
+- **UI-023 [N]** Tabs can be reordered by drag and drop, or with Move Left and Move Right in their menu. A line shows where the tab will go; dropping it outside the tab bar changes nothing. Start always stays first: it cannot be moved, and a tab dropped on it becomes the first after it. The order is not kept after the app closes. Middle-click closes a tab.
 - **UI-024 [P]** Document-level keyboard: **F5**, on macOS also **⌘R** = refresh / search from top; **Ctrl+F5**, on macOS **⌥⌘R** = reload the list of objects **[C]**. v1 applied the filters with Ctrl+F5; in v2 they apply as they are changed (EXP-003). On macOS, ⌘F5 is left alone because it switches VoiceOver. **Enter** in the text field of a message list = search from top. The tooltips and the View menu show the shortcuts of the system in use. The menu items are disabled when the visible document cannot do it: a message list has Refresh only, Start and the parser editor have neither, nor does a lost connection.
 
 ## 4. Feedback
@@ -68,7 +68,7 @@
 
 - **UI-050 [P]** Selection checkbox column, sortable headers, highlighted row for context actions, right-click context menu.
 - **UI-051 [P]** Visual highlights: depth over threshold (warning colour), zero values greyed, inhibited get/put highlighted.
-- **UI-052 [N]** Keyboard navigation in grids (arrows, Space toggles selection, Ctrl+A selects all, Delete triggers Delete… in message lists).
+- **UI-052 [N]** Keyboard in lists: the arrow keys, Page Up, Page Down, Home and End move the current row, which is highlighted and stays in view. With Shift they also select the rows from where Shift was first used; going back deselects them again, and other selected rows stay selected. Space selects or deselects the current row, Ctrl+A (⌘A on macOS) selects all rows shown, and Enter opens the current queue, like a double-click. Delete does nothing, so that no message is deleted by accident.
 - **UI-053 [N]** Copy selected rows as text/CSV (Ctrl+C).
 - **UI-054 [N]** The tooltip of a cell has its full text; a cell with an icon or other markup has one only when it is cut off.
 

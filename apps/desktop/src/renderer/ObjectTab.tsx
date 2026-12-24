@@ -62,6 +62,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   const state = useSyncExternalStore(list.subscribe, list.getState);
   const [criteria, setCriteria] = useState(props.initialCriteria);
   const [sort, setSort] = useState<Sort>({ key: 'name', direction: 'asc' });
+  const [current, setCurrent] = useState<string | undefined>();
   const [menu, setMenu] = useState<{ row: ObjectRows[K]; at: MenuPosition } | undefined>();
 
   useEffect(() => {
@@ -76,7 +77,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   }, [state.rows, criteria, sort, columns, matches]);
 
   const names = useMemo(() => shown.map((r) => r.name), [shown]);
-  const { selected, toggle, selectAll, invert } = useSelection(names);
+  const { selected, toggle, selectAll, select, invert } = useSelection(names);
 
   const busy = state.loadingNames || state.progress !== undefined;
   const refresh = (automatic = false) => {
@@ -155,6 +156,9 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         selected={selected}
         onToggle={toggle}
         onSelectAll={selectAll}
+        onSelect={select}
+        current={current}
+        onCurrent={(r) => setCurrent(r.name)}
         rowKey={(r) => r.name}
         rowLabel={(r) => r.name}
         onMenu={(row, at) => setMenu({ row, at })}

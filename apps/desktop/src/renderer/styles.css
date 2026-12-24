@@ -44,6 +44,9 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); borde
 .doc-tabs button[aria-selected='true'], .subtabs button[aria-selected='true'] { color: var(--text); border-bottom: 2px solid var(--accent); }
 .doc-tab { display: inline-flex; align-items: center; }
 .doc-tab .close { padding: 2px 6px; }
+.doc-tab.dragged { opacity: 0.5; }
+.doc-tab.drop-before { box-shadow: inset 2px 0 var(--accent); }
+.doc-tab.drop-after { box-shadow: inset -2px 0 var(--accent); }
 
 .content { overflow: auto; padding: 16px; }
 .statusbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 12px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--panel); }

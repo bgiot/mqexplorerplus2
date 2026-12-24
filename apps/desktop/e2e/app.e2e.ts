@@ -255,6 +255,63 @@ const answerFileDialogs = (path: string) =>
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, path);
 
+test('moves tabs, and keeps Start first (UI-023)', async () => {
+  const tabs = page.getByRole('tab', { name: 'Parser Editor' });
+  for (let i = 1; i <= 3; i++) {
+    await menu('Tools', 'Parser Editor');
+    await expect(tabs).toHaveCount(i);
+  }
+  // The last one is active, and is told apart by that.
+  const start = page.getByRole('tab', { name: 'Start' });
+  const expectOrder = async (selected: boolean[]) => {
+    for (const [i, value] of selected.entries()) await expect(tabs.nth(i)).toHaveAttribute('aria-selected', String(value));
+    await expect(page.getByRole('tablist', { name: 'Open documents' }).getByRole('tab').first()).toHaveText('Start');
+  };
+  await expectOrder([false, false, true]);
+  await tabs.nth(2).dragTo(start);
+  await expectOrder([true, false, false]);
+
+  // The line shows the place; outside the tab bar nothing happens.
+  const middle = async (i: number) => {
+    const box = await tabs.nth(i).boundingBox();
+    if (!box) throw new Error('No tab');
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2, right: box.x + box.width };
+  };
+  const first = await middle(0);
+  const second = await middle(1);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await page.mouse.move(second.x, second.y, { steps: 5 });
+  await page.mouse.move(second.right - 5, second.y, { steps: 3 });
+  await expect(page.locator('.doc-tab').nth(2)).toHaveClass(/drop-before/u);
+  await page.screenshot({ path: 'test-results/move-tab.png' });
+  await page.mouse.move(300, 400, { steps: 5 });
+  await expect(page.locator('.drop-before, .drop-after')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.locator('.dragged')).toHaveCount(0);
+  await expectOrder([true, false, false]);
+
+  await start.dragTo(tabs.nth(2));
+  await expectOrder([true, false, false]);
+
+  const items = async (tab: typeof start, enabled: { left: boolean; right: boolean }) => {
+    await tab.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Move Left' })).toBeEnabled({ enabled: enabled.left });
+    await expect(page.getByRole('menuitem', { name: 'Move Right' })).toBeEnabled({ enabled: enabled.right });
+  };
+  await items(start, { left: false, right: false });
+  await page.keyboard.press('Escape');
+  await items(tabs.nth(0), { left: false, right: true });
+  await page.getByRole('menuitem', { name: 'Move Right' }).click();
+  await expectOrder([false, true, false]);
+  await items(tabs.nth(1), { left: true, right: true });
+  await page.getByRole('menuitem', { name: 'Move Right' }).click();
+  await expectOrder([false, false, true]);
+  await items(tabs.nth(2), { left: true, right: false });
+  await page.getByRole('menuitem', { name: 'Move Left' }).click();
+  await expectOrder([false, true, false]);
+});
+
 test('has a tab menu, asks before leaving, and keeps a log (UI-021, CON-062, NFR-030)', async () => {
   const tabs = page.getByRole('tab', { name: 'Parser Editor' });
   for (let i = 1; i <= 3; i++) {
@@ -1334,6 +1391,67 @@ test.describe('against the developer queue manager', () => {
       await visible('Refresh').click();
       await expect(rowOf('Queues', 'MQX.E2E.B').getByRole('cell').nth(3)).toHaveText('3');
       await expect(rowOf('Queues', 'MQX.E2E.A').getByRole('cell').nth(3)).toHaveText('3');
+    });
+
+    test('moves and selects with the keyboard in lists (UI-052)', async () => {
+      putMessages('MQX.E2E.A', Array.from({ length: 60 }, (_, i) => ({ text: `message ${i + 1}` })));
+      const all = process.platform === 'darwin' ? 'Meta+a' : 'Control+a';
+      await connect(adminPassword);
+      await page.getByLabel('Name contains').fill('MQX.E2E.');
+      const queues = page.getByRole('table', { name: 'Queues' });
+      const currentQueue = queues.locator('[aria-current]');
+      await rowOf('Queues', 'MQX.E2E.B').getByText('MQX.E2E.B').click();
+      await expect(currentQueue).toContainText('MQX.E2E.B');
+      await page.keyboard.press('Home');
+      await expect(currentQueue).toContainText('MQX.E2E.A');
+      await page.keyboard.press('Space');
+      await expect(page.getByLabel('Select MQX.E2E.A', { exact: true })).toBeChecked();
+      await page.keyboard.press('Space');
+      await expect(page.getByLabel('Select MQX.E2E.A', { exact: true })).not.toBeChecked();
+      await page.keyboard.press('Enter');
+
+      const list = page.locator('section.messages');
+      const count = list.locator('.list-status .count');
+      const grid = list.getByRole('table', { name: 'Messages' });
+      const current = grid.locator('[aria-current]');
+      await expect(count).toContainText('0 of 60 selected');
+      await grid.getByText('message 2', { exact: true }).click();
+      await page.keyboard.press('Shift+ArrowDown');
+      await page.keyboard.press('Shift+ArrowDown');
+      await expect(count).toContainText('3 of 60 selected');
+      await page.keyboard.press('Shift+ArrowUp');
+      await expect(count).toContainText('2 of 60 selected');
+      await page.keyboard.press('End');
+      await expect(current).toContainText('message 60');
+      await expect(current.getByRole('cell').nth(1)).toBeInViewport({ ratio: 1 });
+      await expect(count).toContainText('2 of 60 selected');
+      await page.screenshot({ path: 'test-results/list-keys.png' });
+      await page.keyboard.press('PageUp');
+      await expect(current).not.toContainText('message 60');
+      await page.keyboard.press('PageDown');
+      await expect(current).toContainText('message 60');
+      await page.keyboard.press('Shift+Home');
+      await expect(count).toContainText('60 of 60 selected');
+      await expect(current.getByRole('cell').nth(1)).toBeInViewport({ ratio: 1 });
+
+      // Space on a checkbox is for that checkbox; moving on from it works.
+      await grid.getByLabel('Select message 3', { exact: true }).click();
+      await expect(count).toContainText('59 of 60 selected');
+      await page.keyboard.press('Space');
+      await expect(count).toContainText('60 of 60 selected');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Space');
+      await expect(grid.getByLabel('Select message 4', { exact: true })).not.toBeChecked();
+      await page.keyboard.press(all);
+      await expect(count).toContainText('60 of 60 selected');
+
+      // In a text field the keys are for the text.
+      await list.getByRole('button', { name: 'None', exact: true }).click();
+      await list.getByLabel('Text', { exact: true }).fill('a b');
+      await page.keyboard.press(all);
+      await page.keyboard.press('Space');
+      await expect(list.getByLabel('Text', { exact: true })).toHaveValue(' ');
+      await expect(count).toContainText('0 of 60 selected');
     });
 
     test('changes the queue of a message list (spec 05 §5)', async () => {

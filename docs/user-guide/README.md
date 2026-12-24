@@ -83,6 +83,16 @@ list of queues and turn on *Avoid PCF commands for queues* in Settings.
 An open queue manager has one tab for each. In every tab you can filter, sort by clicking a column, and select rows with
 the checkboxes. Actions work on the selected rows; a right-click works on that row only.
 
+In these lists, and in the list of messages, you can use the keyboard after a click on a row:
+
+| Key | What it does |
+|---|---|
+| ↑, ↓, Page Up, Page Down, Home, End | Go to another row |
+| Shift with one of these | Select the rows on the way |
+| Space | Select or deselect the current row |
+| Ctrl+A (⌘A on macOS) | Select all rows shown |
+| Enter | Open the current queue |
+
 - **Reload** (Ctrl+F5, on macOS ⌥⌘R) reads the names again; **Refresh** (F5, on macOS also ⌘R) reads the details of the
   rows shown. Both are also in the **View** menu.
   **Auto refresh** refreshes regularly, with a countdown in the footer.
@@ -92,7 +102,8 @@ the checkboxes. Actions work on the selected rows; a right-click works on that r
 - **Channels:** start, stop, reset and resolve. **Listeners:** start and stop.
 - For queues named `SYSTEM.…`, actions that destroy messages ask you to type the name.
 
-Long actions show their progress and can be cancelled. Right-click a tab to close it or the others.
+Long actions show their progress and can be cancelled. Drag a tab to move it; *Start* always stays first. Right-click a
+tab to move it, or to close it or the others.
 
 ## Messages
 
