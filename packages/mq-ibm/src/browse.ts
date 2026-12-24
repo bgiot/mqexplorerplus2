@@ -7,12 +7,14 @@ import {
   parsePutTime,
   previewText,
   type BrowseChunk,
+  type MessageExtras,
   type BrowseRequest,
   type MessageBody,
   type MessageKey,
   type MessagePosition,
   type MessageSummary,
 } from '@mqx/mq-core';
+import { flagNames, REPORT_GROUPS } from './flags.ts';
 import { close, get, isIbmMqError, MQC, mq, open, type HConn, type HObj } from './mqi.ts';
 
 /** Enough for the preview. Longer messages come truncated, with their full length. */
@@ -70,9 +72,39 @@ function textOf(md: mq.MQMD, data: Uint8Array, defaultCcsid: number): string {
   return decodeMessageText(data, md.CodedCharSetId > 0 ? md.CodedCharSetId : defaultCcsid, md.Encoding);
 }
 
+/** Most messages have the same few values, and looking up a name takes a while. */
+const names = new Map<string, string>();
+function nameOf(prefixes: readonly string[], value: number): string {
+  const key = `${prefixes.join()}/${value}`;
+  let name = names.get(key);
+  if (name === undefined) {
+    name = prefixes.map((prefix) => mq.Lookup(prefix, value)).find((n) => n) ?? String(value);
+    if (names.size < 1000) names.set(key, name);
+  }
+  return name;
+}
+
+function extrasOf(md: mq.MQMD): Partial<MessageExtras> {
+  const text = (value: unknown) => String(value ?? '').trim();
+  return {
+    persistent: md.Persistence === MQC.MQPER_PERSISTENT,
+    expiry: md.Expiry,
+    msgType: md.MsgType,
+    backoutCount: md.BackoutCount,
+    replyToQueue: text(md.ReplyToQ),
+    replyToQueueManager: text(md.ReplyToQMgr),
+    userId: text(md.UserIdentifier),
+    putApplName: text(md.PutApplName),
+    putApplType: nameOf(['MQAT'], md.PutApplType),
+    ...(md.Feedback === MQC.MQFB_NONE ? {} : { feedback: nameOf(['MQFB', 'MQRC'], md.Feedback) }),
+    ...(Number(md.Report) === 0 ? {} : { report: flagNames(md.Report, (v) => mq.Lookup('MQRO', v), REPORT_GROUPS) }),
+  };
+}
+
 export class BrowseCursor {
   readonly queue: string;
   private readonly text: RegExp | undefined;
+  private readonly bytes: Buffer | undefined;
   private readonly buffer: Buffer;
   private last: MessagePosition | undefined;
   private handle: { hConn: HConn; hObj: HObj } | undefined;
@@ -83,7 +115,9 @@ export class BrowseCursor {
     this.queue = request.queue;
     this.last = request.after;
     this.text = compileTextCriterion(request.criteria.text);
-    this.buffer = Buffer.alloc(this.text ? TEXT_BYTES : SUMMARY_BYTES);
+    const { hex } = request.criteria;
+    this.bytes = hex?.in === 'data' ? Buffer.from(hex.digits, 'hex') : undefined;
+    this.buffer = Buffer.alloc(this.text || this.bytes ? TEXT_BYTES : SUMMARY_BYTES);
   }
 
   /** Opens the queue and goes to the last message read, if any. */
@@ -117,7 +151,7 @@ export class BrowseCursor {
       chunk.browsed++;
       const summary = this.summarise(read, defaultCcsid);
       this.last = { index: summary.index, msgId: summary.msgId, correlId: summary.correlId };
-      if (matchesMqmd(summary, this.request.criteria) && this.matchesText(hObj, read, defaultCcsid)) chunk.messages.push(summary);
+      if (matchesMqmd(summary, this.request.criteria) && this.matchesBody(hObj, read, defaultCcsid)) chunk.messages.push(summary);
     }
     this.restarted = false;
     if (this.last) chunk.last = this.last;
@@ -138,18 +172,21 @@ export class BrowseCursor {
       ccsid: md.CodedCharSetId,
       encoding: md.Encoding,
       sequence: md.MsgSeqNumber,
+      ...extrasOf(md),
       ...(isText(md) ? { preview: previewText(textOf(md, this.buffer.subarray(0, Math.min(length, SUMMARY_BYTES)), defaultCcsid)) } : {}),
     };
   }
 
-  private matchesText(hObj: HObj, { md, length }: Read, defaultCcsid: number): boolean {
-    if (!this.text || !isText(md)) return true;
+  private matchesBody(hObj: HObj, { md, length }: Read, defaultCcsid: number): boolean {
+    const text = isText(md) ? this.text : undefined; // messages without text always pass it
+    if (!text && !this.bytes) return true;
     let data: Buffer = this.buffer;
     if (length > data.length) {
       data = Buffer.alloc(length);
       if (!browse(hObj, MQC.MQGMO_BROWSE_MSG_UNDER_CURSOR, data)) return false; // consumed meanwhile
     }
-    return this.text.test(textOf(md, data.subarray(0, length), defaultCcsid));
+    const body = data.subarray(0, length);
+    return (!this.bytes || body.includes(this.bytes)) && (!text || text.test(textOf(md, body, defaultCcsid)));
   }
 
   close(): void {

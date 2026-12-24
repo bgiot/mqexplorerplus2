@@ -26,7 +26,7 @@ export {
   pcfNamePattern,
   type ObjectNameFilter,
 } from './filter.ts';
-export { formatMqError, isMqError, isReconnectReason, MQRC, type MqError } from './errors.ts';
+export { errorDetails, formatMqError, isMqError, isReconnectReason, MQRC, type MqError } from './errors.ts';
 export {
   DEFAULT_DEPTH_THRESHOLD,
   isDepthOverThreshold,
@@ -56,8 +56,10 @@ export {
 } from './object-filters.ts';
 export {
   compileTextCriterion,
+  containsBytes,
   isPropertyValue,
   matchesMqmd,
+  readHexCriterion,
   MQFMT_STRING,
   parsePutTime,
   previewText,
@@ -65,12 +67,15 @@ export {
   PROPERTY_NAME,
   PROPERTY_TYPES,
   PUT_TYPES,
+  type BodyCriterion,
   type BrowseChunk,
   type BrowseRequest,
   type CopyKey,
   type DescriptorField,
+  type HexCriterion,
   type MessageBody,
   type MessageCriteria,
+  type MessageExtras,
   type MessageKey,
   type MessagePosition,
   type MessageProperties,
@@ -101,6 +106,7 @@ export type {
   LoadSession,
   MessageDescriptor,
   RawMessage,
+  UnloadFilter,
   UnloadRequest,
   UnloadSession,
 } from './raw-message.ts';

@@ -9,6 +9,7 @@ import {
   platformFamily,
   queueManagerUniqueId,
   MQRC,
+  type BodyCriterion,
   type BrowseChunk,
   type ChannelChange,
   type BrowseRequest,
@@ -403,8 +404,12 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     return this.run('Cannot read the messages', { Queue: queue }, (s) => readBodies(s.hConn, s.info.ccsid, queue, keys));
   }
 
-  async matchTexts(queue: string, keys: readonly MessageKey[], text: string): Promise<(boolean | null)[]> {
-    const expression = compileTextCriterion(text);
+  async matchBodies(queue: string, keys: readonly MessageKey[], criterion: BodyCriterion): Promise<(boolean | null)[]> {
+    if ('hex' in criterion) {
+      const wanted = Buffer.from(criterion.hex, 'hex');
+      return (await this.readBodies(queue, keys)).map((b) => b && Buffer.from(b.data.buffer, b.data.byteOffset, b.data.byteLength).includes(wanted));
+    }
+    const expression = compileTextCriterion(criterion.text);
     const bodies = await this.readBodies(queue, keys);
     return bodies.map((b) => b && (b.text === undefined || !expression || expression.test(b.text)));
   }

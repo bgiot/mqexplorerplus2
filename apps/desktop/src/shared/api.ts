@@ -1,4 +1,4 @@
-import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from '@mqx/mq-core';
+import type { BodyCriterion, ChannelChange, EmptyProgress, ListenerChange, QueueChange } from '@mqx/mq-core';
 import type {
   ConnectionFile,
   V1Import,
@@ -54,8 +54,8 @@ export interface MqxApi {
   rememberQueue(connectionId: string, queue: string): Promise<Result<null>>;
 
   // At most MAX_KEYS messages per call.
-  /** Whether the text of each of the first messages matches; null when it is gone. May answer for fewer messages. */
-  matchTexts(connectionId: string, queue: string, keys: MessageKey[], text: string): Promise<Result<(boolean | null)[]>>;
+  /** Whether the body of each of the first messages matches; null when it is gone. May answer for fewer messages. */
+  matchBodies(connectionId: string, queue: string, keys: MessageKey[], criterion: BodyCriterion): Promise<Result<(boolean | null)[]>>;
   /** On failure `details.Put` tells how many messages are on the queue already. */
   putMessages(connectionId: string, request: PutRequest): Promise<Result<number>>;
   /** Puts a file from choosePutFile as one message (MSG-067). */
@@ -87,6 +87,9 @@ export interface MqxApi {
   stepDump(connectionId: string, jobId: string): Promise<Result<DumpProgress>>;
   /** Ends the job early: what was not committed is undone. */
   stopDump(connectionId: string, jobId: string): Promise<Result<DumpProgress>>;
+
+  /** Shows a dump or CSV file that the app wrote in the file manager of the system (UI-035). */
+  showFile(fileId: string): Promise<Result<null>>;
 
   /** Native dialog and content of a parser definition; null when cancelled. With a queue, it is remembered for it (PRS-022). */
   chooseParser(target?: { connectionId: string; queue: string }): Promise<Result<ParserFile | null>>;

@@ -40,10 +40,18 @@ export interface RawMessage {
   body: Uint8Array;
 }
 
+/** Only messages with these IDs (DMP-033). 48 hexadecimal digits each. */
+export interface UnloadFilter {
+  correlId?: string | undefined;
+  groupId?: string | undefined;
+}
+
 export interface UnloadRequest {
   queue: string;
   /** Only these messages; absent: all of them. */
   keys?: readonly MessageKey[] | undefined;
+  /** Used when there are no keys. */
+  filter?: UnloadFilter | undefined;
   /** Whether `remove` will be used: it needs the authority to get messages (MQO-057). */
   remove: boolean;
   /** Removals become definitive with `commit` only. */

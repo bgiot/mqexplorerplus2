@@ -1,7 +1,7 @@
 import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from './admin.ts';
 import type { ObjectNameFilter } from './filter.ts';
 import type { QueueManagerInfo } from './connection.ts';
-import type { BrowseChunk, BrowseRequest, CopyKey, MessageBody, MessageKey, MessageProperties, PutRequest } from './messages.ts';
+import type { BodyCriterion, BrowseChunk, BrowseRequest, CopyKey, MessageBody, MessageKey, MessageProperties, PutRequest } from './messages.ts';
 import type { ChannelRow, ListenerRow, QueueRow } from './objects.ts';
 import type { LoadRequest, LoadSession, UnloadRequest, UnloadSession } from './raw-message.ts';
 
@@ -36,7 +36,7 @@ export interface QueueManagerConnection {
    */
   readBodies(queue: string, keys: readonly MessageKey[]): Promise<(MessageBody | null)[]>;
   /** Which of these messages have a text that matches (MSG-023). Messages without text always match. */
-  matchTexts(queue: string, keys: readonly MessageKey[], text: string): Promise<(boolean | null)[]>;
+  matchBodies(queue: string, keys: readonly MessageKey[], criterion: BodyCriterion): Promise<(boolean | null)[]>;
   /**
    * Puts the messages one by one, without a unit of work. An error tells in its details, as `Put`, how many are
    * on the queue already.

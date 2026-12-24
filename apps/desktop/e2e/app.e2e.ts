@@ -37,6 +37,16 @@ async function start(env: Record<string, string> = {}) {
   });
 }
 
+/** The file manager would open in front of the person running the tests. Returns what it was asked to show. */
+async function watchShownFiles(): Promise<() => Promise<string[]>> {
+  await app.evaluate(({ shell }) => {
+    const files: string[] = [];
+    Object.assign(globalThis, { shownFiles: files });
+    shell.showItemInFolder = (path) => void files.push(path);
+  });
+  return () => app.evaluate(() => (globalThis as unknown as { shownFiles: string[] }).shownFiles);
+}
+
 /** Clicks an item of the application menu. */
 const menu = (...path: string[]) =>
   app.evaluate(({ Menu }, labels) => {
@@ -131,7 +141,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'getStatus',
     'importV1',
     'listObjects',
-    'matchTexts',
+    'matchBodies',
     'onConnectionLost',
     'onMenuCommand',
     'onSettingsChanged',
@@ -146,6 +156,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'setProgress',
     'setReadAgain',
     'setUnsaved',
+    'showFile',
     'startBrowse',
     'startDump',
     'startExport',
@@ -887,6 +898,48 @@ test.describe('against the developer queue manager', () => {
     await details.getByRole('tab', { name: 'JSON' }).click();
     await expect(details).toContainText('not valid JSON');
 
+    // Bytes, also half of an EBCDIC message, and in the messages loaded (MSG-028).
+    const count = status.locator('.count');
+    await list.getByLabel('Search in').selectOption('Data (hex)');
+    await list.getByLabel('Bytes', { exact: true }).fill('C8894');
+    await expect(list.getByText('Enter hexadecimal digits in pairs')).toBeVisible();
+    await list.getByLabel('Bytes', { exact: true }).fill('C8 89 40');
+    await list.getByRole('button', { name: 'Search loaded' }).click();
+    await expect(count).toContainText('of 1 selected (from 3)');
+    await page.screenshot({ path: 'test-results/search-hex.png' });
+    await list.getByLabel('Search in').selectOption('Message ID (hex)');
+    await list.getByLabel('Bytes', { exact: true }).fill('FFFF FFFF FFFF');
+    await list.getByRole('button', { name: 'Search from top' }).click();
+    await expect(count).toContainText('of 0 selected');
+    await list.getByRole('button', { name: 'Clear' }).click();
+    await list.getByLabel('Text', { exact: true }).fill(marker);
+    await list.getByLabel('Text', { exact: true }).press('Enter');
+    await expect(count).toContainText('of 3 selected');
+
+    // The columns are chosen for all lists, and kept (MSG-011).
+    const headers = grid.getByRole('columnheader');
+    await expect(headers.filter({ hasText: 'Encoding' })).toHaveCount(1);
+    await list.getByRole('button', { name: 'Columns…' }).click();
+    const choice = page.getByRole('dialog', { name: 'Columns' });
+    await choice.getByLabel('Encoding').uncheck();
+    for (const name of ['Persistent', 'Expiry (s)', 'User ID', 'Put application type']) await choice.getByLabel(name, { exact: true }).check();
+    await page.screenshot({ path: 'test-results/columns.png' });
+    await choice.getByRole('button', { name: 'OK' }).click();
+    await expect(choice).toHaveCount(0);
+    await expect(headers.filter({ hasText: 'Encoding' })).toHaveCount(0);
+    await expect(grid.getByRole('row').nth(1)).toContainText(/No\d+(?:\.\d)?mqmMQAT_/u);
+    expect(await page.evaluate(() => window.mqx.getSettings().then((st) => st.settings.messageColumns))).toContain('persistent');
+    await grid.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await page.screenshot({ path: 'test-results/columns-shown.png' });
+    await grid.evaluate((el) => (el.scrollLeft = 0));
+    await list.getByRole('button', { name: 'Columns…' }).click();
+    await choice.getByRole('button', { name: 'Default' }).click();
+    await choice.getByRole('button', { name: 'OK' }).click();
+    await expect(headers.filter({ hasText: 'Encoding' })).toHaveCount(1);
+    await expect(headers.filter({ hasText: 'Persistent' })).toHaveCount(0);
+    await grid.getByText('<order', { exact: false }).click();
+    await details.getByRole('tab', { name: 'JSON' }).click();
+
     // The arrow keys move through the list; the viewer stays the same.
     await grid.press('ArrowDown');
     await expect(details.locator('.structure')).toContainText('lines: [3]');
@@ -1042,6 +1095,9 @@ test.describe('against the developer queue manager', () => {
     await csv.getByRole('button', { name: 'Choose file and export…' }).click();
     await expect(csv.getByRole('status')).toHaveText("File 'out.csv' generated.");
     await page.screenshot({ path: 'test-results/export.png' });
+    const shown = await watchShownFiles();
+    await csv.getByRole('button', { name: 'Open folder' }).click();
+    await expect.poll(shown).toEqual([csvFile]);
     await csv.getByRole('button', { name: 'Close' }).click();
     const written = readFileSync(csvFile, 'utf8');
     expect(written.startsWith('\ufeff"PutTimestamp","Format","Priority","Length","Data","CCSID","Encoding","Hex"\r\n')).toBe(true);
@@ -1666,6 +1722,24 @@ test.describe('against the developer queue manager', () => {
       await create.getByRole('button', { name: 'OK' }).click();
       await expect(result).toContainText("File 'one.qdump' generated. It contains 1 message(s).");
       expect(readFileSync(one, 'utf8')).toMatch(new RegExp(`^S "${marker} two"$`, 'mu'));
+      const shown = await watchShownFiles();
+      await list.getByRole('button', { name: 'Open folder' }).click();
+      await expect.poll(shown).toEqual([one]);
+      expect(await page.evaluate((fileId) => window.mqx.showFile(fileId), randomUUID())).toMatchObject({ ok: false });
+
+      // Only messages with a correlation ID: none has this one (DMP-033).
+      await selectMessage(2).uncheck();
+      await files(join(userData, 'none.qdump'), bad);
+      await button('Unload…').click();
+      await create.getByRole('button', { name: 'Choose file…' }).click();
+      await create.getByLabel('Correlation ID').fill('ABC');
+      await expect(create).toContainText('up to 48 hexadecimal digits');
+      await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await create.getByLabel('Correlation ID').fill('AB CD');
+      await page.screenshot({ path: 'test-results/create-dump-filter.png' });
+      await create.getByRole('button', { name: 'OK' }).click();
+      await expect(result).toContainText("File 'none.qdump' generated. It contains 0 message(s).");
+      await selectMessage(2).check();
 
       // All messages, taken off the queue.
       await files(all, bad);
@@ -1678,6 +1752,7 @@ test.describe('against the developer queue manager', () => {
       await create.getByLabel('Messages per transaction').fill('0');
       await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
       await create.getByLabel('Messages per transaction').fill('2');
+      await expect(create.getByTitle('Translates the message data to another code page')).toHaveText('Use conversion');
       await create.getByLabel('Use conversion').check();
       await create.getByLabel('Convert IDs from EBCDIC to ASCII').check();
       await page.screenshot({ path: 'test-results/create-dump-remove.png' });
@@ -1717,6 +1792,16 @@ test.describe('against the developer queue manager', () => {
   test('shows the MQ reason when the password is wrong (CON-010)', async () => {
     await connect('wrong-password');
     await expect(page.getByRole('alert')).toContainText('MQRC_NOT_AUTHORIZED (2035)');
+    // The text goes to a stand-in: the clipboard belongs to the person running the tests.
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = (text) => Promise.resolve(void Object.assign(window, { copiedText: text }));
+    });
+    await page.getByRole('button', { name: 'Copy details' }).click();
+    await expect(page.getByText('Copied')).toBeVisible();
+    const copied = await page.evaluate(() => (window as unknown as { copiedText: string }).copiedText);
+    expect(copied).toContain('MQRC_NOT_AUTHORIZED (2035)\nCompletion code: 2\n');
+    expect(copied).not.toContain('wrong-password');
+    await page.screenshot({ path: 'test-results/copy-details.png' });
   });
 
   test('reports a crashed MQ worker as a lost connection (ARC-012)', async () => {

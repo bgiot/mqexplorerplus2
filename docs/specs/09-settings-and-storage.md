@@ -20,7 +20,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 - **SET-000 [C]** v1 shows the settings as a property grid with descriptions. v2 uses a regular form with the same descriptions as help text.
 
 - **SET-001 [P]** "Save" writes the settings and applies them immediately to open documents (threshold, refresh interval). Save failure shows "Failed to save settings."
-- **SET-002 [N]** Advanced settings: MQ client for remote connections, one of bundled (default where available), installed, or a custom path (ARC-021), `avoidPCFWhenPossible` (MQO-021), message body size warning (MSG-035), log level, theme (light/dark/system).
+- **SET-002 [N]** Advanced settings: MQ client for remote connections, one of bundled (default where available), installed, or a custom path (ARC-021), `avoidPCFWhenPossible` (MQO-021), message body size warning (MSG-035), log level, theme (light/dark/system), and the columns of the message lists, chosen from a list itself (MSG-011).
 
 - **SET-003 [N]** A setting appears in the dialog together with the feature that uses it. `avoidPCFWhenPossible` is shown as "Avoid PCF commands for queues". The log level is not a setting.
 - **SET-004 [N]** A custom MQ client folder is accepted only when picked in the native folder dialog, because the app loads native libraries from it (ARC-014).

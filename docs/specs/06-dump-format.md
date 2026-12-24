@@ -97,7 +97,7 @@ Dialog **Create Dump** **[P]**:
 | Source info | Queue name, depth, "only selected messages (N)" (enabled when messages are selected) | on when messages are selected **[C]** (v1: off) |
 | Read settings | **Leave messages on queue** (browse) or remove them | leave |
 | | Use transaction (only when removing), transaction size 1–999 999 999 | off, 100 |
-| | Convert on get (`MQGMO_CONVERT`) with target CCSID and Encoding (empty = CCSID 0 `MQCCSI_Q_MGR`, Encoding 546 `MQENC_NATIVE`) | off |
+| | Convert on get (`MQGMO_CONVERT`) with target CCSID and Encoding (empty = CCSID 0 `MQCCSI_Q_MGR`, Encoding 546 `MQENC_NATIVE`). A tooltip explains it **[N]** | off |
 | Write settings | Write header, write message index, write message descriptor | on, off, on |
 | | Data width (v1: fixed 25, not in the UI; v2 MAY expose it) **[C]** | 25 |
 | | Add ASCII column, ASCII file (mixed `S`/`X`) | off, off |
@@ -107,13 +107,13 @@ Dialog **Create Dump** **[P]**:
 - **DMP-030 [P]** The unload uses its own connection (ARC-011). Queue opened with `MQOO_BROWSE` (+ fail if quiescing), and `MQOO_INPUT_SHARED` only when removing, so a dump that leaves the messages needs no authority to get them **[C]**.
 - **DMP-031 [P]** Each message is read with `MQGMO_BROWSE_NEXT | MQGMO_NO_WAIT | MQGMO_PROPERTIES_AS_Q_DEF`, MQGMO version 1, match on MsgId+CorrelId, not in group, not a segment, segmentation inhibited. With conversion: `MQGMO_CONVERT` with the requested CCSID/encoding in the MQMD.
 - **DMP-032 [P]** When removing: after writing, the message under the cursor is removed with `MQGMO_MSG_UNDER_CURSOR` (syncpoint if "use transaction"). With transaction size N, commit every N messages and at the end.
-- **DMP-033 [P]** "Only selected messages": the selected MsgIds become ID filters; each filter browses for that MsgId (match MsgId). CorrelId and GroupId filters exist in the engine (GroupId uses MQGMO version 2 and `MQMO_MATCH_GROUP_ID`) and SHOULD be exposed in the UI **[N]**.
+- **DMP-033 [P]** "Only selected messages": the selected MsgIds become ID filters; each filter browses for that MsgId (match MsgId). Without a selection, the dialog has the filters **Correlation ID** and **Group ID** (`MQMO_MATCH_CORREL_ID`, `MQMO_MATCH_GROUP_ID`); with both, a message must match both. An ID has up to 48 hexadecimal digits, with or without spaces, and is filled up with zeros **[N]**.
 - **DMP-034 [P]** `MQRC_NO_MSG_AVAILABLE` and `MQRC_NOT_CONVERTED` end the read loop (for a filter: skip to the next filter).
 - **DMP-035 [C]** v2 MUST report how many messages were not converted instead of stopping silently on `MQRC_NOT_CONVERTED` (v1 stops the unload there). v2 writes them unconverted, with their own CCSID and encoding, and tells how many.
 - **DMP-036 [P]** Progress shows the message count, cancellable. Result: "File '<name>' generated."
 - **DMP-037 [C]** Messages are read with `MQGMO_PROPERTIES_FORCE_MQRFH2`, so message properties are in the file whatever `PROPCTL` the queue has.
 - **DMP-038 [N]** When removing, a message leaves the queue only after it is in the file; the file is flushed to disk before each commit. After an error or a cancel the open transaction is backed out and its messages are cut from the file, so each message is in one place. If the connection is lost during a commit (or a removal without transaction), nobody knows the outcome: the messages stay in the file and the user is told how many may still be on the queue. A dump that leaves the messages is written next to the destination and only replaces an existing file when it is complete.
-- **DMP-039 [C]** Selected messages are found by MsgId and CorrelId from the start of the queue. v1 searched by MsgId from the cursor on, and missed those before it. The CorrelId and GroupId filters of DMP-033 are not in the UI yet.
+- **DMP-039 [C]** Selected messages are found by MsgId and CorrelId from the start of the queue. v1 searched by MsgId from the cursor on, and missed those before it.
 
 ## 3. Load
 

@@ -1,5 +1,5 @@
 /** Reading and writing whole messages for dumps (spec 06 §2, §3). The caller connects; closing disconnects. */
-import type { LoadContext, LoadRequest, LoadSession, MessageDescriptor, MessageKey, UnloadRequest, UnloadSession } from '@mqx/mq-core';
+import type { LoadContext, LoadRequest, LoadSession, MessageDescriptor, MessageKey, UnloadFilter, UnloadRequest, UnloadSession } from '@mqx/mq-core';
 import { isGone, openQueue } from './message-actions.ts';
 import { back, close, commit, disconnect, get, getGrowing, isIbmMqError, MQC, mq, put, type HConn, type HObj } from './mqi.ts';
 
@@ -117,20 +117,21 @@ function* positions(keys: readonly MessageKey[] | undefined): Generator<{ key?: 
   }
 }
 
+const MATCH = { msgId: MQC.MQMO_MATCH_MSG_ID, correlId: MQC.MQMO_MATCH_CORREL_ID, groupId: MQC.MQMO_MATCH_GROUP_ID };
+const ID_FIELDS = { msgId: 'MsgId', correlId: 'CorrelId', groupId: 'GroupId' } as const;
+
 export function openUnload(hConn: HConn, request: UnloadRequest): UnloadSession {
   const hObj = openQueue(hConn, request.queue, MQC.MQOO_BROWSE | (request.remove ? MQC.MQOO_INPUT_SHARED : 0));
   const wanted = positions(request.keys);
-  const { convert } = request;
+  const { convert, filter = {} } = request;
 
-  const browse = (from: number, size: number, key?: MessageKey) =>
-    getGrowing(
+  const browse = (from: number, size: number, ids: Partial<MessageKey> & UnloadFilter = {}) => {
+    const wantedIds = (['msgId', 'correlId', 'groupId'] as const).flatMap((id) => (ids[id] === undefined ? [] : [{ id, value: ids[id] }]));
+    return getGrowing(
       hObj,
       () => {
         const md = new mq.MQMD();
-        if (key) {
-          md.MsgId = Buffer.from(key.msgId, 'hex');
-          md.CorrelId = Buffer.from(key.correlId, 'hex');
-        }
+        for (const { id, value } of wantedIds) md[ID_FIELDS[id]] = Buffer.from(value, 'hex');
         if (convert) {
           md.CodedCharSetId = convert.ccsid;
           md.Encoding = convert.encoding;
@@ -142,11 +143,12 @@ export function openUnload(hConn: HConn, request: UnloadRequest): UnloadSession 
         // Properties travel in an MQRFH2 header, as in dmpmqmsg, whatever the queue's PROPCTL says.
         gmo.Options = MQC.MQGMO_NO_WAIT | MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_PROPERTIES_FORCE_MQRFH2 | from;
         if (convert) gmo.Options |= MQC.MQGMO_CONVERT;
-        gmo.MatchOptions = key ? MQC.MQMO_MATCH_MSG_ID | MQC.MQMO_MATCH_CORREL_ID : MQC.MQMO_NONE;
+        gmo.MatchOptions = wantedIds.reduce((options, { id }) => options | MATCH[id], MQC.MQMO_NONE);
         return gmo;
       },
       size,
     );
+  };
 
   return {
     read: () => {
@@ -154,7 +156,7 @@ export function openUnload(hConn: HConn, request: UnloadRequest): UnloadSession 
       for (let next = wanted.next(); !next.done; next = wanted.next()) {
         const { key, from } = next.value;
         try {
-          let found = browse(from, FIRST_BYTES, key);
+          let found = browse(from, FIRST_BYTES, key ?? filter);
           for (let size = FIRST_BYTES; found.warning && TOO_BIG.has(found.warning.mqrc) && size < MAX_BYTES; ) {
             size = Math.min(size * 4, MAX_BYTES);
             found = browse(MQC.MQGMO_BROWSE_MSG_UNDER_CURSOR, size);

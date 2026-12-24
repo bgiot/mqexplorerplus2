@@ -36,6 +36,12 @@ export function isMqError(value: unknown): value is MqError {
   );
 }
 
+/** Everything known about an error, one thing per line, to copy into a report (UI-033). */
+export function errorDetails(error: MqError): string {
+  const code = error.completionCode === undefined ? [] : [`Completion code: ${error.completionCode}`];
+  return [formatMqError(error), ...code, ...Object.entries(error.details).map(([name, value]) => `${name}: ${value}`)].join('\n');
+}
+
 /** One-line text for the UI: `MQRC_NOT_AUTHORIZED (2035)` style, as MQO-070 asks. */
 export function formatMqError(error: MqError): string {
   if (error.reasonCode === undefined) return error.message;

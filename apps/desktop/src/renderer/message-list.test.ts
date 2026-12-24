@@ -19,7 +19,7 @@ function fakeQueue(size: number) {
     onNext: undefined as (() => void) | undefined,
     matched: [] as number[],
     source: {
-      matchTexts: (_c: string, _q: string, keys: { msgId: string }[]) => {
+      matchBodies: (_c: string, _q: string, keys: { msgId: string }[]) => {
         // Answers for two messages at a time, as the worker may do; message 6 is gone.
         const answers = keys.slice(0, 2).map((k) => Number(k.msgId));
         fake.matched.push(...answers);
@@ -118,6 +118,18 @@ describe('MessageList', () => {
     await list.continue({}, 5);
     expect(list.getState().rows.map((r) => r.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(list.getState().loaded).toBeUndefined();
+  });
+
+  it('searches bytes in the bodies of the loaded messages, where one that is gone never matches (MSG-028)', async () => {
+    const { fake } = fakeQueue(8);
+    const list = new MessageList(fake.source, 'c', 'Q');
+    await list.search({}, 8);
+    await list.searchLoaded({ hex: { in: 'data', digits: 'ff' } });
+    expect(list.getState().rows.map((r) => r.index)).toEqual([4, 8]);
+    fake.matched = [];
+    await list.searchLoaded({ hex: { in: 'msgId', digits: '07' } });
+    expect(list.getState().rows.map((r) => r.index)).toEqual([7]);
+    expect(fake.matched).toEqual([]); // the IDs are known here
   });
 
   it('refreshes with the criteria of the last search', async () => {

@@ -1,7 +1,8 @@
-import { compileTextCriterion, sortRows, type MessageCriteria, type MessageKey, type MessageSummary, type MqError } from '@mqx/mq-core';
+import { compileTextCriterion, readHexCriterion, sortRows, type HexCriterion, type MessageCriteria, type MessageKey, type MessageSummary, type MqError, type UnloadFilter } from '@mqx/mq-core';
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ebcdicCcsid, MAX_BROWSE_LIMIT } from '../shared/settings.ts';
 import type { DumpFile, LoadOptions, QueueManagerDocument, Result, Settings, UnloadOptions } from '../shared/types.ts';
+import { ColumnsDialog } from './ColumnsDialog.tsx';
 import { ErrorText } from './common.tsx';
 import { QUEUE_TYPES } from './explorer-tabs.tsx';
 import { checkDump, loadEnd, runDump, unloadEnd } from './dump.ts';
@@ -40,6 +41,15 @@ const timestamp = new Intl.DateTimeFormat(undefined, {
 const NO_ID = '0'.repeat(48);
 const hexId = (id: string) => (id === NO_ID ? '' : id.toUpperCase());
 
+const MESSAGE_TYPES = new Map([
+  [1, 'Request'],
+  [2, 'Reply'],
+  [4, 'Report'],
+  [8, 'Datagram'],
+]);
+const EXPIRES_NEVER = Number.MAX_SAFE_INTEGER;
+
+/** All columns there are; the settings say which ones show (MSG-011). */
 function messageColumns(displayCcsid: number): Column<MessageSummary>[] {
   const idColumns = (key: 'msgId' | 'correlId' | 'groupId', label: string): Column<MessageSummary>[] => [
     { key, label, width: 210, value: (m) => idText(m[key], displayCcsid) },
@@ -64,14 +74,43 @@ function messageColumns(displayCcsid: number): Column<MessageSummary>[] {
     ...idColumns('correlId', 'Correlation ID'),
     ...idColumns('groupId', 'Group ID'),
     { key: 'sequence', label: 'Logical seq #', width: 105, numeric: true, value: (m) => m.sequence },
+    { key: 'msgType', label: 'Message type', width: 105, value: (m) => (m.msgType === undefined ? undefined : (MESSAGE_TYPES.get(m.msgType) ?? String(m.msgType))) },
+    { key: 'persistent', label: 'Persistent', width: 90, value: (m) => (m.persistent === undefined ? undefined : m.persistent ? 'Yes' : 'No') },
+    {
+      key: 'expiry',
+      label: 'Expiry (s)',
+      width: 95,
+      numeric: true,
+      value: (m) => (m.expiry !== undefined && m.expiry < 0 ? EXPIRES_NEVER : m.expiry),
+      render: (m) => (m.expiry === undefined ? null : m.expiry < 0 ? 'Never' : m.expiry / 10),
+    },
+    { key: 'backoutCount', label: 'Backout count', width: 110, numeric: true, value: (m) => m.backoutCount },
+    { key: 'replyToQueue', label: 'Reply-to queue', width: 220, value: (m) => m.replyToQueue || undefined },
+    { key: 'replyToQueueManager', label: 'Reply-to queue manager', width: 180, value: (m) => m.replyToQueueManager || undefined },
+    { key: 'userId', label: 'User ID', width: 110, value: (m) => m.userId || undefined },
+    { key: 'putApplName', label: 'Put application', width: 220, value: (m) => m.putApplName || undefined },
+    { key: 'putApplType', label: 'Put application type', width: 160, value: (m) => m.putApplType },
+    { key: 'feedback', label: 'Feedback', width: 180, value: (m) => m.feedback },
+    { key: 'report', label: 'Report', width: 220, value: (m) => m.report },
   ];
 }
 
 /** The index keeps messages with the same ID apart. */
 const rowKey = (m: MessageSummary) => `${m.index}/${m.msgId}`;
 
+type SearchIn = 'text' | HexCriterion['in'];
+const SEARCH_IN: [SearchIn, string][] = [
+  ['text', 'Text'],
+  ['data', 'Data (hex)'],
+  ['msgId', 'Message ID (hex)'],
+  ['correlId', 'Correlation ID (hex)'],
+  ['groupId', 'Group ID (hex)'],
+];
+
 interface Form {
   limit: string;
+  /** What `text` is about: a regular expression for the text, else bytes in hexadecimal. */
+  searchIn: SearchIn;
   text: string;
   priority: string;
   from: string;
@@ -88,8 +127,10 @@ function midnight(date: string, plusDays = 0): number | undefined {
 function readForm(f: Form): { criteria: MessageCriteria; limit: number } | { problem: string } {
   const limit = Number(f.limit);
   if (!/^\d+$/u.test(f.limit) || limit < 1 || limit > MAX_BROWSE_LIMIT) return { problem: `Enter a browse limit from 1 to ${MAX_BROWSE_LIMIT}` };
+  const digits = f.searchIn === 'text' || f.text.trim() === '' ? undefined : readHexCriterion(f.text);
+  if (f.searchIn !== 'text' && f.text.trim() !== '' && digits === undefined) return { problem: 'Enter hexadecimal digits in pairs, such as D4 E2' };
   try {
-    compileTextCriterion(f.text);
+    if (f.searchIn === 'text') compileTextCriterion(f.text);
   } catch {
     return { problem: 'The text is not a valid regular expression' };
   }
@@ -99,7 +140,8 @@ function readForm(f: Form): { criteria: MessageCriteria; limit: number } | { pro
   return {
     limit,
     criteria: {
-      ...(f.text ? { text: f.text } : {}),
+      ...(f.searchIn === 'text' && f.text ? { text: f.text } : {}),
+      ...(f.searchIn !== 'text' && digits ? { hex: { in: f.searchIn, digits } } : {}),
       ...(f.priority ? { priority: Number(f.priority) } : {}),
       ...(from === undefined ? {} : { from }),
       ...(before === undefined ? {} : { before }),
@@ -132,7 +174,7 @@ export function MessageListView(props: {
   const { connectionId } = qm;
   const [list] = useState(() => new MessageList(window.mqx, connectionId, queue));
   const state = useSyncExternalStore(list.subscribe, list.getState);
-  const emptyForm: Form = { limit: String(settings.browseLimit), text: '', priority: '', from: '', to: '' };
+  const emptyForm: Form = { limit: String(settings.browseLimit), searchIn: 'text', text: '', priority: '', from: '', to: '' };
   const [form, setForm] = useState(emptyForm);
   /** Text of the last search, highlighted in the raw view. */
   const [searched, setSearched] = useState('');
@@ -140,10 +182,14 @@ export function MessageListView(props: {
   const [display, setDisplay] = useState<'cp1252' | 'ebcdic'>('cp1252');
   const [current, setCurrent] = useState<string | undefined>();
   const [viewer, setViewer] = useState<Viewer>('raw');
-  const [dialog, setDialog] = useState<'put' | 'delete' | 'forward' | 'export' | 'unload' | 'load' | undefined>();
+  const [dialog, setDialog] = useState<'put' | 'delete' | 'forward' | 'export' | 'unload' | 'load' | 'columns' | undefined>();
 
   const displayCcsid = display === 'cp1252' ? CP1252 : ebcdicCcsid(settings.ebcdicCodePage);
-  const columns = useMemo(() => messageColumns(displayCcsid), [displayCcsid]);
+  const allColumns = useMemo(() => messageColumns(displayCcsid), [displayCcsid]);
+  const columns = useMemo(() => {
+    const shown = new Set(settings.messageColumns);
+    return allColumns.filter((c) => c.key === 'index' || shown.has(c.key));
+  }, [allColumns, settings.messageColumns]);
   const rows = useMemo(() => {
     const column = columns.find((c) => c.key === sort.key);
     return column ? sortRows(state.rows, column.value, sort.direction, (m) => m.index) : state.rows;
@@ -173,7 +219,7 @@ export function MessageListView(props: {
   const ready = !busy && !lost && problem === undefined;
   const search = (mode: 'top' | 'continue' | 'loaded') => {
     if (!ready || 'problem' in wanted) return;
-    setSearched(form.text);
+    setSearched(wanted.criteria.text ?? '');
     if (mode === 'top') void list.search(wanted.criteria, wanted.limit);
     else if (mode === 'continue') void list.continue(wanted.criteria, wanted.limit);
     else void list.searchLoaded(wanted.criteria);
@@ -217,16 +263,19 @@ export function MessageListView(props: {
     return undefined;
   }
 
-  function unload(file: DumpFile, options: UnloadOptions, onlySelected: boolean) {
+  function unload(file: DumpFile, options: UnloadOptions, { onlySelected, filter }: { onlySelected: boolean; filter?: UnloadFilter | undefined }) {
     setDialog(undefined);
     const inQueueOrder = [...chosen].sort((a, b) => a.index - b.index);
     const keys = onlySelected ? inQueueOrder.map(({ msgId, correlId }) => ({ msgId, correlId })) : undefined;
-    const total = keys?.length ?? state.queue?.depth;
+    const total = keys?.length ?? (filter ? undefined : state.queue?.depth);
     void job.job
       .runTask('Generating queue dump…', queue, async ({ progress, stopped }) => {
         progress(0, total);
-        const r = await runDump(window.mqx, connectionId, { type: 'unload', queue, fileId: file.fileId, keys, options }, (n) => progress(n, total), stopped);
-        return r.ok ? unloadEnd(file.name, options.remove, r.value) : { error: r.error };
+        const r = await runDump(window.mqx, connectionId, { type: 'unload', queue, fileId: file.fileId, keys, filter, options }, (n) => progress(n, total), stopped);
+        if (!r.ok) return { error: r.error };
+        const end = unloadEnd(file.name, options.remove, r.value);
+        const hasFile = end.result !== undefined || (options.remove && r.value.messages > 0);
+        return hasFile ? { ...end, fileId: file.fileId } : end;
       })
       .then((ran) => {
         if (ran && options.remove) void list.refresh();
@@ -273,9 +322,13 @@ export function MessageListView(props: {
         }}
       >
         <div className="toolbar criteria">
-          <label className="filter text-filter" title="Text or regular expression to find. Messages without text are always listed">
-            Text
-            <input type="search" placeholder="Regex…" value={form.text} onChange={(e) => change({ text: e.target.value })} />
+          <Choice label="Search in" value={form.searchIn} options={SEARCH_IN} onChange={(searchIn) => change({ searchIn })} />
+          <label
+            className="filter text-filter"
+            title={form.searchIn === 'text' ? 'Text or regular expression to find. Messages without text are always listed' : 'Bytes to find, in hexadecimal. A part is enough'}
+          >
+            {form.searchIn === 'text' ? 'Text' : 'Bytes'}
+            <input type="search" placeholder={form.searchIn === 'text' ? 'Regex…' : 'Such as D4 E2…'} value={form.text} onChange={(e) => change({ text: e.target.value })} />
           </label>
           <Choice label="Priority" value={form.priority} options={PRIORITIES} onChange={(priority) => change({ priority })} />
           <label className="filter">
@@ -314,7 +367,7 @@ export function MessageListView(props: {
             </button>
           </span>
           {searched && <span className="muted">Messages without text are listed too.</span>}
-          <button type="button" className="link" onClick={() => change({ text: '', priority: '', from: '', to: '' })}>
+          <button type="button" className="link" onClick={() => change({ searchIn: 'text', text: '', priority: '', from: '', to: '' })}>
             Clear
           </button>
         </div>
@@ -356,6 +409,10 @@ export function MessageListView(props: {
           )}
           disabled={!canAct || !state.queue}
         />
+        <button type="button" className="columns-button" onClick={() => setDialog('columns')} title="Choose the columns of the list">
+          <Icon name="columns" />
+          Columns…
+        </button>
       </div>
       {problem && <p className="error">{problem}</p>}
       <JobPanel {...job} />
@@ -417,6 +474,7 @@ export function MessageListView(props: {
         <Access label="Put" inhibited={info?.putInhibited} />
       </StatusBar>
       {queueActions.dialog}
+      {dialog === 'columns' && <ColumnsDialog columns={allColumns.filter((c) => c.key !== 'index')} settings={settings} onClose={() => closeDialog(false)} />}
       {dialog === 'put' && <PutDialog connectionId={connectionId} queue={queue} defaultCcsid={qm.info.ccsid} settings={settings} onClose={closeDialog} />}
       {dialog === 'delete' && <DeleteDialog queue={queue} count={chosen.length} onClose={() => closeDialog(false)} onDelete={remove} />}
       {dialog === 'export' && (

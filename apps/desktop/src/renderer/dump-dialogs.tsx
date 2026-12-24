@@ -1,5 +1,5 @@
 /** The Create Dump and Load Dump dialogs (spec 06 §2, §3). The work itself runs in the document. */
-import { formatMqError, type LoadContext, type MqError } from '@mqx/mq-core';
+import { formatMqError, type LoadContext, type MqError, type UnloadFilter } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_CCSID, MAX_TRANSACTION_SIZE } from '../shared/dump.ts';
 import { ebcdicCcsid } from '../shared/settings.ts';
@@ -7,6 +7,7 @@ import type { DumpFile, LoadOptions, Settings, UnloadOptions } from '../shared/t
 import { ErrorText } from './common.tsx';
 import { checkDump, dumpFileName, type DumpCheck } from './dump.ts';
 import { Dialog, Field, TextField, toNumber } from './form.tsx';
+import { readId } from './hex.ts';
 import { Check } from './ObjectTab.tsx';
 
 const DEFAULT_TRANSACTION_SIZE = 100;
@@ -57,6 +58,11 @@ function Buttons({ disabled, danger = false, onClose }: { disabled: boolean; dan
   );
 }
 
+const CONVERSION_HELP = `Translates the message data to another code page in the file, for example from EBCDIC to UTF-8 (CCSID 1208).
+The messages on the queue do not change. Messages that cannot be converted, such as binary data, are written as they are.
+Leave it off to keep the exact bytes, for example for a backup.`;
+const ID_HELP = 'Enter up to 48 hexadecimal digits, in pairs';
+
 export function CreateDumpDialog(props: {
   queueManager: string;
   queue: string;
@@ -64,10 +70,12 @@ export function CreateDumpDialog(props: {
   selected: number;
   settings: Settings;
   onClose: () => void;
-  onCreate: (file: DumpFile, options: UnloadOptions, onlySelected: boolean) => void;
+  onCreate: (file: DumpFile, options: UnloadOptions, which: { onlySelected: boolean; filter?: UnloadFilter | undefined }) => void;
 }) {
   const { queue, selected, settings } = props;
   const [onlySelected, setOnlySelected] = useState(selected > 0);
+  const [correlId, setCorrelId] = useState('');
+  const [groupId, setGroupId] = useState('');
   const [leave, setLeave] = useState(true);
   const transaction = useTransaction(false);
   const [convert, setConvert] = useState(false);
@@ -84,7 +92,8 @@ export function CreateDumpDialog(props: {
 
   const ccsidError = convert && ccsid !== '' ? wholeNumber(ccsid, 0, MAX_CCSID) : undefined;
   const encodingError = convert && encoding !== '' ? wholeNumber(encoding, 0, 2 ** 31 - 1) : undefined;
-  const valid = file !== undefined && !ccsidError && !encodingError && (leave || !transaction.problem);
+  const idError = (text: string) => (onlySelected || text.trim() === '' || readId(text) ? undefined : ID_HELP);
+  const valid = file !== undefined && !idError(correlId) && !idError(groupId) && !ccsidError && !encodingError && (leave || !transaction.problem);
 
   async function choose() {
     const r = await window.mqx.chooseDumpTarget(dumpFileName(props.queueManager, queue, new Date()));
@@ -108,7 +117,7 @@ export function CreateDumpDialog(props: {
         asciiColumn,
         ...(descriptor && convertIds ? { idCcsid: ebcdicCcsid(settings.ebcdicCodePage) } : {}),
       },
-      onlySelected,
+      { onlySelected, ...(onlySelected || !(correlId.trim() || groupId.trim()) ? {} : { filter: { correlId: readId(correlId), groupId: readId(groupId) } }) },
     );
   }
 
@@ -120,6 +129,12 @@ export function CreateDumpDialog(props: {
           {queue} on {props.queueManager}, {props.depth ?? '?'} message(s)
         </p>
         <Check label={`Only selected messages (${selected})`} checked={onlySelected} disabled={selected === 0} onChange={setOnlySelected} />
+        {!onlySelected && (
+          <>
+            <TextField label="Correlation ID" placeholder="Any" error={idError(correlId)} value={correlId} onChange={setCorrelId} />
+            <TextField label="Group ID" placeholder="Any" error={idError(groupId)} value={groupId} onChange={setGroupId} />
+          </>
+        )}
       </fieldset>
       <fieldset>
         <legend>Destination file</legend>
@@ -134,7 +149,7 @@ export function CreateDumpDialog(props: {
             {transaction.fields}
           </>
         )}
-        <Check label="Use conversion" checked={convert} onChange={setConvert} />
+        <Check label="Use conversion" title={CONVERSION_HELP} checked={convert} onChange={setConvert} />
         {convert && (
           <>
             <TextField label="CCSID" placeholder="Queue manager's" error={ccsidError} inputMode="numeric" value={ccsid} onChange={(v) => setCcsid(v.trim())} />

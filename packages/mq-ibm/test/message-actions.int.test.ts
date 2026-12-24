@@ -59,7 +59,7 @@ describe.runIf(host)('message actions', () => {
       ['', 0, 819, 'MQSTR'],
       ['c', 0, 819, 'MQSTR'],
     ]);
-    expect(await qm.matchTexts(source, all, 'ÉTÉ')).toEqual([true, true, true, true, false, false, false]);
+    expect(await qm.matchBodies(source, all, { text: 'ÉTÉ' })).toEqual([true, true, true, true, false, false, false]);
     expect((await qm.readBodies(source, all)).map((b) => b?.text)).toEqual(all.map((m) => m.preview));
 
     const some = all.slice(0, 5);
