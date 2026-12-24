@@ -1,0 +1,174 @@
+/** Open connections: each has its own worker (ARC-010). */
+import { dialog } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { describeConnection, documentTitle, filterId, NO_FILTER } from '@mqx/mq-core';
+import { Channels } from '../shared/channels.ts';
+import type { ConnectionFile, ConnectRequest, ObjectKind, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
+import type { AppSettings } from './app-settings.ts';
+import type { AppWindow } from './main-window.ts';
+import { workerEnvironment } from './mq-client.ts';
+import { secretsToSave, withoutPassword, withSavedPasswords, type SecretsToSave } from './passwords.ts';
+import { done, fail } from './result.ts';
+import type { SecretStore } from './secrets.ts';
+import type { SettingsStore } from './settings-store.ts';
+import type { Trust } from './trust.ts';
+import { MqWorker, type RequestBody } from './workers.ts';
+
+interface OpenDocument {
+  doc: QueueManagerDocument;
+  worker: MqWorker;
+  /** How it was opened, for the recent connections. Without passwords. */
+  origin: Pick<ConnectRequest, 'params' | 'filter'>;
+  /** What to save once this becomes a recent connection. */
+  toSave: SecretsToSave;
+}
+
+const CONNECTION_FILES: Record<ConnectionFile, { title: string; filters: Electron.FileFilter[] }> = {
+  keyRepository: { title: 'Key repository', filters: [{ name: 'Key repositories', extensions: ['kdb', 'p12', 'pfx'] }] },
+  ccdt: { title: 'Client channel definition table', filters: [{ name: 'CCDT', extensions: ['json', 'tab'] }] },
+  securityExit: { title: 'Security exit library', filters: [] },
+};
+
+export type Connections = ReturnType<typeof createConnections>;
+
+export function createConnections(needs: {
+  store: SettingsStore;
+  secrets: SecretStore;
+  trust: Trust;
+  settings: AppSettings;
+  appWindow: AppWindow;
+  /** Script of the MQ worker. */
+  workerEntry: string;
+}) {
+  const { store, secrets, trust, settings, appWindow, workerEntry } = needs;
+  const documents = new Map<string, OpenDocument>();
+
+  async function mayUseCcdt(url: string): Promise<boolean> {
+    if (trust.mayUseCcdt(url)) return true;
+    const mainWindow = appWindow.current();
+    if (!mainWindow) return false;
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      message: 'Use this CCDT?',
+      detail: `${url}\n\nA CCDT decides where the app connects, and can make it load exit libraries. Use only one you trust.`,
+      buttons: ['Use It', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return false;
+    trust.addCcdt(url);
+    return true;
+  }
+
+  async function chooseConnectionFile(kind: ConnectionFile): Promise<Result<string | null>> {
+    const mainWindow = appWindow.current();
+    if (!mainWindow) return fail('No window');
+    const { title, filters } = CONNECTION_FILES[kind];
+    const { filePaths } = await dialog.showOpenDialog(mainWindow, { title, properties: ['openFile'], filters: [...filters, { name: 'All files', extensions: ['*'] }] });
+    const path = filePaths[0];
+    if (path === undefined) return { ok: true, value: null };
+    if (kind === 'securityExit') trust.addExit(path);
+    if (kind === 'ccdt') trust.addCcdt(path);
+    return { ok: true, value: path };
+  }
+
+  async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
+    const { filter, remember } = request;
+    const askedFrom = appWindow.current();
+    const params = request.useSaved ? withSavedPasswords(request.params, secrets) : request.params;
+    if (params.kind === 'remote' && params.ccdtUrl === undefined && params.securityExit && !trust.mayLoadExit(params.securityExit.name)) {
+      return fail('Choose the security exit library with the Browse button.');
+    }
+    if (params.kind === 'remote' && params.ccdtUrl !== undefined && !(await mayUseCcdt(params.ccdtUrl))) {
+      return fail('The CCDT was not accepted.');
+    }
+    const location = settings.clientFor(params.kind);
+    if (!location) {
+      return fail(params.kind === 'local' ? 'No local IBM MQ installation was found' : 'IBM MQ client not found');
+    }
+
+    const connectionId = randomUUID();
+    const env = workerEnvironment(location, process.platform, process.env);
+    const worker = new MqWorker(workerEntry, env, params.queueManager || 'default', () => {
+      documents.delete(connectionId);
+      appWindow.send(Channels.connectionLost, connectionId);
+    });
+
+    console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
+    const { connectTimeout, avoidPcf } = store.settings;
+    const result = await worker.request({ type: 'connect', params, avoidPcf }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
+    if (!result.ok) {
+      worker.kill();
+      return result;
+    }
+    // On macOS the app outlives its window: without the page that asked, nobody could close this connection.
+    if (!askedFrom || appWindow.current() !== askedFrom) {
+      await worker.stop();
+      return fail('The window was closed');
+    }
+    const toSave = secretsToSave(params, remember);
+    const origin = { params: withoutPassword(params), filter };
+    const info = result.value as QueueManagerInfo;
+    if (request.target === 'queueManager') settings.rememberConnection(origin, toSave);
+
+    // CON-014: the same connection and filter activates the existing document.
+    for (const open of documents.values()) {
+      if (open.doc.info.uniqueId === info.uniqueId && filterId(open.doc.filter) === filterId(filter)) {
+        await worker.stop();
+        return { ok: true, value: open.doc };
+      }
+    }
+
+    const doc: QueueManagerDocument = { connectionId, title: documentTitle(info.name, filter), info, filter };
+    documents.set(connectionId, { doc, worker, origin: { ...origin, filter: NO_FILTER }, toSave });
+    return { ok: true, value: doc };
+  }
+
+  async function listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>> {
+    const filter = documents.get(connectionId)?.doc.filter;
+    if (!filter) return fail('This queue manager is not connected');
+    return askWorker(connectionId, { type: 'list', kind, filter });
+  }
+
+  /** Passes a request on to the worker of a connection. `T` is what the worker returns for it. */
+  async function askWorker<T>(connectionId: string, body: RequestBody): Promise<Result<T>> {
+    const open = documents.get(connectionId);
+    if (!open) return fail('This queue manager is not connected');
+    return (await open.worker.request(body)) as Result<T>;
+  }
+
+  function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {
+    const open = documents.get(connectionId);
+    if (open) settings.rememberConnection(open.origin, open.toSave, queue);
+    return Promise.resolve(done);
+  }
+
+  async function closeQueueManager(connectionId: string): Promise<Result<null>> {
+    const open = documents.get(connectionId);
+    documents.delete(connectionId);
+    await open?.worker.stop();
+    return done;
+  }
+
+  /** CON-062: disconnects everything. */
+  async function closeAll(): Promise<void> {
+    const open = [...documents.values()];
+    documents.clear();
+    await Promise.all(open.map((d) => d.worker.stop()));
+  }
+
+  return {
+    chooseConnectionFile,
+    open: openQueueManager,
+    listObjects,
+    ask: askWorker,
+    rememberQueue,
+    close: closeQueueManager,
+    closeAll,
+    /** What the queue manager told about itself; undefined when it is not connected. */
+    info: (connectionId: string): QueueManagerInfo | undefined => documents.get(connectionId)?.doc.info,
+    any: () => documents.size > 0,
+    /** An action is running that changes or copies something. */
+    busy: () => [...documents.values()].some((d) => d.worker.busy),
+  };
+}
