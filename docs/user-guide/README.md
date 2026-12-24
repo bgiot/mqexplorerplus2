@@ -193,6 +193,9 @@ Settings are in the File menu (on macOS, in the application menu).
 | macOS | `~/Library/Application Support/MQ Explorer Plus 2` |
 | Linux | `~/.config/MQ Explorer Plus 2` |
 
+The window opens with the size and place it had, also on a second screen. If that screen is not connected, it opens on the
+main one, and returns when the screen is back, unless you moved or resized it meanwhile.
+
 *Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
 queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.
 

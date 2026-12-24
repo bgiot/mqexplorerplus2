@@ -255,6 +255,45 @@ const answerFileDialogs = (path: string) =>
     dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath });
   }, path);
 
+test('remembers the place of the window, and stays in view when its screen is gone (UI-005)', async () => {
+  const file = join(userData, 'window-state.json');
+  const read = () => JSON.parse(readFileSync(file, 'utf8')) as unknown;
+  const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getNormalBounds());
+  const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+  const wanted = { x: area.x + 40, y: area.y + 30, width: 900, height: 600 };
+  await app.evaluate(({ BrowserWindow }, b) => BrowserWindow.getAllWindows()[0]?.setBounds(b), wanted);
+  // It is saved without waiting for the end of the app.
+  await expect.poll(() => (existsSync(file) ? read() : undefined)).toEqual({ ...wanted, maximized: false });
+  await app.close();
+  await start();
+  expect(await bounds()).toEqual(wanted);
+  await app.close();
+
+  // As if it was on a second screen, far to the right.
+  const away = { x: 50_000, y: 100, width: 900, height: 600, maximized: false };
+  writeFileSync(file, JSON.stringify(away));
+  await start();
+  const shown = await bounds();
+  expect(shown).toMatchObject({ width: 900, height: 600 });
+  expect(shown?.x).toBeGreaterThanOrEqual(area.x);
+  expect((shown?.x ?? 0) + 900).toBeLessThanOrEqual(area.x + area.width);
+  await app.close();
+  expect(read()).toEqual(away); // not moved: it can go back there
+  await start();
+  await app.evaluate(({ BrowserWindow }, b) => BrowserWindow.getAllWindows()[0]?.setBounds(b), wanted);
+  await app.close(); // at once: closing saves too
+  expect(read()).toEqual({ ...wanted, maximized: false });
+
+  // Without a window manager, as in CI on Linux, nothing can be maximized.
+  if (process.platform !== 'linux') {
+    writeFileSync(file, JSON.stringify({ ...away, maximized: true }));
+    await start();
+    await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isMaximized())).toBe(true);
+  } else {
+    await start();
+  }
+});
+
 test('moves tabs, and keeps Start first (UI-023)', async () => {
   const tabs = page.getByRole('tab', { name: 'Parser Editor' });
   for (let i = 1; i <= 3; i++) {

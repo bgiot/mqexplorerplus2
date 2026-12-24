@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, screen, shell, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { userInfo } from 'node:os';
@@ -83,6 +83,7 @@ import { DEFAULT_SETTINGS } from '../shared/settings.ts';
 import { SettingsStore } from './settings-store.ts';
 import { detectClients, installedVersion, localQueueManager, type ClientState } from './status.ts';
 import { decodeTextFile, isSurelyText, splitLines } from '../shared/text-file.ts';
+import { placeWindow, sameState, WindowStateFile, type WindowState } from './window-state.ts';
 import { MqWorker, type RequestBody } from './workers.ts';
 
 /** SET-010: the data folder is not that of v1, and stays the same whatever the app is called. */
@@ -691,10 +692,52 @@ function showProgress(win: BrowserWindow, progress: AppProgress): void {
   win.setProgressBar(progress === null ? -1 : progress === 'unknown' ? unknown : progress);
 }
 
+/** Free areas of the screens, main screen first. */
+function screenAreas(): Electron.Rectangle[] {
+  const main = screen.getPrimaryDisplay();
+  return [main, ...screen.getAllDisplays().filter((d) => d.id !== main.id)].map((d) => d.workArea);
+}
+
+/** UI-005 */
+function stateOf(win: BrowserWindow): WindowState {
+  const maximized = win.isMaximized();
+  const normal = win.getNormalBounds();
+  // A maximized window can be on another screen than its normal place: that screen counts.
+  return { ...(maximized ? placeWindow(normal, [screen.getDisplayMatching(win.getBounds()).workArea]) : normal), maximized };
+}
+
+/** Saves the place of the window as it changes, so it is also known when the system ends the app. */
+function followWindow(win: BrowserWindow, file: WindowStateFile): void {
+  let last: WindowState | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  const save = () => {
+    clearTimeout(timer);
+    // Unchanged since it opened: what is saved stays. It can be a place on a screen that is only away for now.
+    if (!last || win.isDestroyed()) return;
+    const state = stateOf(win);
+    if (sameState(state, last)) return;
+    last = state;
+    file.write(state);
+  };
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(save, 500);
+  };
+  win.once('show', () => {
+    last = stateOf(win);
+    win.on('move', later);
+    win.on('resize', later);
+  });
+  win.on('close', save);
+  win.on('closed', () => clearTimeout(timer));
+}
+
 function createMainWindow(): BrowserWindow {
+  const stateFile = new WindowStateFile(app.getPath('userData'));
+  const saved = stateFile.read();
+  const bounds = saved && placeWindow(saved, screenAreas());
   const win = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    ...(bounds ?? { width: 1200, height: 800 }),
     show: false,
     title: app.name,
     ...(process.platform === 'darwin' ? {} : { icon: iconPath }), // macOS takes it from the app bundle
@@ -714,7 +757,14 @@ function createMainWindow(): BrowserWindow {
     win.setOpacity(0);
     win.setIgnoreMouseEvents(true);
   }
-  win.once('ready-to-show', () => (inBackground ? win.showInactive() : win.show()));
+  // Once more: on Windows, a screen with another scale than the main one changes the size given at creation.
+  if (bounds) win.setBounds(bounds);
+  followWindow(win, stateFile);
+  win.once('ready-to-show', () => {
+    if (saved?.maximized) win.maximize();
+    if (inBackground) win.showInactive();
+    else win.show();
+  });
   win.on('close', (event) => {
     if (leaving || !wouldLose()) return;
     event.preventDefault();

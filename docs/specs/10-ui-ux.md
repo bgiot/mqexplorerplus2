@@ -7,7 +7,11 @@
 - **UI-003 [P]** On start, a **Start** tab (v1: Welcome) shows the version and the MQ client in use (footer), and quick actions (open local/remote queue manager or queue, recent connections).
 - **UI-006 [C]** The app is called "MQ Explorer Plus 2", also in its installers, install folder, shortcuts and MQ connections (`APPLTAG`), so that it cannot be taken for v1, which can stay installed next to it. The "2" is part of the name: its own versions start at 1.0.0. So texts in the app and the guide say "MQ Explorer Plus 1" for v1, not "version 1". It has a new icon in the purple of v1: a magnifier that is also a Q, with the messages of a queue in it. It is a vector (`apps/desktop/build/icon.svg`; `pnpm --filter @mqx/desktop icons` makes the `.icns`, `.ico` and `.png` files from it). While developing on macOS, `dev` and `preview` run a copy of Electron with this name and icon.
 - **UI-004 [N]** Light, dark and system themes, chosen in Settings.
-- **UI-005 [N]** Window size, position and maximised state are restored.
+- **UI-005 [N]** The size, position and maximised state of the window are restored, on the screen where it was. At the first start it is 1200 × 800 on the main screen. The screens can have changed since:
+  - The place is in view, also across two screens: the window opens there.
+  - Its screen is gone: it opens in the middle of the main screen, maximised if it was. The old place stays saved until the window is moved or resized, so it returns when the screen is back.
+  - Only a part is in view, for example at a lower resolution: it moves into the screen that shows most of it.
+  - It gets smaller only when it does not fit. Full screen is not restored. On Linux with Wayland, apps cannot choose their position, so only the size is restored.
 
 ## 2. Menus
 
