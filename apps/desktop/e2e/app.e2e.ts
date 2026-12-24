@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -1201,6 +1201,33 @@ test.describe('against the developer queue manager', () => {
       const b = rowOf('Queues', 'MQX.E2E.B');
       await expect(a).toContainText('5');
 
+      // Depths over the warning are marked, in line with the others (EXP-030).
+      putMessages('MQX.E2E.XMIT', messages.slice(0, 3));
+      const warnOver = (depthWarningThreshold: string) =>
+        page.evaluate(async (threshold) => {
+          const { settings } = await window.mqx.getSettings();
+          await window.mqx.saveSettings({ ...settings, depthWarningThreshold: threshold });
+        }, depthWarningThreshold);
+      await warnOver('4');
+      await visible('Refresh').click();
+      const xmit = rowOf('Queues', 'MQX.E2E.XMIT').getByRole('cell').nth(3);
+      await expect(xmit).toHaveText('3');
+      await expect(xmit.locator('.flag')).toHaveCount(0);
+      await expect(a.getByTitle('Over 4 messages')).toHaveText('⚠ 5');
+      const right = (cell: Locator) =>
+        cell.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el.querySelector('.flag') ?? el);
+          return range.getBoundingClientRect().right;
+        });
+      expect(await right(a.getByRole('cell').nth(3))).toBeCloseTo(await right(xmit), 0);
+      await page.screenshot({ path: 'test-results/depth-warning.png' });
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.screenshot({ path: 'test-results/depth-warning-light.png' });
+      await page.emulateMedia({ colorScheme: null });
+      await warnOver('80%');
+      await expect(a.locator('.flag', { hasText: '5' })).toHaveCount(0);
+
       // Two queues at once, from the toolbar.
       await a.getByRole('checkbox').check();
       await b.getByRole('checkbox').check();
@@ -1214,6 +1241,13 @@ test.describe('against the developer queue manager', () => {
       await expect(a).toContainText('Inhibited');
       await expect(b).toContainText('Inhibited');
       await expect(a.locator('.flag.inhibited .icon')).toBeVisible(); // UI-070
+      // Get is inhibited here and allowed for the alias: the labels are in line on both sides.
+      const sides = async (row: Locator, flag: string) => {
+        const box = await row.locator(`.flag.${flag}`).first().boundingBox();
+        return [box?.x, box?.width];
+      };
+      const alias = rowOf('Queues', 'MQX.E2E.ALIAS');
+      expect(await sides(a, 'inhibited')).toEqual(await sides(alias, 'allowed'));
       await page.screenshot({ path: 'test-results/inhibited.png' });
       await page.emulateMedia({ colorScheme: 'light' });
       await page.screenshot({ path: 'test-results/inhibited-light.png' });
@@ -1247,7 +1281,6 @@ test.describe('against the developer queue manager', () => {
       await expect(b).not.toContainText('Inhibited');
 
       // Through an alias: the row of the queue behind it is read again too. Truncate is not possible there.
-      const alias = rowOf('Queues', 'MQX.E2E.ALIAS');
       await alias.click({ button: 'right' });
       await expect(menuItem('Clear (truncate)…')).toBeDisabled();
       await page.keyboard.press('Escape');

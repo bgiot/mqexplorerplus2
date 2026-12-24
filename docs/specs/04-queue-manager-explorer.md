@@ -30,8 +30,8 @@ A queue manager document has three tabs: **Queues**, **Channels**, **Listeners**
 | Type | `MQIA_Q_TYPE` + `MQIA_USAGE` | Local, Transmission (local with usage XMITQ), Alias, Remote, Model, Unknown |
 | Depth | `MQIA_CURRENT_Q_DEPTH` (queue status) | Local/Transmission only. **Warning highlight** when over threshold (EXP-030). Zero shown greyed |
 | Max Depth | `MQIA_MAX_Q_DEPTH` | Local, Transmission, Model |
-| Get | `MQIA_INHIBIT_GET` | Allowed / Inhibited, inhibited highlighted. Not for Remote |
-| Put | `MQIA_INHIBIT_PUT` | Allowed / Inhibited, inhibited highlighted |
+| Get | `MQIA_INHIBIT_GET` | Allowed (green background) / Inhibited (red background). Not for Remote |
+| Put | `MQIA_INHIBIT_PUT` | Allowed (green background) / Inhibited (red background) |
 | Open Read | `MQIA_OPEN_INPUT_COUNT` | Local/Transmission |
 | Open Write | `MQIA_OPEN_OUTPUT_COUNT` | Local/Transmission |
 | Uncommitted | `MQIACF_UNCOMMITTED_MSGS` | Local/Transmission; `?` when only the MQINQ fallback worked |

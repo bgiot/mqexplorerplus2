@@ -115,7 +115,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .grid-empty { padding: 0 12px; }
 .grid .deleted { color: var(--muted); text-decoration: line-through; }
 .zero { color: var(--muted); }
-.flag { background: var(--warn-bg); color: var(--warn-text); padding: 1px 6px; border-radius: 4px; }
+/* The background reaches into the padding of the cell, so the text stays in line with the other rows. */
+.flag { background: var(--warn-bg); color: var(--warn-text); margin: 0 -6px; padding: 1px 6px; border-radius: 4px; }
+/* The same width for both, whatever the font. */
+.flag.allowed, .flag.inhibited { display: inline-block; box-sizing: border-box; min-width: 92px; }
+.flag.allowed { background: var(--ok-bg); color: var(--ok-text); }
 .flag.inhibited { background: color-mix(in srgb, var(--error) 14%, var(--panel)); color: var(--error); }
 /* One bar over the full width at the bottom of the window: it undoes the padding of .content. */
 .list-status { position: relative; z-index: 6; display: flex; align-items: center; gap: 4px; margin: 4px -16px -16px; padding: 3px 6px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
