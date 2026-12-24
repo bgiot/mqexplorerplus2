@@ -1,9 +1,12 @@
 name: CI
 
 on:
+  # Nothing to check when only documents change. One other file is enough to run everything.
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', '.claude/**']
   pull_request:
+    paths-ignore: ['**/*.md', '.claude/**']
   workflow_dispatch: # by hand, for the installers of any branch
     inputs:
       installers: { description: Make the installers too, type: boolean, default: true }

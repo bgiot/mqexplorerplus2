@@ -30,8 +30,8 @@
 
 - `apps/desktop/scripts/package.mjs` is the configuration; how to use it is in `docs/releasing.md`. It stages a clean app folder, so a new runtime dependency that Vite does not bundle must be added there.
 - Try changes to packaging with `scripts/smoke.mjs` on the *installed* app, not only on the unpacked one. No spaces in the Linux install path.
-- Targets: NSIS on Windows x64; deb, rpm and AppImage on Linux x64; dmg on macOS arm64 (preview, Q-16).
-- Code signing on Windows and notarisation on macOS (ARC-040, Q-05). Hardened runtime on macOS; add only the entitlements the MQ client actually needs, found by testing.
+- Targets: NSIS on Windows x64; deb, rpm and AppImage on Linux x64; dmg on macOS arm64 (preview).
+- Code signing on Windows and notarisation on macOS (ARC-040). Hardened runtime on macOS; add only the entitlements the MQ client actually needs, found by testing.
 - Fuses set at package time (see [security.md](security.md)).
 - `files` lists only build output; no sources, tests, specs or `.env` files in the package.
 - Auto-update (electron-updater, GitHub Releases) is post-1.0 (ARC-042). If added, updates must be signed and served over HTTPS only.

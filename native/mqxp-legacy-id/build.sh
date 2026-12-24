@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the P-01 draft exit on Linux or macOS against an IBM MQ client install (headers in $MQ/inc).
+# Builds the test exit on Linux or macOS against an IBM MQ client install (headers in $MQ/inc).
 # Usage: ./build.sh [/opt/mqm]   Output: ./out/mqxp_legacy_id(.so|.dylib)
 set -eu
 MQ="${1:-/opt/mqm}"

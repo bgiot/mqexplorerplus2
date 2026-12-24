@@ -19,9 +19,7 @@ These specs are the source of truth for the rewrite. They were derived from a fu
 | 09 | [Settings & storage](09-settings-and-storage.md) | User settings, defaults, file locations, v1 import |
 | 10 | [UI / UX](10-ui-ux.md) | Shell layout, documents/tabs, dialogs, shortcuts, confirmations |
 | 11 | [Non-functional requirements](11-non-functional.md) | Performance, logging, testing, accessibility, i18n |
-| 12 | [Roadmap & open questions](12-roadmap-and-open-questions.md) | Milestones, decisions still to make |
-
-Why the rewrite uses Electron and TypeScript, the options compared and the authentication finding behind it: [ADR-0001](../decisions/0001-platform-and-technology.md).
+| 12 | [Differences from v1](12-differences-from-v1.md) | v1 behaviour left out or changed on purpose |
 
 ## Conventions
 

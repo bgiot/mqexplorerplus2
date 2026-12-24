@@ -44,7 +44,7 @@ A **message list document** shows messages of one queue. It is opened from the q
 - **MSG-026 [P]** Progress during browse shows "Browsing messages… [n]" and can be cancelled (UI-030). The total is the queue depth or the limit, whichever is lower; it is not known for Continue. Before each browse the queue details (depth, get/put) are refreshed.
 - **MSG-027 [C]** The text criterion is evaluated in the MQ worker on the decoded text so that only matches and summaries cross IPC (ARC-033).
 - **MSG-028 [N]** Optional search on hex bytes (`MsgId`, `CorrelId`, body contains hex sequence).
-- **MSG-029 [?]** v1 shows a "Multi-Thread" toggle (setting `browseMultiThread`) that the browse code does not use. v2 drops it unless Q-08 decides otherwise.
+- **MSG-029 [C]** v1 shows a "Multi-Thread" toggle (setting `browseMultiThread`) that the browse code does not use. v2 does not have it.
 
 - **MSG-019 [C]** Browsing leaves out message properties (`MQGMO_NO_PROPERTIES`), so body, length and format are those the application put, whatever the queue's `PROPCTL`. The Properties tab (MSG-036) will ask for them.
 
@@ -77,7 +77,7 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 
 ### 5.1 CSV export
 
-- **MSG-045 [P]** Dialog: destination file (`.csv`), "include hex data". Exports the selected messages, or all shown if none is selected (Q-09); the dialog says which and how many. The file is written under a temporary name and put in place when complete, so a cancelled export never damages an existing file **[C]**. Messages no longer on the queue are left out and counted.
+- **MSG-045 [P]** Dialog: destination file (`.csv`), "include hex data". Exports the selected messages, or all shown if none is selected; the dialog says which and how many. The file is written under a temporary name and put in place when complete, so a cancelled export never damages an existing file **[C]**. Messages no longer on the queue are left out and counted.
 - **MSG-046 [P]** Format: UTF-8 with BOM, comma separated, every value in double quotes, quotes doubled, lines ending in CR LF. Header row, quoted as well: `PutTimestamp,Format,Priority,Length,Data` plus `CCSID,Encoding,Hex` when hex is included. `PutTimestamp` format `yyyy-MM-dd-HH.mm.ss.ffffff` (local time). `Data` is the message text (empty for non-text). `Hex` is the full body in upper-case hex.
 - **MSG-047 [P]** On success: message "File '<name>' generated."
 
@@ -85,7 +85,7 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 
 - **MSG-050 [P]** Message text decoding uses the MQMD CCSID, mapped to a JS decoder through a CCSID table (port of v1 `WsUtils.GetEncoding`, spec 08 §5). If decoding fails, fall back to Latin-1 decoding of the bytes. For CCSIDs 1200, 13488 and 17584 the byte order comes from the MQMD Encoding, as MQ itself does **[C]**.
 - **MSG-051 [P]** Display code page selector for IDs and hex character column: **CP-1252** or **EBCDIC** (v1 used code page 500 for display; v2 uses the "EBCDIC code page" setting, default `CP500`).
-- **MSG-052 [N]** The codepages package MUST include at least EBCDIC 037, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1047, 1140–1149, the DOS code pages that Windows queue managers use by default (437, 850, 858, 852, 866 and others), all single-byte Windows/ISO code pages including IBM's euro numbers for them (5346–5354), Chinese 936/950, and UTF-8/UTF-16. Double-byte EBCDIC is optional (Q-10). The tables are generated from glibc by `scripts/gen-single-byte-tables.sh`; it has none for CCSID 838 (Thai), which is shown as Latin-1.
+- **MSG-052 [N]** The codepages package MUST include at least EBCDIC 037, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1047, 1140–1149, the DOS code pages that Windows queue managers use by default (437, 850, 858, 852, 866 and others), all single-byte Windows/ISO code pages including IBM's euro numbers for them (5346–5354), Chinese 936/950, and UTF-8/UTF-16. Double-byte EBCDIC is optional. The tables are generated from glibc by `scripts/gen-single-byte-tables.sh`; it has none for CCSID 838 (Thai), which is shown as Latin-1.
 
 ## 7. Put message dialog
 
@@ -95,6 +95,6 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 - **MSG-063 [P]** Properties: priority (required, 0–9 (MSG-066), default = "put priority" setting, 5), CCSID (required, default = queue manager CCSID), "set correlation ID" with a 48-hex-digit value (24 bytes), generated automatically when checked and empty (16 random bytes + first 8 repeated).
 - **MSG-064 [P]** Messages are put with format `MQSTR`, the given priority and CCSID; text encoded with that CCSID. When a character does not exist in it, nothing is put and the dialog names the character **[C]**. Messages are put one by one without syncpoint, as in v1; after an error the dialog tells how many were put, and a put is never repeated automatically after a lost connection. If a group ID is set, `MsgSeqNumber` is the logical sequence number, incremented per line in file mode (internal API, not shown in v1 UI).
 - **MSG-065 [P]** "Close after put" option. If unchecked, the dialog stays open and shows "N message put @H:mm:ss".
-- **MSG-066 [C]** Priority 0 is allowed (MQ allows 0–9); v1 restricted to 1–9 (Q-11).
+- **MSG-066 [C]** Priority 0 is allowed (MQ allows 0–9); v1 restricted to 1–9.
 - **MSG-067 [N]** Put from file mode "whole file as one message" and binary file put.
 - **MSG-068 [N]** Optional MQMD fields: persistence, expiry, reply-to queue / queue manager, message type, format, and message properties.

@@ -182,7 +182,7 @@ export function MessageListView(props: {
     else void list.searchLoaded(wanted.criteria);
   };
 
-  // Q-09: without a selection, all messages in the list are exported.
+  // MSG-045: without a selection, all messages in the list are exported.
   const chosen = rows.filter((m) => selected.has(rowKey(m)));
   const canAct = !busy && !lost;
   const closeDialog = (changed: boolean) => {

@@ -1,10 +1,11 @@
-# A tag v<version> runs the tests, then makes a draft release with the installers; see docs/releasing.md.
+# For a tag v<version>, runs the tests, then makes a draft release with the installers; see docs/releasing.md.
 # The macOS installer is made on a Mac and added to the draft by hand.
 name: Release
 
 on:
-  push:
+  push: # a tag made by hand
     tags: ['v*']
+  workflow_dispatch: # on a tag: by the Tag workflow after a release is merged, or by hand
 
 permissions:
   contents: read
@@ -16,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: The tag, the app version and the release notes must agree
         run: |
+          test "$GITHUB_REF_TYPE" = tag || { echo "Start this on a tag, not on $GITHUB_REF_NAME"; exit 1; }
           version=$(jq -r .version apps/desktop/package.json)
           test "$GITHUB_REF_NAME" = "v$version" || { echo "The tag is $GITHUB_REF_NAME, the app version $version"; exit 1; }
           test -f "docs/releases/$version.md" || { echo "docs/releases/$version.md is missing"; exit 1; }

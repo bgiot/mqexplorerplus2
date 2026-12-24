@@ -6,7 +6,7 @@ preview, macOS.
 - [User guide](docs/user-guide/README.md), with [Connecting to z/OS](docs/user-guide/zos.md)
 - [Downloads](https://github.com/bgiot/mqexplorerplus2/releases)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
-- [Specifications](docs/specs/README.md), and [why Electron and TypeScript](docs/decisions/0001-platform-and-technology.md)
+- [Specifications](docs/specs/README.md)
 
 This is a new version of [MQ Explorer Plus](https://github.com/bgiot/mqexplorerplus), which ran on Windows only.
 

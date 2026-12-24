@@ -28,7 +28,9 @@ node apps/desktop/scripts/smoke.mjs "<path of the executable>"
 ```
 
 CI does this for a pull request from a branch called `release/<version>`, with the Windows and Linux installers
-as artifacts. For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
+as artifacts. It does nothing when only documents change (`*.md` files and `.claude`).
+
+For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
 client, `package.mjs`):
 
 ```bash
@@ -64,9 +66,14 @@ before buying one, or use a signing service. IBM's programs in the package are l
    `docs/releases/<version>.md`. If the packages are signed, take the paragraph about that out of the notes. A version with a hyphen, such as `1.0.0-beta.1`, becomes a pre-release on GitHub.
 3. Try the installers of that pull request (artifacts of its CI run) on Windows and Linux, and your own on macOS: install over the previous
    version, connect with a saved password, and connect with TLS.
-4. After merging, tag it:
+4. Merge it. The *Tag* workflow tags the merge as `v<version>` and starts the *Release* workflow. It never moves a tag that exists.
+   When it fails, tag the merge by hand, which starts the release too:
    ```bash
-   git tag v<version> && git push origin v<version>
+   git tag v<version> <merge commit> && git push origin v<version>
+   ```
+   When only the start of the release failed, the tag is there already:
+   ```bash
+   gh workflow run Release --ref v<version>
    ```
 5. The *Release* workflow runs all tests again. Only if they pass on Windows and Linux, it makes a **draft** release with
    their installers and `SHA256SUMS.txt`.

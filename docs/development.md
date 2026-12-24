@@ -93,6 +93,6 @@ See [releasing.md](releasing.md).
 | `apps/desktop/src/mq-worker` | Utility process, one per connection (ARC-010) |
 | `apps/desktop/src/preload` | The `window.mqx` bridge |
 | `apps/desktop/src/renderer` | React UI |
-| `native/mqxp-legacy-id` | Exit of prototype P-01, which showed that it cannot work; not part of the app |
+| `native/mqxp-legacy-id` | Test of a security exit that sends the user ID as v1 did. IBM's C client does not allow it (spec 03, section 5.5); not part of the app |
 
 Architecture rules are in `.claude/skills/electron-architecture` and `docs/specs/02-architecture.md`.

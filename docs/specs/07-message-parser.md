@@ -60,7 +60,7 @@ v1 reference: `Dotc.MQExplorerPlus.Core/Models/Parser/*` and `ParserSchema.xsd`.
 - **PRS-016 [P]** After a successful parse, remaining characters are shown as **Unparsed data** and the result is flagged as incomplete.
 - **PRS-017 [P]** The result is a tree: label, value, start position, length, error flag. Nodes after the error keep empty values.
 - **PRS-019 [N]** A definition cannot block the app: parsing stops after 500,000 fields, and after an error at most 1,000 more loop iterations are listed.
-- **PRS-018 [C]** v1 parses the decoded **text** (string positions, counted from 0). v2 keeps that, and SHOULD add an option to parse **bytes** (for binary/EBCDIC records) in a later version (Q-13).
+- **PRS-018 [C]** v1 parses the decoded **text** (string positions, counted from 0). v2 keeps that, and SHOULD add an option to parse **bytes** (for binary/EBCDIC records) in a later version.
 
 ## 3. Parser in the message list
 

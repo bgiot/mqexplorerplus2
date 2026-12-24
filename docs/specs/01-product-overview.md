@@ -35,7 +35,7 @@ v2 is a full rewrite with the same purpose, running on Windows, Linux and macOS.
 | Item | Requirement |
 |---|---|
 | OS | Windows 10/11 x64, mainstream Linux x64 (deb/rpm/AppImage), macOS 13+ |
-| IBM MQ client | Windows x64 and Linux x64: bundled with the app (the IBM MQ C redistributable client, ARC-041); an installed client can be chosen instead in settings. macOS: the IBM MQ toolkit must be installed by the user (ARC-044). An installed client must be 9.2 or later (Q-02). See spec 02 §4 and §6 |
+| IBM MQ client | Windows x64 and Linux x64: bundled with the app (the IBM MQ C redistributable client, ARC-041); an installed client can be chosen instead in settings. macOS: the IBM MQ toolkit must be installed by the user (ARC-044). An installed client must be 9.2 or later. See spec 02 §4 and §6 |
 | Local queue managers | "Local" (bindings) connections are possible only on a machine where a queue manager is installed; the UI hides or disables local actions otherwise (spec 03) |
 
 ## 6. Feature map (v1 → v2)

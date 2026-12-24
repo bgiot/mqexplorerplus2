@@ -1,16 +1,16 @@
 /*
- * mqxp_legacy_id: DRAFT client channel security exit for prototype P-01 (spec 03, CON-075).
+ * mqxp_legacy_id: test of a client channel security exit (spec 03, section 5.5).
  *
  * Reproduces MQ Explorer Plus v1 MCASecurityExit: at MQXR_SEC_PARMS, take the user ID the application
  * passed in MQCSP and, when it is 1-12 characters, send it (space-padded to 12) as the channel identity.
  *
- * P-01 has to find out which MQCD field the C client really sends. SecurityUserData picks it:
+ * It tries which MQCD field the C client really sends. SecurityUserData picks it:
  *   "MCA"     -> MQCD.MCAUserIdentifier (what v1 set through the .NET managed client)
  *   "REMOTE"  -> MQCD.RemoteUserIdentifier
  *   "BOTH"    -> both (default)
  * Add "TRACE" (for example "BOTH TRACE") to print each call to stderr. Never prints a password.
  *
- * Not production code: built only for the prototype; the shipped exit (CON-076) is decided after P-01.
+ * Not production code and not part of the app: the C client sends no user ID once a channel has a security exit.
  */
 #include <stdio.h>
 #include <string.h>
