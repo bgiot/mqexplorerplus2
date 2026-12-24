@@ -188,6 +188,21 @@ const CHANNEL_COLUMNS: Column<ChannelRow>[] = [
     value: (r) => (r.inDoubt === undefined ? undefined : r.inDoubt ? 'Yes' : 'No'),
     render: (r) => (r.inDoubt === undefined ? null : text(r.inDoubt ? 'Yes' : 'No', r.inDoubt)),
   },
+  {
+    key: 'messages',
+    label: 'Messages',
+    width: 100,
+    numeric: true,
+    value: (r) => r.messages,
+    render: (r) => (r.messages !== undefined && r.type === 'server-connection' ? <span title="MQI calls: MQ counts those for a server-connection channel">{r.messages}</span> : r.messages),
+  },
+  {
+    key: 'lastMessage',
+    label: 'Last message',
+    width: 160,
+    value: (r) => r.lastMessage,
+    render: (r) => r.lastMessage && <span title="In the time zone of the queue manager">{r.lastMessage}</span>,
+  },
   { key: 'connection', label: 'Connection name', width: 200, grow: 2, value: (r) => r.connectionName },
   { key: 'xmit', label: 'Transmission queue', width: 200, grow: 2, value: (r) => r.transmissionQueue },
 ];

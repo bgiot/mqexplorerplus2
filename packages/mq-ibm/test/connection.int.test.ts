@@ -99,8 +99,10 @@ describe.runIf(enabled)('IbmQueueManagerConnection against the developer contain
 
   it('reads channel details and status (spec 08 §3.4)', async () => {
     const rows = await qm.describeChannels(['DEV.ADMIN.SVRCONN', 'SYSTEM.DEF.SENDER', 'SYSTEM.DEF.AMQP', 'NO.SUCH.CHANNEL']);
-    expect(rows[0]).toEqual({ name: 'DEV.ADMIN.SVRCONN', type: 'server-connection', status: 'running', inDoubt: false }); // this connection
+    expect(rows[0]).toEqual({ name: 'DEV.ADMIN.SVRCONN', type: 'server-connection', status: 'running', inDoubt: false, messages: expect.any(Number) as number, lastMessage: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/u) as string }); // this connection
+    expect(rows[0]?.messages).toBeGreaterThan(0);
     expect(rows[1]).toMatchObject({ type: 'sender', status: 'inactive' });
+    expect(rows[1]).not.toHaveProperty('messages');
     expect(rows[2]).toMatchObject({ type: 'amqp' });
     expect(rows[3]).toEqual({ name: 'NO.SUCH.CHANNEL', deleted: true });
   });

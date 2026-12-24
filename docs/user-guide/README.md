@@ -100,6 +100,8 @@ In these lists, and in the list of messages, you can use the keyboard after a cl
 - **Queues:** browse, put a message, allow or inhibit get and put, and clear. Clear can *delete* message by message, or
   *truncate*, which is faster but refused by MQ while a program has the queue open.
 - **Channels:** start, stop, reset and resolve. **Listeners:** start and stop.
+  *Messages* counts since the channel started; for a server-connection channel these are MQI calls. *Last message* is in the
+  time zone of the queue manager. Both are empty for an inactive channel.
 - For queues named `SYSTEM.…`, actions that destroy messages ask you to type the name.
 
 Long actions show their progress and can be cancelled. Drag a tab to move it; *Start* always stays first. Right-click a
@@ -190,6 +192,9 @@ Settings are in the File menu (on macOS, in the application menu).
 | Windows | `%APPDATA%\MQ Explorer Plus 2` |
 | macOS | `~/Library/Application Support/MQ Explorer Plus 2` |
 | Linux | `~/.config/MQ Explorer Plus 2` |
+
+The window opens with the size and place it had, also on a second screen. If that screen is not connected, it opens on the
+main one, and returns when the screen is back, unless you moved or resized it meanwhile.
 
 *Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
 queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.

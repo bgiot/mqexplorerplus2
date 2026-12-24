@@ -43,6 +43,14 @@ describe('channel details', () => {
     expect(channelStatus(send, 'C')).toEqual({ status: 'running', inDoubt: true });
   });
 
+  it('adds up the messages of all instances and takes the last time (MQO-030)', () => {
+    const instance = (messages: number, date: string, time: string) =>
+      reply(int(MQ.MQIACH_CHANNEL_STATUS, MQ.MQCHS_RUNNING), int(MQ.MQIACH_MSGS, messages), str(MQ.MQCACH_LAST_MSG_DATE, date), str(MQ.MQCACH_LAST_MSG_TIME, time));
+    const send = answers(instance(3, '2026-12-23  ', '23.59.59'), instance(4, '2026-12-24  ', '08.01.02'), instance(0, '            ', '        '));
+    expect(channelStatus(send, 'C')).toEqual({ status: 'running', inDoubt: false, messages: 7, lastMessage: '2026-12-24 08:01:02' });
+    expect(channelStatus(answers(instance(0, '            ', '        ')), 'C')).toEqual({ status: 'running', inDoubt: false, messages: 0 });
+  });
+
   it('is inactive without a current status, but does not hide other failures', () => {
     expect(channelStatus(fails(MQ.MQRCCF_CHL_STATUS_NOT_FOUND), 'C')).toEqual({ status: 'inactive', inDoubt: false });
     expect(() => channelStatus(fails(2035), 'C')).toThrow(PcfError);

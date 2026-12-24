@@ -74,7 +74,7 @@ This spec pins down the exact MQI/PCF behaviour of v1 so that `packages/mq-ibm` 
 | Reset | `MQCMD_RESET_CHANNEL` | `MQCACH_CHANNEL_NAME`, `MQIACH_MSG_SEQUENCE_NUMBER` |
 | Resolve | `MQCMD_RESOLVE_CHANNEL` | `MQCACH_CHANNEL_NAME`, `MQIACH_IN_DOUBT` = `MQIDO_COMMIT` / `MQIDO_BACKOUT` |
 
-- **MQO-030 [N]** Channel status `MQIACH_MSGS` and last message date/time are already requested by v1 but not shown; v2 SHOULD show them as columns.
+- **MQO-030 [N]** Channel status `MQIACH_MSGS` and last message date/time are requested by v1 but not shown; v2 shows them as columns (spec 04 §3.1).
 
 ### 3.5 Listeners
 
