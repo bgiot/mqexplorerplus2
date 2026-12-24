@@ -4,8 +4,10 @@
  * requests and gets back plain data or an MqError (ARC-032). MQ calls here are blocking and run one
  * at a time, which keeps a connection's calls serialised (MQO-055).
  */
+import { readFile } from 'node:fs/promises';
 import type { MqError, QueueManagerConnection } from '@mqx/mq-core';
 import { createLoad, createUnload, type DumpJob } from './dump-jobs.ts';
+import { decodeTextFile } from '../shared/text-file.ts';
 import { WorkerRequestSchema, type WorkerReply, type WorkerRequest } from '../shared/schemas.ts';
 import type * as MqIbmModule from '@mqx/mq-ibm';
 
@@ -66,6 +68,17 @@ function dumpJob(jobId: string): DumpJob {
   return job;
 }
 
+/** Puts a file as one message (MSG-067). */
+async function putFile({ path, request: { asText, ...request } }: Extract<WorkerRequest, { type: 'putFile' }>): Promise<number> {
+  let data: Buffer;
+  try {
+    data = await readFile(path);
+  } catch (e) {
+    throw plainError(`The file could not be read (${(e as NodeJS.ErrnoException).code ?? 'unknown error'})`);
+  }
+  return connected().putMessages(asText ? { ...request, texts: [decodeTextFile(data)] } : { ...request, texts: [], data });
+}
+
 async function handle(request: WorkerRequest): Promise<unknown> {
   switch (request.type) {
     case 'connect': {
@@ -93,16 +106,20 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       return null;
     case 'readMessage':
       return connected().readMessage(request.queue, request.key, request.maxBytes);
+    case 'readProperties':
+      return connected().readProperties(request.queue, request.key);
     case 'readBodies':
       return connected().readBodies(request.queue, request.keys);
     case 'matchTexts':
       return connected().matchTexts(request.queue, request.keys, request.text);
     case 'putMessages':
       return connected().putMessages(request.request);
+    case 'putFile':
+      return putFile(request);
     case 'deleteMessages':
       return connected().deleteMessages(request.queue, request.keys);
     case 'forwardMessages':
-      return connected().forwardMessages(request.queue, request.keys, request.destination);
+      return connected().forwardMessages(request.queue, request.keys, request.destination, request.copy);
     case 'changeQueue':
       await connected().changeQueue(request.name, request.change);
       return null;

@@ -1,7 +1,7 @@
 import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from './admin.ts';
 import type { ObjectNameFilter } from './filter.ts';
 import type { QueueManagerInfo } from './connection.ts';
-import type { BrowseChunk, BrowseRequest, MessageBody, MessageKey, PutRequest } from './messages.ts';
+import type { BrowseChunk, BrowseRequest, CopyKey, MessageBody, MessageKey, MessageProperties, PutRequest } from './messages.ts';
 import type { ChannelRow, ListenerRow, QueueRow } from './objects.ts';
 import type { LoadRequest, LoadSession, UnloadRequest, UnloadSession } from './raw-message.ts';
 
@@ -28,6 +28,8 @@ export interface QueueManagerConnection {
   stopBrowse(browseId: number): Promise<void>;
   /** One message with at most `maxBytes` of its body (MSG-035); null when it is no longer on the queue. */
   readMessage(queue: string, key: MessageKey, maxBytes: number): Promise<MessageBody | null>;
+  /** Its MQMD and message properties (MSG-036); null when it is no longer on the queue. */
+  readProperties(queue: string, key: MessageKey): Promise<MessageProperties | null>;
   /**
    * Whole bodies of the first of these messages, as many as fit in one answer but at least one (MSG-045);
    * null for a message that is no longer on the queue.
@@ -42,8 +44,8 @@ export interface QueueManagerConnection {
   putMessages(request: PutRequest): Promise<number>;
   /** Removes messages and returns how many; those already gone are skipped. */
   deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number>;
-  /** Moves messages in one unit of work: all or none. Returns how many; those already gone are skipped. */
-  forwardMessages(queue: string, keys: readonly MessageKey[], destination: string): Promise<number>;
+  /** Moves messages, or copies them (MSG-041), in one unit of work: all or none. Returns how many; those already gone are skipped. */
+  forwardMessages(queue: string, keys: readonly CopyKey[], destination: string, copy?: boolean): Promise<number>;
   changeQueue(queue: string, change: QueueChange): Promise<void>;
   /** Deletes messages one by one for a short while. Call it again until the queue is empty. */
   emptyQueue(queue: string): Promise<EmptyProgress>;

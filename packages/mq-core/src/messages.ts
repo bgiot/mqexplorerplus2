@@ -65,16 +65,77 @@ export interface MessageBody {
   text?: string;
 }
 
-/** Text messages to put, in this order (MSG-061 to MSG-064). */
-export interface PutRequest {
-  queue: string;
-  texts: string[];
+/** One field of the MQMD. */
+export interface DescriptorField {
+  name: string;
+  /** Identifiers in hexadecimal. */
+  value: string;
+  /** What the value stands for, such as the name of the MQ constant. */
+  meaning?: string;
+  /** An ID, which can be shown as characters too. */
+  isId?: boolean;
+}
+
+/** A message property as it was found: any MQRFH2 type, or `null` for a property without value. */
+export interface PropertyValue {
+  /** Without the folder for `usr`, else `folder.name`. */
+  name: string;
+  type: string;
+  value: string;
+}
+
+/** What the Properties tab shows (MSG-036). */
+export interface MessageProperties {
+  descriptor: DescriptorField[];
+  properties: PropertyValue[];
+}
+
+/** A message to copy. Several messages can have the same IDs: `nth` tells them apart, counted from 0 (MSG-041). */
+export interface CopyKey extends MessageKey {
+  nth?: number | undefined;
+}
+
+export const PERSISTENCES = ['queue', 'persistent', 'notPersistent'] as const;
+export type Persistence = (typeof PERSISTENCES)[number];
+export const PUT_TYPES = ['datagram', 'request', 'reply', 'report'] as const;
+export type PutType = (typeof PUT_TYPES)[number];
+
+/** Types of MQRFH2 values: text, 32 and 64 bit whole numbers, decimal, and true/false as 1 and 0. */
+export const PROPERTY_TYPES = ['string', 'i4', 'i8', 'r8', 'boolean'] as const;
+export interface MessageProperty {
+  name: string;
+  type: (typeof PROPERTY_TYPES)[number];
+  value: string;
+}
+/** Names JMS accepts, without those it keeps for itself (MSG-069). */
+export const PROPERTY_NAME = /^(?!JMS)[A-Za-z_]\w*$/u;
+
+/** What the messages of one put have in common (MSG-063, MSG-068). */
+export interface PutOptions {
   /** 0 to 9 */
   priority: number;
-  /** The texts are written in this character set. */
+  /** Texts are written in this character set; it only describes other data. */
   ccsid: number;
   /** 48 hexadecimal digits */
   correlId?: string | undefined;
+  /** Default: MQSTR for texts, else blank. */
+  format?: string | undefined;
+  /** Default: as the queue says. */
+  persistence?: Persistence | undefined;
+  /** Tenths of a second; default: never. */
+  expiry?: number | undefined;
+  /** Default: datagram */
+  type?: PutType | undefined;
+  replyToQueue?: string | undefined;
+  replyToQueueManager?: string | undefined;
+  properties?: MessageProperty[] | undefined;
+}
+
+/** Messages to put, in this order: texts, or one body as it is. */
+export interface PutRequest extends PutOptions {
+  queue: string;
+  texts: string[];
+  data?: Uint8Array | undefined;
 }
 
 export const MQFMT_STRING = 'MQSTR';
@@ -103,4 +164,13 @@ export function matchesMqmd(message: Pick<MessageSummary, 'priority' | 'putTime'
   if (c.priority !== undefined && message.priority !== c.priority) return false;
   if (message.putTime === undefined) return true;
   return (c.from === undefined || message.putTime >= c.from) && (c.before === undefined || message.putTime < c.before);
+}
+
+/** Whether a value can be written with this type (MSG-069). True is 1, false is 0. */
+export function isPropertyValue(type: MessageProperty['type'], value: string): boolean {
+  if (type === 'string') return !/[^\P{Cc}\t\r\n]/u.test(value); // XML has no other control characters
+  if (type === 'boolean') return value === '0' || value === '1';
+  if (type === 'r8') return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/iu.test(value) && Number.isFinite(Number(value));
+  if (!/^-?\d{1,19}$/u.test(value)) return false;
+  return BigInt.asIntN(type === 'i4' ? 32 : 64, BigInt(value)) === BigInt(value);
 }

@@ -1,6 +1,6 @@
 /** zod schemas for everything that crosses a process boundary (ARC-030, ARC-014: validate on receipt). */
 import { EBCDIC_CCSIDS } from '@mqx/codepages';
-import { compileTextCriterion, MAX_SEQUENCE_NUMBER } from '@mqx/mq-core';
+import { compileTextCriterion, isPropertyValue, MAX_SEQUENCE_NUMBER, PERSISTENCES, PROPERTY_NAME, PROPERTY_TYPES, PUT_TYPES } from '@mqx/mq-core';
 import { z } from 'zod';
 import { MAX_CCSID, MAX_TRANSACTION_SIZE } from './dump.ts';
 import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
@@ -101,25 +101,39 @@ export const StartBrowseSchema = z.object({ connectionId: ConnectionIdSchema, re
 export const BrowseNextSchema = z.object({ connectionId: ConnectionIdSchema, browseId, max: chunkSize });
 export const StopBrowseSchema = z.object({ connectionId: ConnectionIdSchema, browseId });
 export const ReadMessageSchema = z.object({ connectionId: ConnectionIdSchema, queue: queueName, key: z.object(messageKey), maxBytes });
+export const ReadPropertiesSchema = ReadMessageSchema.omit({ maxBytes: true });
 
 /** Larger lists are sent in chunks, so the page can show progress and stop. */
 export const MAX_KEYS = 200;
 const messageKeys = z.array(z.object(messageKey)).min(1);
 const someKeys = messageKeys.max(MAX_KEYS);
 const expression = z.string().min(1).max(1000).refine(validExpression, 'Invalid regular expression');
-const PutRequestSchema = z.object({
+const copyKeys = z.array(z.object({ ...messageKey, nth: z.number().int().nonnegative().optional() })).min(1).max(MAX_KEYS);
+const putOptions = {
   queue: queueName,
-  texts: z.array(z.string().max(MAX_MESSAGE_BYTES)).min(1).max(MAX_KEYS),
   priority: z.number().int().min(0).max(9),
   ccsid: z.number().int().positive(),
   correlId: messageId.optional(),
-});
+  format: z.string().regex(/^[ -~]{0,8}$/u).optional(),
+  persistence: z.enum(PERSISTENCES).optional(),
+  expiry: z.number().int().min(1).max(999_999_999).optional(),
+  type: z.enum(PUT_TYPES).optional(),
+  replyToQueue: mqName.optional(),
+  replyToQueueManager: mqName.optional(),
+  properties: z
+    .array(z.object({ name: z.string().max(200).regex(PROPERTY_NAME), type: z.enum(PROPERTY_TYPES), value: z.string().max(100_000) }).refine((p) => isPropertyValue(p.type, p.value)))
+    .max(200)
+    .optional(),
+};
+const PutRequestSchema = z.object({ ...putOptions, texts: z.array(z.string().max(MAX_MESSAGE_BYTES)).min(1).max(MAX_KEYS) });
+const PutFileRequestSchema = z.object({ ...putOptions, asText: z.boolean() });
 const onConnection = { connectionId: ConnectionIdSchema };
 export const OpenedQueueSchema = z.object({ ...onConnection, queue: queueName });
 export const MatchTextsSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, text: expression });
 export const PutMessagesSchema = z.object({ ...onConnection, request: PutRequestSchema });
+export const PutFileSchema = z.object({ ...onConnection, fileId: z.uuid(), request: PutFileRequestSchema });
 export const DeleteMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys });
-export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, destination: queueName });
+export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: copyKeys, destination: queueName, copy: z.boolean() });
 
 // Admin actions (spec 04 §2.3, §3.3, §4.2), one object per call
 const objectName = mqName.min(1);
@@ -271,11 +285,13 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('browseNext'), browseId, max: chunkSize }),
   z.object({ id: z.number(), type: z.literal('stopBrowse'), browseId }),
   z.object({ id: z.number(), type: z.literal('readMessage'), queue: queueName, key: z.object(messageKey), maxBytes }),
+  z.object({ id: z.number(), type: z.literal('readProperties'), queue: queueName, key: z.object(messageKey) }),
   z.object({ id: z.number(), type: z.literal('readBodies'), queue: queueName, keys: someKeys }),
   z.object({ id: z.number(), type: z.literal('matchTexts'), queue: queueName, keys: someKeys, text: expression }),
   z.object({ id: z.number(), type: z.literal('putMessages'), request: PutRequestSchema }),
+  z.object({ id: z.number(), type: z.literal('putFile'), path: z.string().min(1), request: PutFileRequestSchema }),
   z.object({ id: z.number(), type: z.literal('deleteMessages'), queue: queueName, keys: someKeys }),
-  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: someKeys, destination: queueName }),
+  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: copyKeys, destination: queueName, copy: z.boolean() }),
   z.object({ id: z.number(), type: z.literal('changeQueue'), name: objectName, change: QueueChangeSchema }),
   z.object({ id: z.number(), type: z.literal('emptyQueue'), name: objectName }),
   z.object({ id: z.number(), type: z.literal('changeChannel'), name: objectName, change: ChannelChangeSchema }),

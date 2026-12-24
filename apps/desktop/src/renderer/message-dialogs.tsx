@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorText } from './common.tsx';
 import { Dialog, Progress } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
+import { QueuePicker } from './QueuePicker.tsx';
 
 const CHUNK_SIZE = 100;
 
@@ -112,5 +113,42 @@ export function ExportDialog(props: { connectionId: string; queue: string; title
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** Where to move or copy the chosen messages (CON-024, MSG-041). */
+export function ForwardDialog(props: {
+  connectionId: string;
+  queue: string;
+  count: number;
+  onForward: (destination: string, copy: boolean) => Promise<MqError | undefined>;
+  onClose: () => void;
+}) {
+  const { queue, count } = props;
+  const [copy, setCopy] = useState(false);
+  return (
+    <QueuePicker
+      title="Forward messages"
+      submit={copy ? 'Copy' : 'Move'}
+      busyText="Checking…"
+      connectionId={props.connectionId}
+      exclude={queue}
+      onChoose={(destination) => props.onForward(destination, copy)}
+      onClose={props.onClose}
+    >
+      <div className="segmented" role="radiogroup" aria-label="How">
+        <label>
+          <input type="radio" checked={!copy} onChange={() => setCopy(false)} /> Move
+        </label>
+        <label>
+          <input type="radio" checked={copy} onChange={() => setCopy(true)} /> Copy
+        </label>
+      </div>
+      <p>
+        {copy
+          ? `${count} message(s) will be copied to another queue, and stay on ${queue} too.`
+          : `${count} message(s) will be moved from ${queue} to another queue. If there is a problem, or you cancel, the messages not moved yet stay on ${queue}.`}
+      </p>
+    </QueuePicker>
   );
 }

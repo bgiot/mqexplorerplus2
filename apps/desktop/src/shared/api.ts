@@ -6,6 +6,7 @@ import type {
   BrowseChunk,
   BrowseRequest,
   ConnectRequest,
+  CopyKey,
   DumpFile,
   DumpProgress,
   DumpRequest,
@@ -13,10 +14,13 @@ import type {
   MenuCommand,
   MessageBody,
   MessageKey,
+  MessageProperties,
   MessageSummary,
   ObjectKind,
   ObjectRows,
   ParserFile,
+  PutFile,
+  PutFileRequest,
   PutRequest,
   QueueManagerDocument,
   AppProgress,
@@ -42,6 +46,8 @@ export interface MqxApi {
   stopBrowse(connectionId: string, browseId: number): Promise<Result<null>>;
   /** Null when the message is no longer on the queue. */
   readMessage(connectionId: string, queue: string, key: MessageKey, maxBytes: number): Promise<Result<MessageBody | null>>;
+  /** MQMD and message properties (MSG-036). */
+  readProperties(connectionId: string, queue: string, key: MessageKey): Promise<Result<MessageProperties | null>>;
   /** Names of all queues, whatever the filter of the document: to pick one (CON-022, CON-024). */
   findQueues(connectionId: string): Promise<Result<string[]>>;
   /** Adds a queue that was opened by name to the recent connections (CON-030). */
@@ -52,9 +58,11 @@ export interface MqxApi {
   matchTexts(connectionId: string, queue: string, keys: MessageKey[], text: string): Promise<Result<(boolean | null)[]>>;
   /** On failure `details.Put` tells how many messages are on the queue already. */
   putMessages(connectionId: string, request: PutRequest): Promise<Result<number>>;
+  /** Puts a file from choosePutFile as one message (MSG-067). */
+  putFile(connectionId: string, fileId: string, request: PutFileRequest): Promise<Result<number>>;
   deleteMessages(connectionId: string, queue: string, keys: MessageKey[]): Promise<Result<number>>;
-  /** Moves the messages of this call in one unit of work: all of them, or none. */
-  forwardMessages(connectionId: string, queue: string, keys: MessageKey[], destination: string): Promise<Result<number>>;
+  /** Moves or copies the messages of this call in one unit of work: all of them, or none. */
+  forwardMessages(connectionId: string, queue: string, keys: CopyKey[], destination: string, copy: boolean): Promise<Result<number>>;
 
   // One object per call, so the page can show progress, collect errors and stop (EXP-005).
   changeQueue(connectionId: string, name: string, change: QueueChange): Promise<Result<null>>;
@@ -65,6 +73,7 @@ export interface MqxApi {
 
   /** Native file dialog; null when cancelled. */
   chooseTextFile(): Promise<Result<TextFile | null>>;
+  choosePutFile(): Promise<Result<PutFile | null>>;
   /** Native save dialog, then an empty CSV file; null when cancelled. The file appears once finishExport saves it. */
   startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>>;
   exportMessages(exportId: string, connectionId: string, queue: string, messages: Omit<MessageSummary, 'preview'>[]): Promise<Result<ExportProgress>>;

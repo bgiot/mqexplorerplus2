@@ -64,6 +64,11 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); borde
 .advanced { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
 .advanced summary { cursor: pointer; }
 .advanced[open] > :not(summary) { margin-top: 8px; }
+.modal .advanced[open] { display: flex; flex-direction: column; }
+.properties { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.property { display: grid; grid-template-columns: 1fr 140px 1fr auto; gap: 6px; }
+.property > * { min-width: 0; }
+.properties .error { font-size: 12px; }
 .advanced .group { display: flex; flex-direction: column; gap: 8px; margin-left: 22px; }
 .path-field { align-items: flex-end; }
 .grow { flex: 1; }
@@ -200,6 +205,16 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 .tree .string { color: var(--ok-text); }
 .tree .number, .tree .boolean, .tree .null { color: var(--warn-text); }
 .tree .comment { color: var(--muted); }
+
+.message-properties { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; user-select: text; }
+.message-properties h3 { margin: 4px 0 6px; font-size: 13px; }
+.message-properties table { width: 100%; margin-bottom: 14px; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.message-properties th, .message-properties td { padding: 3px 12px 3px 0; text-align: left; vertical-align: top; font-weight: normal; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; white-space: pre-wrap; }
+.message-properties thead th { color: var(--muted); }
+.message-properties thead th:first-child { width: 220px; }
+.message-properties thead th:last-child { width: 240px; }
+.message-properties td:last-child { white-space: normal; }
+.message-properties td:nth-child(2) { font-family: ui-monospace, Menlo, Consolas, monospace; }
 
 .modal p { margin: 0; }
 .modal textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }

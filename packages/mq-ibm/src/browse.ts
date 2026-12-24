@@ -22,8 +22,7 @@ const TEXT_BYTES = 64 * 1024;
 /** A chunk also ends after this time, so cancelling stays quick with large messages (NFR-010). */
 const CHUNK_MS = 250;
 
-// Properties are left out, so the body and format are what the application put, whatever the queue's PROPCTL.
-const BASE_OPTIONS = MQC.MQGMO_NO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_NO_PROPERTIES | MQC.MQGMO_ACCEPT_TRUNCATED_MSG;
+const BASE_OPTIONS = MQC.MQGMO_NO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_ACCEPT_TRUNCATED_MSG;
 
 export function openForBrowse(hConn: HConn, queue: string): HObj {
   const od = new mq.MQOD();
@@ -39,11 +38,16 @@ interface Read {
   length: number;
 }
 
-/** One browse call; undefined when there is no such message. */
-function browse(hObj: HObj, position: number, buffer: Buffer, key?: MessageKey): Read | undefined {
+const HOW_PROPERTIES = MQC.MQGMO_NO_PROPERTIES | MQC.MQGMO_PROPERTIES_FORCE_MQRFH2;
+
+/**
+ * One browse call; undefined when there is no such message. Unless `options` asks for the properties they are left
+ * out, so the body and format are what the application put, whatever the queue's PROPCTL.
+ */
+export function browse(hObj: HObj, options: number, buffer: Buffer, key?: MessageKey): Read | undefined {
   const md = new mq.MQMD();
   const gmo = new mq.MQGMO();
-  gmo.Options = BASE_OPTIONS | position;
+  gmo.Options = BASE_OPTIONS | options | (options & HOW_PROPERTIES ? 0 : MQC.MQGMO_NO_PROPERTIES);
   gmo.MatchOptions = MQC.MQMO_NONE;
   if (key) {
     md.MsgId = Buffer.from(key.msgId, 'hex');
@@ -58,7 +62,7 @@ function browse(hObj: HObj, position: number, buffer: Buffer, key?: MessageKey):
   }
 }
 
-const formatOf = (md: mq.MQMD): string => String(md.Format).trim();
+export const formatOf = (md: mq.MQMD): string => String(md.Format).trim();
 const isText = (md: mq.MQMD): boolean => formatOf(md) === MQFMT_STRING;
 
 function textOf(md: mq.MQMD, data: Uint8Array, defaultCcsid: number): string {

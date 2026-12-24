@@ -76,7 +76,7 @@ export class ObjectJob {
 
   /**
    * Works through many messages of one object, a chunk at a time. The step returns how many messages it handled;
-   * `summary` tells how far it got when it is cancelled or fails. False when another job is running.
+   * `summary` tells how far it got when it is cancelled or fails, `result` what it did otherwise. False when another job is running.
    */
   async runChunks<T>(
     title: string,
@@ -84,25 +84,29 @@ export class ObjectJob {
     items: readonly T[],
     step: (chunk: T[]) => Promise<Result<number>>,
     summary: (handled: number) => string,
+    result?: (handled: number) => string,
   ): Promise<boolean> {
     if (this.state.running) return false;
     this.stopping = false;
     this.set(NOTHING_TO_TELL);
     let handled = 0;
+    let complete = true;
     for (let done = 0; done < items.length; done += CHUNK_SIZE) {
       if (this.stopping) {
         this.set({ notice: summary(handled) });
+        complete = false;
         break;
       }
       this.set({ running: { title, done, total: items.length } });
-      const result = await step(items.slice(done, done + CHUNK_SIZE));
-      if (!result.ok) {
-        this.set({ errors: [{ name, error: result.error }], notice: summary(handled) });
+      const answer = await step(items.slice(done, done + CHUNK_SIZE));
+      if (!answer.ok) {
+        this.set({ errors: [{ name, error: answer.error }], notice: summary(handled) });
+        complete = false;
         break;
       }
-      handled += result.value;
+      handled += answer.value;
     }
-    this.set({ running: undefined });
+    this.set({ running: undefined, ...(complete && result ? { result: result(handled) } : {}) });
     return true;
   }
 

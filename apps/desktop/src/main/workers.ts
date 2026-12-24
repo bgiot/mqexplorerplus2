@@ -13,6 +13,7 @@ const REQUEST_TIMEOUT_MS = 90_000;
 /** Never give up on these: the user must learn what happened. */
 const WITHOUT_TIMEOUT = new Set<RequestBody['type']>([
   'putMessages',
+  'putFile',
   'deleteMessages',
   'forwardMessages',
   'changeQueue',

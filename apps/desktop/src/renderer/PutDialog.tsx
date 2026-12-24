@@ -1,10 +1,14 @@
 import { canEncode, encode, UnencodableTextError } from '@mqx/codepages';
+import { MQFMT_STRING } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
-import type { MqError, Settings, TextFile } from '../shared/types.ts';
+import { MAX_CCSID } from '../shared/dump.ts';
+import type { MqError, PutFile, Result, Settings, TextFile } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { Dialog, Field, Progress, TextField, toNumber } from './form.tsx';
 import { toHex } from './hex.ts';
 import { Check } from './ObjectTab.tsx';
+import { NO_OPTIONS, readOptions } from './put-options.ts';
+import { PutOptionsFields } from './PutOptions.tsx';
 
 const CHUNK_SIZE = 100;
 const PRIORITIES = Array.from({ length: 10 }, (_, n) => n);
@@ -32,9 +36,12 @@ function findProblem(texts: readonly string[], ccsid: number, isFile: boolean): 
 /** Put message dialog (spec 05 §7). `onClose` tells whether messages were put. */
 export function PutDialog(props: { connectionId: string; queue: string; defaultCcsid: number; settings: Settings; onClose: (changed: boolean) => void }) {
   const { connectionId, queue } = props;
-  const [mode, setMode] = useState<'single' | 'file'>('single');
+  const [mode, setMode] = useState<'single' | 'file' | 'whole'>('single');
   const [content, setContent] = useState('');
   const [file, setFile] = useState<TextFile | undefined>();
+  const [whole, setWhole] = useState<PutFile | undefined>();
+  const [asText, setAsText] = useState(true);
+  const [more, setMore] = useState(NO_OPTIONS);
   const [skipBlank, setSkipBlank] = useState(true);
   const [priority, setPriority] = useState(props.settings.putPriority);
   const [ccsid, setCcsid] = useState(String(props.defaultCcsid));
@@ -55,11 +62,15 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
 
   const busy = progress !== undefined;
   const lines = file?.lines.filter((l) => !skipBlank || l.trim() !== '') ?? [];
-  const texts = mode === 'single' ? (content === '' ? [] : [content]) : lines;
+  const texts = mode === 'file' ? lines : content === '' ? [] : [content];
+  const total = mode === 'whole' ? (whole ? 1 : 0) : texts.length;
+  const isText = mode !== 'whole' || asText;
   const ccsidNumber = toNumber(ccsid);
-  const ccsidError = Number.isInteger(ccsidNumber) && ccsidNumber > 0 && canEncode(ccsidNumber) ? undefined : 'Text cannot be written in this CCSID';
+  const isCcsid = Number.isInteger(ccsidNumber) && ccsidNumber > 0 && ccsidNumber <= MAX_CCSID;
+  const ccsidError = !isCcsid ? 'Enter a CCSID' : isText && !canEncode(ccsidNumber) ? 'Text cannot be written in this CCSID' : undefined;
   const correlIdError = withCorrelId && correlId !== '' && !/^[\da-f]{48}$/iu.test(correlId) ? 'Enter 48 hexadecimal digits' : undefined;
-  const valid = texts.length > 0 && !ccsidError && !correlIdError && !busy;
+  const { options, problems, valid: optionsValid } = readOptions(more);
+  const valid = total > 0 && !ccsidError && !correlIdError && optionsValid && !busy;
 
   async function chooseFile() {
     const r = await window.mqx.chooseTextFile();
@@ -69,22 +80,37 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
     else if (r.value) setFile(r.value);
   }
 
+  async function chooseWholeFile() {
+    const r = await window.mqx.choosePutFile();
+    setResult(undefined);
+    setError(r.ok ? undefined : r.error);
+    if (!r.ok) setWhole(undefined);
+    else if (r.value) {
+      setWhole(r.value);
+      setAsText(r.value.isText);
+    }
+  }
+
   async function put() {
     if (!valid) return;
     setResult(undefined);
-    const problem = findProblem(texts, ccsidNumber, mode === 'file');
+    const problem = mode === 'whole' ? undefined : findProblem(texts, ccsidNumber, mode === 'file');
     setError(problem === undefined ? undefined : { message: problem, details: {} });
     if (problem !== undefined) return;
 
     const id = withCorrelId ? (correlId === '' ? newCorrelId() : correlId.toLowerCase()) : undefined;
     if (id !== undefined) setCorrelId(id.toUpperCase());
+    const common = { queue, priority, ccsid: ccsidNumber, ...(id === undefined ? {} : { correlId: id }), ...options };
+    const putNext = (from: number): Promise<Result<number>> => {
+      if (mode === 'whole' && whole) return window.mqx.putFile(connectionId, whole.fileId, { ...common, asText });
+      return window.mqx.putMessages(connectionId, { ...common, texts: texts.slice(from, from + CHUNK_SIZE) });
+    };
     stopped.current = false;
     let done = 0;
     let failed: MqError | undefined;
-    while (done < texts.length && !stopped.current && !failed) {
-      setProgress({ done, total: texts.length });
-      const chunk = texts.slice(done, done + CHUNK_SIZE);
-      const r = await window.mqx.putMessages(connectionId, { queue, texts: chunk, priority, ccsid: ccsidNumber, ...(id === undefined ? {} : { correlId: id }) });
+    while (done < total && !stopped.current && !failed) {
+      setProgress({ done, total });
+      const r = await putNext(done);
       if (r.ok) done += r.value;
       else {
         failed = r.error;
@@ -94,7 +120,7 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
     setProgress(undefined);
     setError(failed);
     if (done > 0) setChanged(true);
-    if (!failed && closeAfterPut && done === texts.length) props.onClose(true);
+    if (!failed && closeAfterPut && done === total) props.onClose(true);
     else if (done > 0 || !failed) setResult(`${plural(done)} put @${new Date().toLocaleTimeString(undefined, { hourCycle: 'h23' })}`);
   }
 
@@ -107,10 +133,14 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
         <label>
           <input type="radio" checked={mode === 'file'} disabled={busy} onChange={() => setMode('file')} /> From text file
         </label>
+        <label>
+          <input type="radio" checked={mode === 'whole'} disabled={busy} onChange={() => setMode('whole')} /> Whole file
+        </label>
       </div>
-      {mode === 'single' ? (
+      {mode === 'single' && (
         <textarea aria-label="Content" placeholder="Content of the message" rows={9} autoFocus disabled={busy} value={content} onChange={(e) => setContent(e.target.value)} />
-      ) : (
+      )}
+      {mode === 'file' && (
         <>
           <div className="folder">
             <button type="button" disabled={busy} onClick={() => void chooseFile()}>
@@ -119,6 +149,18 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
             <span className="path">{file ? `${file.name}: ${file.lines.length.toLocaleString()} lines, ${plural(lines.length)} to put` : 'Each line becomes one message'}</span>
           </div>
           <Check label="Skip blank lines" checked={skipBlank} onChange={setSkipBlank} />
+        </>
+      )}
+      {mode === 'whole' && (
+        <>
+          <div className="folder">
+            <button type="button" disabled={busy} onClick={() => void chooseWholeFile()}>
+              Choose file…
+            </button>
+            <span className="path">{whole ? `${whole.name}: ${whole.size.toLocaleString()} byte${whole.size === 1 ? '' : 's'}` : 'The file becomes one message'}</span>
+          </div>
+          <Check label="As text, written in the CCSID below" checked={asText} onChange={setAsText} />
+          {!asText && <p className="muted">The bytes are put as they are.</p>}
         </>
       )}
       <Field label="Priority">
@@ -130,11 +172,12 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
           </select>
         )}
       </Field>
-      <TextField label="CCSID" help="Character set the text is written in." error={ccsidError} inputMode="numeric" disabled={busy} value={ccsid} onChange={(v) => setCcsid(v.trim())} />
+      <TextField label="CCSID" help={isText ? 'Character set the text is written in.' : 'Character set the file is in. It is only noted in the message.'} error={ccsidError} inputMode="numeric" disabled={busy} value={ccsid} onChange={(v) => setCcsid(v.trim())} />
       <Check label="Set correlation ID" checked={withCorrelId} onChange={setWithCorrelId} />
       {withCorrelId && (
         <TextField label="Correlation ID" help="48 hexadecimal digits. Left empty, one is generated." error={correlIdError} disabled={busy} value={correlId} onChange={(v) => setCorrelId(v.trim())} />
       )}
+      <PutOptionsFields form={more} problems={problems} defaultFormat={isText ? MQFMT_STRING : ''} disabled={busy} onChange={setMore} />
       {progress && <Progress title="Putting messages…" {...progress} />}
       <ErrorText error={error} />
       <div className="dialog-buttons">

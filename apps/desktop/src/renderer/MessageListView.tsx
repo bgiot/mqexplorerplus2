@@ -1,4 +1,3 @@
-import { decodeForDisplay } from '@mqx/codepages';
 import { compileTextCriterion, sortRows, type MessageCriteria, type MessageKey, type MessageSummary, type MqError } from '@mqx/mq-core';
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ebcdicCcsid, MAX_BROWSE_LIMIT } from '../shared/settings.ts';
@@ -8,20 +7,19 @@ import { QUEUE_TYPES } from './explorer-tabs.tsx';
 import { checkDump, loadEnd, runDump, unloadEnd } from './dump.ts';
 import { CreateDumpDialog, LoadDumpDialog } from './dump-dialogs.tsx';
 import { DataGrid, type Column, type Sort } from './DataGrid.tsx';
-import { fromHex } from './hex.ts';
+import { idText } from './hex.ts';
 import { Icon } from './Icon.tsx';
 import { JobPanel, jobProgress, useObjectJob } from './JobPanel.tsx';
 import { MenuButton } from './Menu.tsx';
 import { useQueueActions } from './object-actions.tsx';
 import { menuItems } from './row-actions.ts';
-import { DeleteDialog, ExportDialog } from './message-dialogs.tsx';
+import { DeleteDialog, ExportDialog, ForwardDialog } from './message-dialogs.tsx';
 import { MessageDetails, type Viewer } from './MessageDetails.tsx';
-import { MessageList } from './message-list.ts';
+import { copyKeys, MessageList } from './message-list.ts';
 import { Choice } from './ObjectTab.tsx';
 import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 import { useQueueParser } from './ParserTab.tsx';
 import { PutDialog } from './PutDialog.tsx';
-import { QueuePicker } from './QueuePicker.tsx';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
 import { REFRESH_KEYS } from './shortcuts.ts';
@@ -43,9 +41,8 @@ const NO_ID = '0'.repeat(48);
 const hexId = (id: string) => (id === NO_ID ? '' : id.toUpperCase());
 
 function messageColumns(displayCcsid: number): Column<MessageSummary>[] {
-  const textId = (id: string) => (id === NO_ID ? '' : decodeForDisplay(fromHex(id), displayCcsid));
   const idColumns = (key: 'msgId' | 'correlId' | 'groupId', label: string): Column<MessageSummary>[] => [
-    { key, label, width: 210, value: (m) => textId(m[key]) },
+    { key, label, width: 210, value: (m) => idText(m[key], displayCcsid) },
     { key: `${key}Bytes`, label: `${label} (bytes)`, width: 400, value: (m) => hexId(m[key]) },
   ];
   return [
@@ -201,11 +198,22 @@ export function MessageListView(props: {
 
   const remove = () => runOnChosen('Deleting messages…', 'deleted', (keys) => window.mqx.deleteMessages(connectionId, queue, keys));
 
-  async function forward(destination: string): Promise<MqError | undefined> {
+  /** The list stays as it is, so the document says that it worked (MSG-041). */
+  function copyChosen(destination: string) {
+    setDialog(undefined);
+    const keys = copyKeys(chosen, state.rows);
+    const copied = (n: number) => `${n} of ${keys.length} messages were copied to ${destination}.`;
+    void job.job.runChunks('Copying messages…', queue, keys, (chunk) => window.mqx.forwardMessages(connectionId, queue, chunk, destination, true), (n) => `Stopped: ${copied(n)}`, (n) =>
+      n === keys.length ? `${n} message${n === 1 ? ' was' : 's were'} copied to ${destination}.` : `${copied(n)} The others are no longer on ${queue}.`,
+    );
+  }
+
+  async function forward(destination: string, copy: boolean): Promise<MqError | undefined> {
     const found = await window.mqx.describeObjects(connectionId, 'queues', [destination]);
     if (!found.ok) return found.error;
     if (found.value[0]?.deleted) return { message: `Queue ${destination} does not exist`, details: {} };
-    runOnChosen('Forwarding messages…', `moved to ${destination}`, (keys) => window.mqx.forwardMessages(connectionId, queue, keys, destination));
+    if (copy) copyChosen(destination);
+    else runOnChosen('Forwarding messages…', `moved to ${destination}`, (keys) => window.mqx.forwardMessages(connectionId, queue, keys, destination, false));
     return undefined;
   }
 
@@ -435,16 +443,7 @@ export function MessageListView(props: {
         <LoadDumpDialog connectionId={connectionId} queueManager={qm.info.name} queue={queue} settings={settings} onClose={() => closeDialog(false)} onLoad={load} />
       )}
       {dialog === 'forward' && (
-        <QueuePicker
-          title="Forward messages"
-          text={`${chosen.length} message(s) will be moved from ${queue} to another queue. If there is a problem, or you cancel, the messages not moved yet stay on ${queue}.`}
-          submit="Forward"
-          busyText="Checking…"
-          connectionId={connectionId}
-          exclude={queue}
-          onChoose={forward}
-          onClose={() => closeDialog(false)}
-        />
+        <ForwardDialog connectionId={connectionId} queue={queue} count={chosen.length} onForward={forward} onClose={() => closeDialog(false)} />
       )}
     </section>
   );

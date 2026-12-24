@@ -96,7 +96,7 @@ This spec pins down the exact MQI/PCF behaviour of v1 so that `packages/mq-ibm` 
 | Put | ForWrite | `MQPMO_FAIL_IF_QUIESCING`; MQMD: `Format = MQFMT_STRING`, priority, CCSID, optional CorrelId, GroupId and MsgSeqNumber |
 
 - **MQO-040 [P]** A refresh of the queue details follows every get, delete, forward (source and destination), put and clear.
-- **MQO-041 [N]** Browse SHOULD request message properties in a handle (`MQGMO_PROPERTIES_IN_HANDLE`) for MSG-036, and use a buffer that grows on `MQRC_TRUNCATED_MSG_FAILED` (v1 relies on the .NET client to size buffers).
+- **MQO-041 [N]** Message properties are read as an MQRFH2 header (MSG-036). Browse uses a buffer that grows on `MQRC_TRUNCATED_MSG_FAILED` (v1 relies on the .NET client to size buffers).
 
 ## 4. PCF engine
 

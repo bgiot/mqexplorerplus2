@@ -103,12 +103,27 @@ Browsing never removes messages.
 - **Search from top** (F5, on macOS also ⌘R) reads the first messages, as many as the number next to it says. **Continue** reads that many more.
 - **Search loaded** looks only through the messages already listed; **Show all loaded** lists them all again.
 - The limit counts every message read, matching or not.
-- Below the list, the message shows as Raw, Hex, XML, Json or Parser. In the footer, choose Windows or EBCDIC for hex data and IDs.
-- **Messages** menu: delete, forward to another queue of the same queue manager, export to CSV.
+- Below the list, the message shows as Raw, Hex, XML, Json or Parser. *Properties* shows its message properties and all fields of its message descriptor (MQMD). In the footer, choose Windows or EBCDIC for hex data and IDs.
+- Delete messages, forward them to another queue of the same queue manager, or export them to CSV.
 - **Queue** menu: put, clear, allow or inhibit, unload and load.
-- **Put…:** one message, or a text file with one message per line.
+- **Put…:** one message, a text file with one message per line, or a whole file as one message.
 
-Forwarding *moves* messages, in groups of 100. After an error, the current group stays in the original queue.
+Forwarding *moves* or *copies* messages, in groups of 100. After an error, nothing of the current group is moved or copied.
+A copy keeps the message ID and correlation ID, and leaves the original where it is.
+
+### Options for putting messages
+
+*Whole file* puts any file as one message. With *As text*, the text is written in the CCSID you give. Without it, the bytes
+stay as they are, for example for a file that is EBCDIC already.
+
+*More options* has:
+
+- **Persistent** and **Expires after:** by default the queue decides, and messages never expire.
+- **Message type**, **Reply-to queue** and **Reply-to queue manager:** a request needs a reply-to queue.
+- **Format:** `MQSTR` for text, none for other data.
+- **Message properties**, as JMS programs use them. A name has letters, digits and `_`.
+
+They count for every message you put until you close the window.
 
 ## Queue dumps
 
