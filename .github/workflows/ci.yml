@@ -41,14 +41,14 @@ jobs:
     name: Integration and e2e against IBM MQ (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: mq-ibm integration tests
         run: docker compose -f docker/integration/compose.yaml up --build --abort-on-container-exit --exit-code-from tests mq tests
       - name: Electron e2e tests with the bundled client
         run: |
           mkdir -p apps/desktop/test-results && chmod 777 apps/desktop/test-results
           docker compose -f docker/integration/compose.yaml --profile e2e up --build --abort-on-container-exit --exit-code-from e2e mq e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-results
@@ -74,8 +74,8 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: corepack enable

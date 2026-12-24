@@ -32,14 +32,14 @@ jobs:
         platform: ${{ fromJSON(inputs.platforms) }}
     runs-on: ${{ fromJSON('{"win32":"windows-latest","linux":"ubuntu-latest"}')[matrix.platform] }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: apps/desktop/resources/mq-client
           key: mq-client-${{ matrix.platform }}-${{ hashFiles('mq-client.json', 'scripts/fetch-mq-client.mjs') }}
@@ -84,7 +84,7 @@ jobs:
           MQX_E2E_HOST=localhost MQX_E2E_ADMIN_PASSWORD=passw0rd-admin \
             xvfb-run --auto-servernum node scripts/smoke.mjs /opt/mq-explorer-plus-2/mq-explorer-plus-2
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ matrix.platform }}
           path: |

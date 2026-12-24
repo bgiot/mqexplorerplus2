@@ -18,8 +18,8 @@ jobs:
     name: Lint, typecheck, unit tests, build
     runs-on: ${{ inputs.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: corepack enable
@@ -36,7 +36,7 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         run: xvfb-run --auto-servernum pnpm exec playwright test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: test-results-${{ inputs.os }}
