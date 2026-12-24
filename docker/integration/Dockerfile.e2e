@@ -12,5 +12,6 @@ RUN node scripts/fetch-mq-client.mjs linux-x64
 RUN pnpm --filter @mqx/desktop build
 WORKDIR /work/apps/desktop
 # Xvfb started directly: xvfb-run waits for a signal that can get lost under amd64 emulation.
+# -noreset: otherwise it resets each time a test closes the app, and prints its keyboard warnings again.
 ENV DISPLAY=:99
-CMD ["sh", "-c", "Xvfb :99 -screen 0 1280x800x24 -nolisten tcp & sleep 2 && npx --no playwright test"]
+CMD ["sh", "-c", "Xvfb :99 -screen 0 1280x800x24 -nolisten tcp -noreset & sleep 2 && npx --no playwright test"]
