@@ -58,6 +58,11 @@ export const ObjectKindSchema = z.enum(['queues', 'channels', 'listeners']);
 /** What the visible document can do. */
 export const ReadAgainSchema = z.array(z.enum(['refresh', 'reload'])).max(2).readonly();
 export const AppProgressSchema = z.union([z.number().min(0).max(1), z.literal('unknown'), z.null()]);
+export const NothingSchema = z.undefined();
+/** Closing the app would lose changes. */
+export const UnsavedSchema = z.boolean();
+/** Let the user choose the file, instead of its usual place. */
+export const ImportV1Schema = z.boolean();
 export const ThemeSchema = z.enum(['system', 'light', 'dark']);
 export const ListObjectsRequestSchema = z.object({ connectionId: ConnectionIdSchema, kind: ObjectKindSchema });
 
@@ -221,7 +226,7 @@ export const MAX_PARSER_CHARS = 5_000_000;
 export const ChooseParserSchema = z.object({ ...onConnection, queue: queueName }).optional();
 export const QueueParserRequestSchema = z.object({ ...onConnection, queue: queueName });
 export const SaveParserSchema = z.object({ suggestedName: z.string().min(1).max(200), text: z.string().max(MAX_PARSER_CHARS) });
-const QueueParserSchema: z.ZodType<QueueParser> = z.object({ queueManagerId: z.string(), queue: queueName, path: z.string().min(1) });
+export const QueueParserSchema = z.object({ queueManagerId: z.string(), queue: queueName, path: z.string().min(1) }) satisfies z.ZodType<QueueParser>;
 
 const ClientChoiceSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('auto') }),
@@ -230,7 +235,7 @@ const ClientChoiceSchema = z.discriminatedUnion('mode', [
 ]);
 
 /** Types here, limits in validateSettings, so the form and the store apply the same rules. */
-export const SettingsSchema: z.ZodType<Settings> = z
+export const SettingsSchema = z
   .object({
     autoRefreshInterval: z.number().default(DEFAULT_SETTINGS.autoRefreshInterval),
     defaultPort: z.number().default(DEFAULT_SETTINGS.defaultPort),
@@ -246,7 +251,7 @@ export const SettingsSchema: z.ZodType<Settings> = z
     theme: ThemeSchema.default(DEFAULT_SETTINGS.theme),
     messageColumns: z.array(z.string().max(40)).max(100).default(DEFAULT_SETTINGS.messageColumns),
   })
-  .refine((s) => Object.keys(validateSettings(s)).length === 0, 'Invalid settings');
+  .refine((s) => Object.keys(validateSettings(s)).length === 0, 'Invalid settings') satisfies z.ZodType<Settings>;
 
 const recentBase = {
   id: z.string().min(1),
@@ -257,14 +262,14 @@ const recentBase = {
 const savedRemote = { ...remoteOptions, tls: z.object(savedTls).optional() };
 const savedDirect = { ...recentBase, ...savedRemote, ...directAddress };
 const savedCcdt = { ...recentBase, ...savedRemote, ...ccdtAddress };
-export const RecentConnectionSchema: z.ZodType<RecentConnection> = z.union([
+export const RecentConnectionSchema = z.union([
   z.object({ ...recentBase, kind: z.literal('localManager') }),
   z.object({ ...recentBase, kind: z.literal('localQueue'), queue: queueName }),
   z.object({ ...savedDirect, kind: z.literal('remoteManager') }),
   z.object({ ...savedDirect, kind: z.literal('remoteQueue'), queue: queueName }),
   z.object({ ...savedCcdt, kind: z.literal('remoteManager') }),
   z.object({ ...savedCcdt, kind: z.literal('remoteQueue'), queue: queueName }),
-]);
+]) satisfies z.ZodType<RecentConnection>;
 
 /** settings.json (SET-010). */
 export const SettingsFileSchema = z.object({
@@ -304,7 +309,8 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('changeChannel'), name: objectName, change: ChannelChangeSchema }),
   z.object({ id: z.number(), type: z.literal('changeListener'), name: objectName, change: ListenerChangeSchema }),
   z.object({ id: z.number(), type: z.literal('startDump'), jobId, request: dumpRequest({ path: z.string().min(1) }) }),
-  z.object({ id: z.number(), type: z.enum(['stepDump', 'stopDump']), jobId }),
+  z.object({ id: z.number(), type: z.literal('stepDump'), jobId }),
+  z.object({ id: z.number(), type: z.literal('stopDump'), jobId }),
   z.object({ id: z.number(), type: z.literal('disconnect') }),
 ]);
 export type WorkerRequest = z.infer<typeof WorkerRequestSchema>;

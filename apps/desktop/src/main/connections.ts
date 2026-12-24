@@ -3,6 +3,7 @@ import { dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { describeConnection, documentTitle, filterId, NO_FILTER } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
+import type { WorkerValues } from '../shared/ipc-contract.ts';
 import type { ConnectionFile, ConnectRequest, ObjectKind, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
 import type { AppSettings } from './app-settings.ts';
 import type { AppWindow } from './main-window.ts';
@@ -12,7 +13,7 @@ import { done, fail } from './result.ts';
 import type { SecretStore } from './secrets.ts';
 import type { SettingsStore } from './settings-store.ts';
 import type { Trust } from './trust.ts';
-import { MqWorker, type RequestBody } from './workers.ts';
+import { MqWorker, type RequestBody, type RequestType } from './workers.ts';
 
 interface OpenDocument {
   doc: QueueManagerDocument;
@@ -108,7 +109,7 @@ export function createConnections(needs: {
     }
     const toSave = secretsToSave(params, remember);
     const origin = { params: withoutPassword(params), filter };
-    const info = result.value as QueueManagerInfo;
+    const info = result.value;
     if (request.target === 'queueManager') settings.rememberConnection(origin, toSave);
 
     // CON-014: the same connection and filter activates the existing document.
@@ -130,11 +131,11 @@ export function createConnections(needs: {
     return askWorker(connectionId, { type: 'list', kind, filter });
   }
 
-  /** Passes a request on to the worker of a connection. `T` is what the worker returns for it. */
-  async function askWorker<T>(connectionId: string, body: RequestBody): Promise<Result<T>> {
+  /** Passes a request on to the worker of a connection. */
+  async function askWorker<T extends RequestType>(connectionId: string, body: RequestBody<T>): Promise<Result<WorkerValues[T]>> {
     const open = documents.get(connectionId);
     if (!open) return fail('This queue manager is not connected');
-    return (await open.worker.request(body)) as Result<T>;
+    return open.worker.request(body);
   }
 
   function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {

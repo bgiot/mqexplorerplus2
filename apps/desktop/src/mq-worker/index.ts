@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 import type { MqError, QueueManagerConnection } from '@mqx/mq-core';
 import { createLoad, createUnload, type DumpJob } from './dump-jobs.ts';
 import { decodeTextFile } from '../shared/text-file.ts';
+import type { WorkerValues } from '../shared/ipc-contract.ts';
 import { WorkerRequestSchema, type WorkerReply, type WorkerRequest } from '../shared/schemas.ts';
 import type * as MqIbmModule from '@mqx/mq-ibm';
 
@@ -79,79 +80,79 @@ async function putFile({ path, request: { asText, ...request } }: Extract<Worker
   return connected().putMessages(asText ? { ...request, texts: [decodeTextFile(data)] } : { ...request, texts: [], data });
 }
 
-async function handle(request: WorkerRequest): Promise<unknown> {
-  switch (request.type) {
-    case 'connect': {
-      const mq = await loadMq();
-      if (connection) throw plainError('This worker is already connected');
-      connection = await mq.IbmQueueManagerConnection.connect(request.params, { avoidPcf: request.avoidPcf });
-      return connection.info;
-    }
-    case 'list': {
-      if (request.kind === 'queues') return connected().listQueueNames(request.filter);
-      if (request.kind === 'channels') return connected().listChannelNames(request.filter);
-      return connected().listListenerNames(request.filter);
-    }
-    case 'describe': {
-      if (request.kind === 'queues') return connected().describeQueues(request.names);
-      if (request.kind === 'channels') return connected().describeChannels(request.names);
-      return connected().describeListeners(request.names);
-    }
-    case 'startBrowse':
-      return connected().startBrowse(request.request);
-    case 'browseNext':
-      return connected().browseNext(request.browseId, request.max);
-    case 'stopBrowse':
-      await connected().stopBrowse(request.browseId);
-      return null;
-    case 'readMessage':
-      return connected().readMessage(request.queue, request.key, request.maxBytes);
-    case 'readProperties':
-      return connected().readProperties(request.queue, request.key);
-    case 'readBodies':
-      return connected().readBodies(request.queue, request.keys);
-    case 'matchBodies':
-      return connected().matchBodies(request.queue, request.keys, request.criterion);
-    case 'putMessages':
-      return connected().putMessages(request.request);
-    case 'putFile':
-      return putFile(request);
-    case 'deleteMessages':
-      return connected().deleteMessages(request.queue, request.keys);
-    case 'forwardMessages':
-      return connected().forwardMessages(request.queue, request.keys, request.destination, request.copy);
-    case 'changeQueue':
-      await connected().changeQueue(request.name, request.change);
-      return null;
-    case 'emptyQueue':
-      return connected().emptyQueue(request.name);
-    case 'changeChannel':
-      await connected().changeChannel(request.name, request.change);
-      return null;
-    case 'changeListener':
-      await connected().changeListener(request.name, request.change);
-      return null;
-    case 'startDump':
-      dumpJobs.set(request.jobId, await createDump(request));
-      return null;
-    case 'stepDump': {
-      const progress = dumpJob(request.jobId).step();
-      if (progress.end) dumpJobs.delete(request.jobId);
-      return progress;
-    }
-    case 'stopDump': {
-      const progress = dumpJob(request.jobId).stop();
-      dumpJobs.delete(request.jobId);
-      return progress;
-    }
-    case 'disconnect': {
-      for (const job of dumpJobs.values()) job.stop();
-      dumpJobs.clear();
-      await connection?.disconnect();
-      connection = undefined;
-      return null;
-    }
-  }
+type Handlers = { [T in WorkerRequest['type']]: (request: Extract<WorkerRequest, { type: T }>) => Promise<WorkerValues[T]> };
+
+const handlers: Handlers = {
+  connect: async ({ params, avoidPcf }) => {
+    const mq = await loadMq();
+    if (connection) throw plainError('This worker is already connected');
+    connection = await mq.IbmQueueManagerConnection.connect(params, { avoidPcf });
+    return connection.info;
+  },
+  list: async ({ kind, filter }) => {
+    if (kind === 'queues') return connected().listQueueNames(filter);
+    if (kind === 'channels') return connected().listChannelNames(filter);
+    return connected().listListenerNames(filter);
+  },
+  describe: async ({ kind, names }) => {
+    if (kind === 'queues') return connected().describeQueues(names);
+    if (kind === 'channels') return connected().describeChannels(names);
+    return connected().describeListeners(names);
+  },
+  startBrowse: async ({ request }) => connected().startBrowse(request),
+  browseNext: async ({ browseId, max }) => connected().browseNext(browseId, max),
+  stopBrowse: async ({ browseId }) => {
+    await connected().stopBrowse(browseId);
+    return null;
+  },
+  readMessage: async ({ queue, key, maxBytes }) => connected().readMessage(queue, key, maxBytes),
+  readProperties: async ({ queue, key }) => connected().readProperties(queue, key),
+  readBodies: async ({ queue, keys }) => connected().readBodies(queue, keys),
+  matchBodies: async ({ queue, keys, criterion }) => connected().matchBodies(queue, keys, criterion),
+  putMessages: async ({ request }) => connected().putMessages(request),
+  putFile,
+  deleteMessages: async ({ queue, keys }) => connected().deleteMessages(queue, keys),
+  forwardMessages: async ({ queue, keys, destination, copy }) => connected().forwardMessages(queue, keys, destination, copy),
+  changeQueue: async ({ name, change }) => {
+    await connected().changeQueue(name, change);
+    return null;
+  },
+  emptyQueue: async ({ name }) => connected().emptyQueue(name),
+  changeChannel: async ({ name, change }) => {
+    await connected().changeChannel(name, change);
+    return null;
+  },
+  changeListener: async ({ name, change }) => {
+    await connected().changeListener(name, change);
+    return null;
+  },
+  startDump: async (request) => {
+    dumpJobs.set(request.jobId, await createDump(request));
+    return null;
+  },
+  stepDump: async ({ jobId }) => {
+    const progress = dumpJob(jobId).step();
+    if (progress.end) dumpJobs.delete(jobId);
+    return progress;
+  },
+  stopDump: async ({ jobId }) => {
+    const progress = dumpJob(jobId).stop();
+    dumpJobs.delete(jobId);
+    return progress;
+  },
+  disconnect: async () => {
+    for (const job of dumpJobs.values()) job.stop();
+    dumpJobs.clear();
+    await connection?.disconnect();
+    connection = undefined;
+    return null;
+  },
+};
+
+/** Always a promise: the handlers are async, so what they throw is a rejection. */
+function handle<T extends WorkerRequest['type']>(request: Extract<WorkerRequest, { type: T }>): Promise<WorkerValues[T]> {
+  const handler = handlers[request.type as T];
+  return handler(request);
 }
 
 parentPort.on('message', (event: Electron.MessageEvent) => {

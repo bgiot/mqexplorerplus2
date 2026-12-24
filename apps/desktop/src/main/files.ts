@@ -10,7 +10,7 @@ import type { MessageSummary } from '@mqx/mq-core';
 import { formatDefinition, readDefinition } from '@mqx/parser';
 import { MAX_MESSAGE_BYTES, MAX_PARSER_CHARS } from '../shared/schemas.ts';
 import { decodeTextFile, isSurelyText, splitLines } from '../shared/text-file.ts';
-import type { DumpFile, DumpRequest, ExportProgress, MessageBody, ParserFile, PutFile, PutFileRequest, Result, TextFile } from '../shared/types.ts';
+import type { DumpFile, DumpRequest, ExportProgress, ParserFile, PutFile, PutFileRequest, Result, TextFile } from '../shared/types.ts';
 import type { Connections } from './connections.ts';
 import { csvHeader, csvRow } from './csv.ts';
 import { CsvExports } from './exports.ts';
@@ -131,7 +131,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     const file = dumpFiles.get(fileId);
     if (!file || file.use !== (request.type === 'unload' ? 'write' : 'read')) return fail('Choose the dump file first');
     const jobId = randomUUID();
-    const started = await connections.ask<null>(connectionId, { type: 'startDump', jobId, request: { ...request, path: file.path } });
+    const started = await connections.ask(connectionId, { type: 'startDump', jobId, request: { ...request, path: file.path } });
     return started.ok ? { ok: true, value: jobId } : started;
   }
 
@@ -197,7 +197,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     while (done < messages.length) {
       // The worker answers with as many bodies as fit in one answer.
       const keys = messages.slice(done).map(({ msgId, correlId }) => ({ msgId, correlId }));
-      const read = await connections.ask<(MessageBody | null)[]>(connectionId, { type: 'readBodies', queue, keys });
+      const read = await connections.ask(connectionId, { type: 'readBodies', queue, keys });
       if (!read.ok) return read;
       try {
         for (const body of read.value) {
@@ -241,7 +241,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
 
   function putFile(connectionId: string, fileId: string, request: PutFileRequest): Promise<Result<number>> {
     const path = putFiles.get(fileId);
-    return path === undefined ? Promise.resolve(fail('Choose the file first')) : connections.ask<number>(connectionId, { type: 'putFile', path, request });
+    return path === undefined ? Promise.resolve(fail('Choose the file first')) : connections.ask(connectionId, { type: 'putFile', path, request });
   }
 
   /** The page that chose the files is gone. */
