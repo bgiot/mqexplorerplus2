@@ -84,6 +84,23 @@ describe.runIf(host)('browsing', () => {
     expect(part?.data.byteLength).toBe(100);
   });
 
+  it('finds bytes in IDs and in bodies, and reads the other fields (MSG-011, MSG-028)', async () => {
+    const mark = Buffer.from(marker.replaceAll('-', '').slice(0, 16), 'hex');
+    const correlId = Buffer.concat([Buffer.alloc(8, 1), mark, Buffer.alloc(8, 2)]);
+    const id = send(Buffer.concat([Buffer.alloc(150_000, 0x40), mark]), { CorrelId: correlId, Format: MQC.MQFMT_NONE, Persistence: 1, MsgType: MQC.MQMT_REPLY, ReplyToQ: 'SOME.QUEUE', Feedback: 2051 }).toString('hex');
+    const digits = mark.toString('hex');
+    for (const where of ['correlId', 'data'] as const) {
+      const { messages } = await browseAll({ queue, criteria: { hex: { in: where, digits } } });
+      expect(messages.map((m) => m.msgId)).toEqual([id]);
+      expect(messages[0]).toMatchObject({ persistent: true, msgType: 2, replyToQueue: 'SOME.QUEUE', feedback: 'MQRC_PUT_INHIBITED', backoutCount: 0, userId: expect.any(String), putApplType: expect.stringMatching(/^MQAT_/u) });
+      expect(messages[0]?.expiry).toBeGreaterThan(0);
+    }
+    expect((await browseAll({ queue, criteria: { hex: { in: 'groupId', digits } } })).messages).toEqual([]);
+    const key = { msgId: id, correlId: correlId.toString('hex') };
+    expect(await qm.matchBodies(queue, [key, { ...key, correlId: 'ff'.repeat(24) }], { hex: digits })).toEqual([true, null]);
+    expect(await qm.matchBodies(queue, [key], { hex: `${digits}00` })).toEqual([false]);
+  });
+
   it('decodes EBCDIC and UTF-16, and never excludes messages without text', async () => {
     const from = Date.now() - 5000;
     const ids = [

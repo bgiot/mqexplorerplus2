@@ -5,7 +5,7 @@ import type { MqError } from '../shared/types.ts';
 
 const CHUNK_SIZE = 100;
 
-export type MessageSource = Pick<MqxApi, 'startBrowse' | 'browseNext' | 'stopBrowse' | 'describeObjects' | 'matchTexts'>;
+export type MessageSource = Pick<MqxApi, 'startBrowse' | 'browseNext' | 'stopBrowse' | 'describeObjects' | 'matchBodies'>;
 
 export interface MessageListState {
   rows: readonly MessageSummary[];
@@ -87,14 +87,16 @@ export class MessageList {
 
   /**
    * MSG-023: applies the criteria to the messages already loaded. Only their summaries are here (ARC-033), so for a
-   * text criterion the worker reads just these messages again; one that is gone is judged by its preview.
+   * criterion about their bodies the worker reads just these messages again. One that is gone is judged by its
+   * preview for a text, and does not match bytes.
    */
   async searchLoaded(criteria: MessageCriteria): Promise<void> {
     const run = ++this.run;
     const all = this.all ?? this.state.rows;
     let rows = all.filter((m) => matchesMqmd(m, criteria));
-    const { text } = criteria;
-    if (text) {
+    const { text, hex } = criteria;
+    const criterion = hex?.in === 'data' ? { hex: hex.digits } : text ? { text } : undefined;
+    if (criterion) {
       const expression = compileTextCriterion(text);
       const candidates = rows;
       const matching: MessageSummary[] = [];
@@ -103,7 +105,7 @@ export class MessageList {
         this.set({ filtering: { done, total: candidates.length }, error: undefined });
         const chunk = candidates.slice(done, done + CHUNK_SIZE);
         const keys = chunk.map(({ msgId, correlId }) => ({ msgId, correlId }));
-        const result = await this.source.matchTexts(this.connectionId, this.queue, keys, text);
+        const result = await this.source.matchBodies(this.connectionId, this.queue, keys, criterion);
         if (run !== this.run) return;
         if (!result.ok) {
           this.set({ filtering: undefined, error: result.error });
@@ -111,7 +113,7 @@ export class MessageList {
         }
         for (const [i, matches] of result.value.entries()) {
           const message = chunk[i];
-          if (message && (matches ?? (message.preview === undefined || expression?.test(message.preview)))) matching.push(message);
+          if (message && (matches ?? (text !== undefined && (message.preview === undefined || expression?.test(message.preview))))) matching.push(message);
         }
         done += result.value.length;
       }

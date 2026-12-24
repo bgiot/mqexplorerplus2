@@ -1,7 +1,7 @@
 import { compileTextCriterion, type MessageSummary } from '@mqx/mq-core';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MessageBody, MqError } from '../shared/types.ts';
-import { ErrorText } from './common.tsx';
+import { CopyButton, ErrorText } from './common.tsx';
 import { ParserTab, type QueueParserState } from './ParserTab.tsx';
 import { HexView } from './HexView.tsx';
 import { PropertiesView } from './PropertiesView.tsx';
@@ -110,18 +110,8 @@ function Structure({ text, parse, name }: { text: string; parse: (text: string) 
 
 function RawView({ text, initialFind }: { text: string; initialFind: string }) {
   const [find, setFind] = useState(initialFind);
-  const [copied, setCopied] = useState<string | undefined>();
   const shown = text.length > MAX_SHOWN_TEXT ? text.slice(0, MAX_SHOWN_TEXT) : text;
   const { content, matches, invalid } = useMemo(() => highlight(shown, find), [shown, find]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text.replaceAll('\0', ''));
-      setCopied('Copied');
-    } catch {
-      setCopied('Copying failed');
-    }
-  }
 
   return (
     <>
@@ -132,10 +122,7 @@ function RawView({ text, initialFind }: { text: string; initialFind: string }) {
         ) : (
           find && <span className="muted">{matches >= MAX_MATCHES ? `${MAX_MATCHES} or more` : matches} found</span>
         )}
-        <button onClick={() => void copy()}>Copy raw data</button>
-        <span className="muted" role="status">
-          {copied}
-        </span>
+        <CopyButton label="Copy raw data" text={() => text.replaceAll('\0', '')} />
         {shown !== text && <span className="muted">Long text: the start is shown, copying takes all of it.</span>}
       </div>
       <pre className="raw" tabIndex={0}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileTextCriterion, isPropertyValue, matchesMqmd, parsePutTime, previewText, PROPERTY_NAME } from './index.ts';
+import { compileTextCriterion, containsBytes, errorDetails, isPropertyValue, matchesMqmd, parsePutTime, previewText, PROPERTY_NAME, readHexCriterion } from './index.ts';
 
 describe('parsePutTime', () => {
   it('reads the GMT date and time of the MQMD', () => {
@@ -24,6 +24,33 @@ describe('message criteria (MSG-024)', () => {
     expect(compileTextCriterion('')).toBeUndefined();
     expect(() => compileTextCriterion('(')).toThrow(SyntaxError);
   });
+});
+
+describe('hex criterion (MSG-028)', () => {
+  it('reads whole bytes, with or without spaces', () => {
+    expect(readHexCriterion(' D4 e2\t00')).toBe('d4e200');
+    for (const wrong of ['', ' ', 'D', 'D4E', 'xy', '0xD4']) expect(readHexCriterion(wrong)).toBeUndefined();
+  });
+  it('does not match across half bytes', () => {
+    expect(containsBytes('0a1b2c', '1b2c')).toBe(true);
+    expect(containsBytes('0a1b2c', 'a1b2')).toBe(false);
+    expect(containsBytes('a1b0a1b0', '1b')).toBe(false);
+    expect(containsBytes('ab1bab', '1b')).toBe(true);
+    expect(containsBytes('01100110', '10')).toBe(true); // first at half a byte, then at a whole one
+  });
+  it('looks in one ID, and leaves the body to the worker', () => {
+    const m = { priority: 1, putTime: 1000, msgId: '00aa', correlId: '00bb', groupId: '00cc' };
+    expect(matchesMqmd(m, { hex: { in: 'correlId', digits: 'bb' } })).toBe(true);
+    expect(matchesMqmd(m, { hex: { in: 'msgId', digits: 'bb' } })).toBe(false);
+    expect(matchesMqmd(m, { hex: { in: 'groupId', digits: 'cc' }, priority: 2 })).toBe(false);
+    expect(matchesMqmd(m, { hex: { in: 'data', digits: 'ff' } })).toBe(true);
+  });
+});
+
+it('gives all details of an error (UI-033)', () => {
+  const error = { message: 'Cannot put', completionCode: 2, reasonCode: 2051, reasonName: 'MQRC_PUT_INHIBITED', details: { Queue: 'Q' } };
+  expect(errorDetails(error)).toBe('Cannot put: MQRC_PUT_INHIBITED (2051)\nCompletion code: 2\nQueue: Q');
+  expect(errorDetails({ message: 'No', details: {} })).toBe('No');
 });
 
 it('previews text on one line', () => {

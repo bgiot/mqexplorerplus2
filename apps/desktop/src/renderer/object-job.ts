@@ -15,15 +15,18 @@ export interface JobState {
   notice?: string | undefined;
   /** What a job has to tell that went well. */
   result?: string | undefined;
+  /** The file it wrote, to show in its folder. */
+  fileId?: string | undefined;
 }
 
 export interface TaskEnd {
   error?: MqError | undefined;
   notice?: string | undefined;
   result?: string | undefined;
+  fileId?: string | undefined;
 }
 
-const NOTHING_TO_TELL = { errors: [], notice: undefined, result: undefined };
+const NOTHING_TO_TELL = { errors: [], notice: undefined, result: undefined, fileId: undefined };
 
 export interface JobControl {
   /** Extra text next to the progress, for a step that takes long. */

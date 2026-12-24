@@ -58,7 +58,7 @@ async function createDump({ jobId, request }: Extract<WorkerRequest, { type: 'st
     return createLoad({ path, session, options: request.options, toError: failed });
   }
   const { remove, convert } = request.options;
-  const session = await qm.openUnload({ queue, keys: request.keys, remove, transaction, convert });
+  const session = await qm.openUnload({ queue, keys: request.keys, filter: request.filter, remove, transaction, convert });
   return createUnload({ session, path, id: jobId, queueManager: qm.info.name, queue, options: request.options, toError: failed });
 }
 
@@ -110,8 +110,8 @@ async function handle(request: WorkerRequest): Promise<unknown> {
       return connected().readProperties(request.queue, request.key);
     case 'readBodies':
       return connected().readBodies(request.queue, request.keys);
-    case 'matchTexts':
-      return connected().matchTexts(request.queue, request.keys, request.text);
+    case 'matchBodies':
+      return connected().matchBodies(request.queue, request.keys, request.criterion);
     case 'putMessages':
       return connected().putMessages(request.request);
     case 'putFile':

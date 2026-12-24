@@ -87,10 +87,12 @@ const validExpression = (text: string): boolean => {
     return false;
   }
 };
+const hexBytes = z.string().max(2000).regex(/^(?:[\da-f]{2})+$/u);
 const BrowseRequestSchema = z.object({
   queue: queueName,
   criteria: z.object({
     text: z.string().max(1000).refine(validExpression, 'Invalid regular expression').optional(),
+    hex: z.object({ in: z.enum(['msgId', 'correlId', 'groupId', 'data']), digits: hexBytes }).optional(),
     priority: z.number().int().min(0).max(9).optional(),
     from: z.number().optional(),
     before: z.number().optional(),
@@ -108,6 +110,7 @@ export const MAX_KEYS = 200;
 const messageKeys = z.array(z.object(messageKey)).min(1);
 const someKeys = messageKeys.max(MAX_KEYS);
 const expression = z.string().min(1).max(1000).refine(validExpression, 'Invalid regular expression');
+const bodyCriterion = z.union([z.strictObject({ text: expression }), z.strictObject({ hex: hexBytes })]);
 const copyKeys = z.array(z.object({ ...messageKey, nth: z.number().int().nonnegative().optional() })).min(1).max(MAX_KEYS);
 const putOptions = {
   queue: queueName,
@@ -129,7 +132,7 @@ const PutRequestSchema = z.object({ ...putOptions, texts: z.array(z.string().max
 const PutFileRequestSchema = z.object({ ...putOptions, asText: z.boolean() });
 const onConnection = { connectionId: ConnectionIdSchema };
 export const OpenedQueueSchema = z.object({ ...onConnection, queue: queueName });
-export const MatchTextsSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, text: expression });
+export const MatchBodiesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, criterion: bodyCriterion });
 export const PutMessagesSchema = z.object({ ...onConnection, request: PutRequestSchema });
 export const PutFileSchema = z.object({ ...onConnection, fileId: z.uuid(), request: PutFileRequestSchema });
 export const DeleteMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys });
@@ -186,6 +189,7 @@ const idCcsid = z
   .refine((n) => EBCDIC_CCSIDS.includes(n), 'Not an EBCDIC CCSID')
   .optional();
 const MAX_INT = 2 ** 31 - 1;
+const UnloadFilterSchema = z.object({ correlId: messageId.optional(), groupId: messageId.optional() });
 const UnloadOptionsSchema = z.object({
   remove: z.boolean(),
   transactionSize,
@@ -201,10 +205,12 @@ const LoadOptionsSchema = z.object({ context: z.enum(['all', 'identity', 'defaul
 /** `file` is an id for the page and a path for the worker. */
 const dumpRequest = <F extends z.ZodRawShape>(file: F) =>
   z.discriminatedUnion('type', [
-    z.object({ type: z.literal('unload'), queue: queueName, keys: messageKeys.max(MAX_BROWSE_LIMIT).optional(), options: UnloadOptionsSchema, ...file }),
+    z.object({ type: z.literal('unload'), queue: queueName, keys: messageKeys.max(MAX_BROWSE_LIMIT).optional(), filter: UnloadFilterSchema.optional(), options: UnloadOptionsSchema, ...file }),
     z.object({ type: z.literal('load'), queue: queueName, options: LoadOptionsSchema, ...file }),
     z.object({ type: z.literal('check'), ...file }),
   ]);
+/** A dump file or an export. */
+export const ShowFileSchema = z.uuid();
 const jobId = z.string().uuid();
 export const ChooseDumpTargetSchema = z.object({ suggestedName: z.string().max(200) });
 export const StartDumpSchema = z.object({ ...onConnection, request: dumpRequest({ fileId: z.string().uuid() }) });
@@ -238,6 +244,7 @@ export const SettingsSchema: z.ZodType<Settings> = z
     avoidPcf: z.boolean().default(DEFAULT_SETTINGS.avoidPcf),
     mqClient: ClientChoiceSchema.default(DEFAULT_SETTINGS.mqClient),
     theme: ThemeSchema.default(DEFAULT_SETTINGS.theme),
+    messageColumns: z.array(z.string().max(40)).max(100).default(DEFAULT_SETTINGS.messageColumns),
   })
   .refine((s) => Object.keys(validateSettings(s)).length === 0, 'Invalid settings');
 
@@ -287,7 +294,7 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('readMessage'), queue: queueName, key: z.object(messageKey), maxBytes }),
   z.object({ id: z.number(), type: z.literal('readProperties'), queue: queueName, key: z.object(messageKey) }),
   z.object({ id: z.number(), type: z.literal('readBodies'), queue: queueName, keys: someKeys }),
-  z.object({ id: z.number(), type: z.literal('matchTexts'), queue: queueName, keys: someKeys, text: expression }),
+  z.object({ id: z.number(), type: z.literal('matchBodies'), queue: queueName, keys: someKeys, criterion: bodyCriterion }),
   z.object({ id: z.number(), type: z.literal('putMessages'), request: PutRequestSchema }),
   z.object({ id: z.number(), type: z.literal('putFile'), path: z.string().min(1), request: PutFileRequestSchema }),
   z.object({ id: z.number(), type: z.literal('deleteMessages'), queue: queueName, keys: someKeys }),

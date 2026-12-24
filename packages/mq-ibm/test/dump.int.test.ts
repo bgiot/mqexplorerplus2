@@ -160,6 +160,34 @@ describe.runIf(host)('unload and load', () => {
     expect(await qm.deleteMessages(target, keys)).toBe(3);
   });
 
+  it('reads and removes only messages with a correlation or group ID (DMP-033)', async () => {
+    const [one, two] = [newId(), newId()];
+    const group = randomBytes(24).toString('hex');
+    const inGroup = (correlId: string, n: number): RawMessage => ({
+      md: { correlId: new Uint8Array(Buffer.from(correlId, 'hex')), groupId: new Uint8Array(Buffer.from(group, 'hex')), msgSeqNumber: n, msgFlags: 8 },
+      body: bytes(`group ${n}`, 7),
+    });
+    await load(source, [inGroup(one, 1), inGroup(two, 2)]);
+    await qm.putMessages({ queue: source, texts: ['alone'], priority: 4, ccsid: 819, correlId: one });
+    const read = async (filter: { correlId?: string; groupId?: string }, remove = false) => {
+      const session = await qm.openUnload({ queue: source, filter, remove, transaction: false });
+      const found: string[] = [];
+      for (let m = session.read(); m; m = session.read()) {
+        found.push(text(m.body));
+        if (remove) expect(session.remove()).toBe(true);
+      }
+      session.close();
+      return found.sort();
+    };
+    expect(await read({ correlId: one })).toEqual(['alone', 'group 1']);
+    expect(await read({ groupId: group })).toEqual(['group 1', 'group 2']);
+    expect(await read({ correlId: two, groupId: group })).toEqual(['group 2']);
+    expect(await read({ correlId: newId() })).toEqual([]);
+    expect(await read({ groupId: group }, true)).toEqual(['group 1', 'group 2']);
+    expect((await mine(source, one)).map((m) => m.preview)).toEqual(['alone']);
+    expect(await qm.deleteMessages(source, await mine(source, one))).toBe(1);
+  });
+
   it('converts text, tells when it cannot, and goes on', async () => {
     const correlId = newId();
     const long = 'é'.repeat(60_000); // grows from 60 000 to 120 000 bytes

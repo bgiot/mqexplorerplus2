@@ -7,6 +7,7 @@ import type {
   BrowseRequest,
   ConnectionParams,
   LoadContext,
+  UnloadFilter,
   MessageBody,
   MessageKey,
   MessageProperties,
@@ -68,6 +69,8 @@ export interface Settings {
   avoidPcf: boolean;
   mqClient: ClientChoice;
   theme: ThemeSetting;
+  /** Keys of the columns shown in message lists, next to `#` (MSG-011). */
+  messageColumns: string[];
 }
 
 interface RecentBase {
@@ -218,7 +221,7 @@ export interface LoadOptions {
 }
 
 export type DumpRequest =
-  | { type: 'unload'; queue: string; fileId: string; keys?: MessageKey[] | undefined; options: UnloadOptions }
+  | { type: 'unload'; queue: string; fileId: string; keys?: MessageKey[] | undefined; filter?: UnloadFilter | undefined; options: UnloadOptions }
   | { type: 'load'; queue: string; fileId: string; options: LoadOptions }
   | { type: 'check'; fileId: string };
 

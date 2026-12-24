@@ -104,7 +104,8 @@ In these lists, and in the list of messages, you can use the keyboard after a cl
   time zone of the queue manager. Both are empty for an inactive channel.
 - For queues named `SYSTEM.…`, actions that destroy messages ask you to type the name.
 
-Long actions show their progress and can be cancelled. Drag a tab to move it; *Start* always stays first. Right-click a
+Long actions show their progress and can be cancelled. **Copy details** next to an error copies all that is known about it, for a
+problem report: it can have names of queue managers and users, but no passwords. **Open folder** shows a file that was just written. Drag a tab to move it; *Start* always stays first. Right-click a
 tab to move it, or to close it or the others.
 
 ## Messages
@@ -113,8 +114,10 @@ Browsing never removes messages.
 
 - Fill in the criteria at the top of the search panel: a text (a regular expression), a priority and the put dates.
   **Clear** empties them. Messages that are not text always pass the text criterion.
+- **Search in** also finds bytes, typed in hexadecimal such as `D4 E2`: in the data, or in the message, correlation or group ID.
 - **Search from top** (F5, on macOS also ⌘R) reads the first messages, as many as the number next to it says. **Continue** reads that many more.
 - **Search loaded** looks only through the messages already listed; **Show all loaded** lists them all again.
+- **Columns…** chooses the columns of all message lists, for example persistence, expiry, user ID or reply-to queue.
 - The limit counts every message read, matching or not.
 - Below the list, the message shows as Raw, Hex, XML, Json or Parser. *Properties* shows its message properties and all fields of its message descriptor (MQMD). In the footer, choose Windows or EBCDIC for hex data and IDs.
 - Delete messages, forward them to another queue of the same queue manager, or export them to CSV.
@@ -143,7 +146,7 @@ They count for every message you put until you close the window.
 A dump (`.qdump`) holds messages with their descriptors, as MQ Explorer Plus 1 and IBM's `qload` write them.
 
 - **Unload** copies the selected messages to a file, or the whole queue when none is selected. *Only selected messages*
-  changes that. It leaves them in the queue unless you turn off *Leave messages in the queue*.
+  changes that. *Correlation ID* and *Group ID* take only the messages with that ID. It leaves them in the queue unless you turn off *Leave messages in the queue*.
 - **Load** checks the file, then puts its messages in a queue. *Set all* keeps the original user and time, and needs that
   authority on the queue.
 

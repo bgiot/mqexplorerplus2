@@ -11,7 +11,25 @@ export interface MessagePosition extends MessageKey {
   index: number;
 }
 
-export interface MessageSummary extends MessagePosition {
+/** More fields of the MQMD, for the column chooser (MSG-011). What says nothing is left out. */
+export interface MessageExtras {
+  persistent: boolean;
+  /** Tenths of a second left; -1: never. */
+  expiry: number;
+  backoutCount: number;
+  replyToQueue: string;
+  replyToQueueManager: string;
+  userId: string;
+  putApplName: string;
+  /** Names of the MQ constants, or a number. */
+  putApplType: string;
+  feedback: string;
+  report: string;
+  /** MQMT_* */
+  msgType: number;
+}
+
+export interface MessageSummary extends MessagePosition, Partial<MessageExtras> {
   groupId: string;
   /** Milliseconds since 1970 (UTC); absent when the MQMD has no valid put date. */
   putTime?: number;
@@ -26,10 +44,21 @@ export interface MessageSummary extends MessagePosition {
   preview?: string;
 }
 
+/** Bytes to find in an ID or in the body (MSG-028). */
+export interface HexCriterion {
+  in: 'msgId' | 'correlId' | 'groupId' | 'data';
+  /** Hexadecimal digits in pairs, lower case. */
+  digits: string;
+}
+
+/** What can only be checked with the whole message. */
+export type BodyCriterion = { text: string } | { hex: string };
+
 /** Search criteria, combined with AND (MSG-024). */
 export interface MessageCriteria {
   /** Regular expression, case-insensitive. Messages without text always pass. */
   text?: string | undefined;
+  hex?: HexCriterion | undefined;
   priority?: number | undefined;
   /** Put at or after, milliseconds since 1970. */
   from?: number | undefined;
@@ -159,8 +188,22 @@ export function compileTextCriterion(text: string | undefined): RegExp | undefin
   return text ? new RegExp(text, 'i') : undefined;
 }
 
-/** The criteria that need no message text. An unknown put time never excludes a message. */
-export function matchesMqmd(message: Pick<MessageSummary, 'priority' | 'putTime'>, c: MessageCriteria): boolean {
+/** The digits of a hex criterion, typed with or without spaces; undefined when they are not whole bytes. */
+export function readHexCriterion(text: string): string | undefined {
+  const digits = text.replaceAll(/\s/gu, '').toLowerCase();
+  return /^(?:[\da-f]{2})+$/u.test(digits) ? digits : undefined;
+}
+
+/** Whether these bytes are in the others. Both in hexadecimal, lower case: half a byte is not a match. */
+export function containsBytes(hex: string, digits: string): boolean {
+  let at = hex.indexOf(digits);
+  while (at % 2 === 1) at = hex.indexOf(digits, at + 1);
+  return at !== -1;
+}
+
+/** The criteria that need no message body. An unknown put time never excludes a message. */
+export function matchesMqmd(message: Pick<MessageSummary, 'priority' | 'putTime'> & Partial<Pick<MessageSummary, 'msgId' | 'correlId' | 'groupId'>>, c: MessageCriteria): boolean {
+  if (c.hex && c.hex.in !== 'data' && !containsBytes(message[c.hex.in] ?? '', c.hex.digits)) return false;
   if (c.priority !== undefined && message.priority !== c.priority) return false;
   if (message.putTime === undefined) return true;
   return (c.from === undefined || message.putTime >= c.from) && (c.before === undefined || message.putTime < c.before);

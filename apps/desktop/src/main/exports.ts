@@ -36,14 +36,18 @@ export class CsvExports {
     await e.file.write(text);
   }
 
-  /** Puts the file in place, or removes what was written. */
-  async finish(exportId: string, save: boolean): Promise<void> {
+  /** Puts the file in place, or removes what was written. Returns the path of a file that was saved. */
+  async finish(exportId: string, save: boolean): Promise<string | undefined> {
     const e = this.open.get(exportId);
-    if (!e) return;
+    if (!e) return undefined;
     this.open.delete(exportId);
     await e.file.close();
-    if (save) await rename(e.part, e.path);
-    else await rm(e.part, { force: true });
+    if (!save) {
+      await rm(e.part, { force: true });
+      return undefined;
+    }
+    await rename(e.part, e.path);
+    return e.path;
   }
 
   async abandonAll(): Promise<void> {

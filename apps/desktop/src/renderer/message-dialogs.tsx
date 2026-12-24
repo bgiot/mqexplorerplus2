@@ -1,7 +1,7 @@
 /** Dialogs of the message list actions (spec 05 §5). The export stays open until the file is there. */
 import type { MessageSummary, MqError } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
-import { ErrorText } from './common.tsx';
+import { ErrorText, OpenFolderButton } from './common.tsx';
 import { Dialog, Progress } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
@@ -71,7 +71,7 @@ export function ExportDialog(props: { connectionId: string; queue: string; title
   const { connectionId, queue, messages } = props;
   const job = useChunks(messages);
   const [includeHex, setIncludeHex] = useState(false);
-  const [result, setResult] = useState<string | undefined>();
+  const [result, setResult] = useState<{ text: string; fileId: string } | undefined>();
 
   async function run() {
     setResult(undefined);
@@ -91,7 +91,7 @@ export function ExportDialog(props: { connectionId: string; queue: string; title
     });
     const finished = await window.mqx.finishExport(exportId, complete);
     if (!finished.ok) job.fail(finished.error);
-    else if (complete) setResult(`File '${name}' generated.${gone > 0 ? ` ${gone} messages were no longer on the queue.` : ''}`);
+    else if (complete) setResult({ text: `File '${name}' generated.${gone > 0 ? ` ${gone} messages were no longer on the queue.` : ''}`, fileId: exportId });
   }
 
   const busy = job.progress !== undefined;
@@ -103,7 +103,12 @@ export function ExportDialog(props: { connectionId: string; queue: string; title
       <Check label="Include hex data" checked={includeHex} onChange={setIncludeHex} />
       {job.progress && <Progress title="Exporting messages…" {...job.progress} />}
       <ErrorText error={job.error} />
-      {result && <p role="status">{result}</p>}
+      {result && (
+        <div className="file-result">
+          <p role="status">{result.text}</p>
+          <OpenFolderButton fileId={result.fileId} />
+        </div>
+      )}
       <div className="dialog-buttons">
         <button type="button" onClick={() => (busy ? job.stop() : props.onClose())}>
           {result ? 'Close' : 'Cancel'}

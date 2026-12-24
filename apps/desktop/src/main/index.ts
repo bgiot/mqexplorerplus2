@@ -27,7 +27,7 @@ import {
   FinishExportSchema,
   ForwardMessagesSchema,
   ListObjectsRequestSchema,
-  MatchTextsSchema,
+  MatchBodiesSchema,
   MAX_PARSER_CHARS,
   OpenedQueueSchema,
   AppProgressSchema,
@@ -41,6 +41,7 @@ import {
   SaveParserSchema,
   SettingsSchema,
   StartBrowseSchema,
+  ShowFileSchema,
   StartDumpSchema,
   StartExportSchema,
   StopBrowseSchema,
@@ -638,9 +639,27 @@ async function exportMessages(exportId: string, connectionId: string, queue: str
   return { ok: true, value: { written: done - gone, gone } };
 }
 
+/** CSV files that were saved, by the id of their export. */
+const exportedFiles = new Map<string, string>();
+
+/** UI-035. The page only knows ids, so it cannot make the app show another file. */
+async function showFile(fileId: string): Promise<Result<null>> {
+  const dump = dumpFiles.get(fileId);
+  const path = exportedFiles.get(fileId) ?? (dump?.use === 'write' ? dump.path : undefined);
+  if (path === undefined) return fail('This file is not known');
+  try {
+    await stat(path);
+  } catch (e) {
+    return fileError(`${basename(path)} cannot be shown`, e);
+  }
+  shell.showItemInFolder(path);
+  return { ok: true, value: null };
+}
+
 async function finishExport(exportId: string, save: boolean): Promise<Result<null>> {
   try {
-    await csvExports.finish(exportId, save);
+    const path = await csvExports.finish(exportId, save);
+    if (path !== undefined) exportedFiles.set(exportId, path);
     return { ok: true, value: null };
   } catch (e) {
     return fileError('The file could not be saved', e);
@@ -782,6 +801,7 @@ function createMainWindow(): BrowserWindow {
     for (const { worker } of documents.values()) void worker.stop();
     documents.clear();
     dumpFiles.clear();
+    exportedFiles.clear();
     void csvExports.abandonAll();
   });
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
@@ -851,7 +871,7 @@ app.whenReady().then(() => {
   );
   handle(Channels.findQueues, ConnectionIdSchema, (id) => askWorker<string[]>(id, { type: 'list', kind: 'queues', filter: NO_FILTER }));
   handle(Channels.rememberQueue, OpenedQueueSchema, (r) => rememberQueue(r.connectionId, r.queue));
-  handle(Channels.matchTexts, MatchTextsSchema, ({ connectionId, ...r }) => askWorker<(boolean | null)[]>(connectionId, { type: 'matchTexts', ...r }));
+  handle(Channels.matchBodies, MatchBodiesSchema, ({ connectionId, ...r }) => askWorker<(boolean | null)[]>(connectionId, { type: 'matchBodies', ...r }));
   handle(Channels.putMessages, PutMessagesSchema, (r) => askWorker<number>(r.connectionId, { type: 'putMessages', request: r.request }));
   handle(Channels.deleteMessages, DeleteMessagesSchema, ({ connectionId, ...r }) => askWorker<number>(connectionId, { type: 'deleteMessages', ...r }));
   handle(Channels.putFile, PutFileSchema, ({ connectionId, fileId, request }) => {
@@ -873,6 +893,7 @@ app.whenReady().then(() => {
   handle(Channels.startDump, StartDumpSchema, (r) => startDump(r.connectionId, r.request));
   handle(Channels.stepDump, DumpJobSchema, (r) => askWorker<DumpProgress>(r.connectionId, { type: 'stepDump', jobId: r.jobId }));
   handle(Channels.stopDump, DumpJobSchema, (r) => askWorker<DumpProgress>(r.connectionId, { type: 'stopDump', jobId: r.jobId }));
+  handle(Channels.showFile, ShowFileSchema, showFile);
   handle(Channels.chooseParser, ChooseParserSchema, chooseParser);
   handle(Channels.getQueueParser, QueueParserRequestSchema, (r) => getQueueParser(r.connectionId, r.queue));
   handle(Channels.saveParser, SaveParserSchema, (r) => saveParser(r.suggestedName, r.text));

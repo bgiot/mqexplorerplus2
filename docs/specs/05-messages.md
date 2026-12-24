@@ -27,7 +27,7 @@ A **message list document** shows messages of one queue. It is opened from the q
 | Logical Seq # | MQMD `MsgSeqNumber` |
 
 - **MSG-010 [P]** Columns are sortable. Selection: All, None, Invert, just before Delete, Forward and Export.
-- **MSG-011 [N]** Additional MQMD columns available through a column chooser: Persistence, Expiry, Backout count, Reply-to queue / queue manager, User ID, Put application name/type, Message type, Feedback, Report.
+- **MSG-011 [N]** **Columns…** chooses the columns of all message lists; the choice is kept in the settings. Next to those above, which show by default, there are Message type, Persistent, Expiry (seconds left), Backout count, Reply-to queue, Reply-to queue manager, User ID, Put application, Put application type, Feedback and Report, the last three with the names of the MQ constants. `#` always shows. *Default* selects the columns above again. A list sorted by a column that is hidden goes back to queue order.
 
 ## 3. Browse and search
 
@@ -43,7 +43,7 @@ A **message list document** shows messages of one queue. It is opened from the q
 - **Layout [C]:** the criteria and the search buttons are together in a panel above the list: the criteria first, each with its label above it, then the search buttons, the note about messages without text (when searching for text) and Clear. The selection and action buttons are below the panel, next to the list.
 - **MSG-026 [P]** Progress during browse shows "Browsing messages… [n]" and can be cancelled (UI-030). The total is the queue depth or the limit, whichever is lower; it is not known for Continue. Before each browse the queue details (depth, get/put) are refreshed.
 - **MSG-027 [C]** The text criterion is evaluated in the MQ worker on the decoded text so that only matches and summaries cross IPC (ARC-033).
-- **MSG-028 [N]** Optional search on hex bytes (`MsgId`, `CorrelId`, body contains hex sequence).
+- **MSG-028 [N]** **Search in** says what the text field is about: the text (MSG-024), or bytes in the data, the message ID, the correlation ID or the group ID. Bytes are typed in hexadecimal, with or without spaces, and match anywhere, but only from a whole byte. For data, the worker looks at the whole body of every message, whatever its format. A search in the loaded messages works the same; a message that is no longer on the queue then does not match bytes in the data.
 - **MSG-029 [C]** v1 shows a "Multi-Thread" toggle (setting `browseMultiThread`) that the browse code does not use. v2 does not have it.
 
 - **MSG-019 [C]** Browsing leaves out message properties (`MQGMO_NO_PROPERTIES`), so body, length and format are those the application put, whatever the queue's `PROPCTL`. The Properties tab (MSG-036) asks for them.

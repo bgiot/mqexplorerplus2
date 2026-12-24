@@ -214,9 +214,9 @@ export function Choice<T extends string>(props: { label: string; hideLabel?: boo
   );
 }
 
-export function Check(props: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+export function Check(props: { label: string; title?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="filter check">
+    <label className="filter check" title={props.title}>
       <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
       {props.label}
     </label>
