@@ -4,6 +4,7 @@
  */
 import { app, utilityProcess, type UtilityProcess } from 'electron';
 import type { MqError } from '@mqx/mq-core';
+import type { WorkerValues } from '../shared/ipc-contract.ts';
 import { WorkerReplySchema, type WorkerRequest } from '../shared/schemas.ts';
 import type { Result } from '../shared/types.ts';
 
@@ -11,7 +12,7 @@ import type { Result } from '../shared/types.ts';
 const REQUEST_TIMEOUT_MS = 90_000;
 
 /** Never give up on these: the user must learn what happened. */
-const WITHOUT_TIMEOUT = new Set<RequestBody['type']>([
+const WITHOUT_TIMEOUT = new Set<RequestType>([
   'putMessages',
   'putFile',
   'deleteMessages',
@@ -26,7 +27,8 @@ const WITHOUT_TIMEOUT = new Set<RequestBody['type']>([
 ]);
 
 type Pending = { important: boolean; resolve: (r: Result<unknown>) => void; timer: NodeJS.Timeout | undefined };
-export type RequestBody = WorkerRequest extends infer R ? (R extends WorkerRequest ? Omit<R, 'id'> : never) : never;
+export type RequestType = WorkerRequest['type'];
+export type RequestBody<T extends RequestType> = Omit<Extract<WorkerRequest, { type: T }>, 'id'> & { type: T };
 
 const lost = (message: string): MqError => ({ message, details: {} });
 
@@ -82,10 +84,10 @@ export class MqWorker {
   }
 
   /** `timeout` in milliseconds; `late` tells the user that it passed. */
-  request(body: RequestBody, timeout = REQUEST_TIMEOUT_MS, late = 'The MQ worker did not answer in time'): Promise<Result<unknown>> {
-    if (this.exited) return Promise.resolve({ ok: false, error: lost('Connection lost') });
+  async request<T extends RequestType>(body: RequestBody<T>, timeout = REQUEST_TIMEOUT_MS, late = 'The MQ worker did not answer in time'): Promise<Result<WorkerValues[T]>> {
+    if (this.exited) return { ok: false, error: lost('Connection lost') };
     const id = this.nextId++;
-    return new Promise((resolve) => {
+    const reply = await new Promise<Result<unknown>>((resolve) => {
       const timer = WITHOUT_TIMEOUT.has(body.type)
         ? undefined
         : setTimeout(() => {
@@ -95,6 +97,7 @@ export class MqWorker {
       this.pending.set(id, { important: timer === undefined, resolve, timer });
       this.child.postMessage({ ...body, id });
     });
+    return reply as Result<WorkerValues[T]>; // the handlers of the worker are held to the same types
   }
 
   /** An action that changes or copies messages, or changes an object, is running. */

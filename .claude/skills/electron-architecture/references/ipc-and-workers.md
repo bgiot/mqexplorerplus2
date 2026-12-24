@@ -11,81 +11,68 @@ Main routes requests and owns worker lifecycles. For streams, main creates a `Me
 
 ## The contract module (ARC-030)
 
-One module, for example `apps/desktop/src/shared/ipc-contract.ts`, imported by main, preload and worker. It is the only place channel names exist.
+`apps/desktop/src/shared/ipc-contract.ts` holds the layers together. What it builds on:
+
+| File in `shared/` | Holds |
+|---|---|
+| `api.ts` | `MqxApi`: what the page can call, with the type of every answer |
+| `channels.ts` | The channel names, under the same keys as `MqxApi`. The only place they exist. |
+| `schemas.ts` | The zod schemas, including `WorkerRequestSchema` |
+| `ipc-contract.ts` | `requests`: the schema of each method. `WorkerValues`: the answer to each worker request. |
 
 ```ts
-import { z } from 'zod';
-
-export const contract = {
-  'connection.open': {
-    request: z.object({
-      kind: z.enum(['local', 'remote']),
-      queueManager: z.string().max(48),
-      host: z.string().max(255).optional(),
-      port: z.number().int().min(0).max(65535).optional(),
-      channel: z.string().max(20).optional(),
-      userId: z.string().max(1024).optional(),
-      password: z.string().max(1024).optional(),   // never echoed back (ARC-013)
-    }),
-    response: z.object({ connectionId: z.string(), name: z.string(), platform: z.number() }),
-  },
-  'queue.list': {
-    request: z.object({ connectionId: z.string(), filter: ObjectNameFilterSchema }),
-    response: z.array(z.string()),
-  },
+export const requests = {
+  listObjects: S.ListObjectsRequestSchema,
+  chooseTextFile: S.NothingSchema,          // takes no input
   // ...
-} as const;
+} satisfies Record<Method, z.ZodType>;      // a method without a schema does not compile
 
-export type Channel = keyof typeof contract;
-export type Req<C extends Channel> = z.infer<(typeof contract)[C]['request']>;
-export type Res<C extends Channel> = z.infer<(typeof contract)[C]['response']>;
-```
+export type Sent<K extends Method> = z.input<(typeof requests)[K]>;       // preload
+export type Received<K extends Method> = z.output<(typeof requests)[K]>;  // main, after the check
+export type Reply<K> = Awaited<ReturnType<MqxApi[K]>>;
 
-Streams are declared the same way, with a schema for their start request and for each event:
-
-```ts
-export type StreamEvent<T> =
-  | { type: 'progress'; count: number }
-  | { type: 'item'; item: T }
-  | { type: 'done'; total: number }
-  | { type: 'error'; error: MqError };
-// Renderer → worker on the same port: { type: 'cancel' }
-```
-
-## Main: one wrapper for every handler
-
-```ts
-export function handle<C extends Channel>(
-  channel: C,
-  fn: (req: Req<C>, event: IpcMainInvokeEvent) => Promise<Res<C>>,
-): void {
-  ipcMain.handle(channel, async (event, raw: unknown) => {
-    assertTrustedSender(event);                       // security.md
-    const req = contract[channel].request.parse(raw); // reject bad input
-    try {
-      return { ok: true, value: await fn(req, event) };
-    } catch (err) {
-      return { ok: false, error: toMqError(err) };    // ARC-032
-    }
-  });
+export interface WorkerValues {
+  list: string[];
+  startBrowse: number;
+  // ... one entry per `type` in WorkerRequestSchema
 }
 ```
+
+Requests are checked at run time, by main and again by the worker, because the page is not trusted. Answers come from our own code and are checked by the compiler only.
+
+zod drops fields it does not know, so a field added to a hand-written type but not to its schema would vanish on the way. `ipc-contract.test.ts` compares the two with every optional field required. Add a line there for each new request type written by hand. Write `satisfies z.ZodType<Settings>` behind such a schema, never `: z.ZodType<Settings>` in front: the annotation replaces the inferred type, and the test would compare the hand-written type with itself.
+
+## Main: one table of handlers
+
+```ts
+type Handlers = { [K in Method]: (request: Received<K>) => Promise<Reply<K>> };
+
+const handlers: Handlers = {
+  openQueueManager: connections.open,
+  startBrowse: (r) => connections.ask(r.connectionId, { type: 'startBrowse', request: r.request }),
+  // ...
+};
+```
+
+A missing handler or an answer of another type does not compile. `ipc.ts` registers the whole table through one function that checks the sender (security.md), validates the request and logs failures, so a handler cannot skip it. A handler only passes the request on; the work is done in the module that owns the subject. `connections.ask` returns the type that `WorkerValues` gives for the request: do not cast its result.
+
+The worker has the same kind of table, over `WorkerRequest['type']`. Give each request its own member in `WorkerRequestSchema`, also when two look the same.
 
 Return `{ ok, value | error }` instead of throwing across IPC: Electron flattens thrown errors to a message string and loses the reason code.
 
 ## Preload: a narrow API
 
 ```ts
-import { contextBridge, ipcRenderer } from 'electron';
+import type { Method, Reply, Sent } from '../shared/ipc-contract.ts';   // types only: no zod in the preload
 
-const api = {
-  connect: (req: Req<'connection.open'>) => ipcRenderer.invoke('connection.open', req) as Promise<Result<Res<'connection.open'>>>,
-  listQueues: (req: Req<'queue.list'>) => ipcRenderer.invoke('queue.list', req) as Promise<Result<Res<'queue.list'>>>,
+const invoke = <K extends Method>(method: K, request: Sent<K>): Promise<Reply<K>> => ipcRenderer.invoke(Channels[method], request);
+
+const api: MqxApi = {
+  listObjects: (connectionId, kind) => invoke('listObjects', { connectionId, kind }),
   // one function per use case, nothing generic
 };
 
 contextBridge.exposeInMainWorld('mqx', api);
-export type MqxApi = typeof api;
 ```
 
 - Never expose `ipcRenderer`, `invoke(channel, ...)`, or event emitters that hand back the raw `IpcRendererEvent`.

@@ -7,8 +7,8 @@ The app holds queue manager credentials and can delete or move production messag
 Create every window through one factory in main, so the settings cannot drift:
 
 ```ts
-// apps/desktop/src/main/windows.ts
-import { BrowserWindow, shell } from 'electron';
+// apps/desktop/src/main/main-window.ts
+import { BrowserWindow } from 'electron';
 import { join } from 'node:path';
 
 export function createMainWindow(): BrowserWindow {
@@ -25,37 +25,25 @@ export function createMainWindow(): BrowserWindow {
     },
   });
 
-  // No new windows from the page; open allow-listed links in the OS browser.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedExternalUrl(url)) void shell.openExternal(url);
-    return { action: 'deny' };
-  });
-
-  // The page never navigates away from the app.
-  win.webContents.on('will-navigate', (event) => event.preventDefault());
-
   win.once('ready-to-show', () => win.show());
   return win;
 }
-
-function isAllowedExternalUrl(raw: string): boolean {
-  try {
-    const url = new URL(raw);
-    return url.protocol === 'https:' && ALLOWED_HOSTS.has(url.host); // e.g. github.com, ibm.com docs
-  } catch {
-    return false;
-  }
-}
 ```
 
-Also, once at startup:
+Everything that must hold for any page is set once at startup, in `hardenSessions` (`apps/desktop/src/main/security.ts`):
 
 ```ts
-app.on('web-contents-created', (_e, contents) => {
-  contents.on('will-attach-webview', (event) => event.preventDefault());
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-attach-webview', (e) => e.preventDefault());
+  contents.on('will-navigate', (e) => e.preventDefault());       // the page never leaves the app
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url); // https and an allow-listed host only
+    return { action: 'deny' };
+  });
 });
-session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-session.defaultSession.setPermissionCheckHandler(() => false);
+const allowed = (permission: string): boolean => permission === 'clipboard-sanitized-write';
+session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowed(permission)));
+session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowed(permission));
 ```
 
 The app needs no camera, microphone, notifications from the page, geolocation or clipboard-read permission. If a feature needs one, allow that single permission for the app origin only, and say why in a comment.

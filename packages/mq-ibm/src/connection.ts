@@ -535,31 +535,45 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   }
 
   openUnload(request: UnloadRequest): Promise<UnloadSession> {
-    return this.ownConnection('Cannot unload the queue', request.queue, (hConn) => openUnload(hConn, request));
+    return this.ownConnection('Cannot unload the queue', request.queue, (hConn, checked) => {
+      const session = openUnload(hConn, request);
+      return {
+        read: () => checked(() => session.read()),
+        remove: () => checked(() => session.remove()),
+        commit: () => checked(() => session.commit()),
+        close: () => checked(() => session.close()),
+      };
+    });
   }
 
   openLoad(request: LoadRequest): Promise<LoadSession> {
-    return this.ownConnection('Cannot load the messages', request.queue, (hConn) => openLoad(hConn, request));
+    return this.ownConnection('Cannot load the messages', request.queue, (hConn, checked) => {
+      const session = openLoad(hConn, request);
+      return {
+        put: (message) => checked(() => session.put(message)),
+        commit: () => checked(() => session.commit()),
+        close: () => checked(() => session.close()),
+      };
+    });
   }
 
-  /** ARC-011: a second connection, so a unit of work holds the messages of this session only. */
-  private ownConnection<T extends { close(): void }>(what: string, queue: string, start: (hConn: HConn) => T): Promise<T> {
+  /**
+   * ARC-011: a second connection, so a unit of work holds the messages of this session only. `checked` runs a call of
+   * the session and turns what it throws into an MqOperationError.
+   */
+  private ownConnection<T>(what: string, queue: string, start: (hConn: HConn, checked: <R>(call: () => R) => R) => T): Promise<T> {
     const wrap = (e: unknown) => new MqOperationError(toMqError(e, what, { Connection: this.info.connectionInfo, Queue: queue }), e);
-    const checked =
-      <A extends unknown[], R>(call: (...args: A) => R) =>
-      (...args: A): R => {
-        try {
-          return call(...args);
-        } catch (e) {
-          throw wrap(e);
-        }
-      };
+    const checked = <R>(call: () => R): R => {
+      try {
+        return call();
+      } catch (e) {
+        throw wrap(e);
+      }
+    };
     let hConn: HConn | undefined;
     try {
       hConn = connect(this.params.queueManager, buildCno(this.params));
-      const session = start(hConn);
-      const calls = Object.fromEntries(Object.entries(session).map(([name, call]) => [name, checked(call as (...args: unknown[]) => unknown)]));
-      return Promise.resolve(calls as unknown as T);
+      return Promise.resolve(start(hConn, checked));
     } catch (e) {
       if (hConn) safeDisconnect(hConn);
       return Promise.reject(wrap(e));
