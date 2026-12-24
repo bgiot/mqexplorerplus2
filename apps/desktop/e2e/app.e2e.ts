@@ -37,6 +37,21 @@ async function start(env: Record<string, string> = {}) {
   });
 }
 
+/** Notes the cursor over a part of the Start page, and over its disabled button, each time that part becomes busy. */
+async function watchBusyCursor(selector: string) {
+  await page.evaluate((part) => {
+    const el = document.querySelector(part);
+    if (!el) throw new Error(`No ${part}`);
+    const seen: string[] = [];
+    new MutationObserver(() => {
+      const button = el.querySelector('button:disabled');
+      if (el.getAttribute('aria-busy') === 'true' && button) seen.push([el, button].map((e) => getComputedStyle(e).cursor).join(' '));
+    }).observe(el, { attributeFilter: ['aria-busy'] });
+    Object.assign(window, { busyCursors: seen });
+  }, selector);
+  return () => page.evaluate(() => (window as unknown as { busyCursors: string[] }).busyCursors);
+}
+
 /** The file manager would open in front of the person running the tests. Returns what it was asked to show. */
 async function watchShownFiles(): Promise<() => Promise<string[]>> {
   await app.evaluate(({ shell }) => {
@@ -519,8 +534,10 @@ test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)'
   const canSave = state.cannotSavePasswords === undefined;
   if (canSave) await page.getByLabel('Remember password').check();
   else await expect(page.getByLabel('Remember password')).toBeDisabled();
+  const formCursors = await watchBusyCursor('.connect');
   await open.click();
   await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
+  expect(await formCursors()).toEqual(['wait wait']); // UI-031
   await expect(page.getByText('DEV.QUEUE.1')).toBeVisible({ timeout: 30_000 });
 
   // Nothing readable on disk, and nothing for the page.
@@ -532,6 +549,8 @@ test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)'
   await app.close();
   await start();
   const recent = page.getByRole('button', { name: /QM1.*TLS/u });
+  await expect(recent).toBeVisible();
+  const recentCursors = await watchBusyCursor('.recent');
   await recent.click();
   if (!canSave) {
     await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
@@ -539,6 +558,7 @@ test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)'
   }
   // Opens at once, with the saved passwords.
   await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
+  expect(await recentCursors()).toEqual(['wait wait']);
   await page.getByRole('tab', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Clear history' }).click();
   await expect.poll(() => readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe('{"version":1,"entries":{}}');

@@ -54,7 +54,7 @@ export function StartPage(props: {
           onOpenQueue={props.onOpenQueue}
         />
         {recentConnections.length > 0 && (
-          <section className="card recent" aria-labelledby="recent-title">
+          <section className="card recent" aria-labelledby="recent-title" aria-busy={opening !== undefined}>
             <div className="recent-head">
               <h2 id="recent-title">Recent connections</h2>
               <button className="link" onClick={() => void window.mqx.clearRecentConnections()}>
