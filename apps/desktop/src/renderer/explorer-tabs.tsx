@@ -126,7 +126,7 @@ function inhibit(inhibited: boolean | undefined): string | undefined {
 function access(inhibited: boolean | undefined) {
   if (inhibited === undefined) return null;
   return (
-    <span className={inhibited ? 'flag inhibited' : 'status-ok'}>
+    <span className={`flag ${inhibited ? 'inhibited' : 'allowed'}`}>
       <Icon name={inhibited ? 'lock' : 'unlock'} />
       {inhibit(inhibited)}
     </span>
