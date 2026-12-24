@@ -22,7 +22,12 @@ export class CsvExports {
     const part = `${path}.${exportId.slice(0, 8)}.part`;
     const file = await open(part, 'wx');
     this.open.set(exportId, { path, part, file, includeHex });
-    await file.write(header);
+    try {
+      await file.write(header);
+    } catch (e) {
+      await this.finish(exportId, false).catch(() => undefined); // the first error says what went wrong
+      throw e;
+    }
     return { exportId, name: basename(path) };
   }
 
@@ -36,18 +41,22 @@ export class CsvExports {
     await e.file.write(text);
   }
 
-  /** Puts the file in place, or removes what was written. Returns the path of a file that was saved. */
+  /** Puts the file in place, or removes what was written, also when that fails. Returns the path of a file that was saved. */
   async finish(exportId: string, save: boolean): Promise<string | undefined> {
     const e = this.open.get(exportId);
     if (!e) return undefined;
     this.open.delete(exportId);
-    await e.file.close();
-    if (!save) {
-      await rm(e.part, { force: true });
-      return undefined;
+    let saved = false;
+    try {
+      await e.file.close();
+      if (!save) return undefined;
+      await rename(e.part, e.path); // fails on Windows while another program has the old file open
+      saved = true;
+      return e.path;
+    } finally {
+      // It holds message bodies, so it must not stay behind. A problem here must not hide an earlier one.
+      if (!saved) await rm(e.part, { force: true }).catch((problem: unknown) => console.error('Removing an unfinished export failed', problem instanceof Error ? problem.message : problem));
     }
-    await rename(e.part, e.path);
-    return e.path;
   }
 
   async abandonAll(): Promise<void> {

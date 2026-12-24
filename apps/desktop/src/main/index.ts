@@ -387,6 +387,7 @@ function declineV1(): Promise<Result<null>> {
 
 async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
   const { filter, remember } = request;
+  const askedFrom = mainWindow;
   const params = request.useSaved ? withSavedPasswords(request.params) : request.params;
   if (params.kind === 'remote' && params.ccdtUrl === undefined && params.securityExit && !mayLoadExit(params.securityExit.name)) {
     return fail('Choose the security exit library with the Browse button.');
@@ -412,6 +413,11 @@ async function openQueueManager(request: ConnectRequest): Promise<Result<QueueMa
   if (!result.ok) {
     worker.kill();
     return result;
+  }
+  // On macOS the app outlives its window: without the page that asked, nobody could close this connection.
+  if (!askedFrom || mainWindow !== askedFrom) {
+    await worker.stop();
+    return fail('The window was closed');
   }
   const tlsPassword = params.kind === 'remote' ? params.tls?.keyRepositoryPassword : undefined;
   const toSave: SecretsToSave =
@@ -800,6 +806,7 @@ function createMainWindow(): BrowserWindow {
     mainWindow = undefined;
     for (const { worker } of documents.values()) void worker.stop();
     documents.clear();
+    putFiles.clear();
     dumpFiles.clear();
     exportedFiles.clear();
     void csvExports.abandonAll();
