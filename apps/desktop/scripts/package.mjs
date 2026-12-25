@@ -60,7 +60,7 @@ const manifest = {
   description,
   main,
   desktopName: 'mq-explorer-plus-2.desktop', // ties the window to its launcher on Linux
-  license: 'MIT',
+  license: 'SEE LICENSE IN LICENSE.txt',
   author: { name: 'Bertrand Giot', email: 'noreply@users.noreply.github.com' }, // Linux packages must have an address
   homepage: 'https://github.com/bgiot/mqexplorerplus2',
 };
@@ -74,7 +74,7 @@ for (const part of ['index.js', 'node-gyp-build.js', 'package.json', 'LICENSE'])
 // mqx: `bin` has just the command, so that nothing else gets into the PATH; `cli` has the rest.
 const cli = join(release, 'cli');
 cpSync(cliOut, cli, { recursive: true });
-writeFileSync(join(cli, 'package.json'), JSON.stringify({ name: 'mqx', version, type: 'module', license: 'MIT' }, null, 2));
+writeFileSync(join(cli, 'package.json'), JSON.stringify({ name: 'mqx', version, type: 'module', license: 'SEE LICENSE IN LICENSE.txt' }, null, 2));
 cpSync(nodeRuntime, join(cli, 'node'), { recursive: true });
 const command = platform === 'win32' ? 'mqx.cmd' : 'mqx';
 cpSync(join(root, 'apps/cli/launcher', command), join(release, 'bin', command));

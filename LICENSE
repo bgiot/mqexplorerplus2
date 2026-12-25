@@ -1,21 +1,61 @@
-MIT License
+MQ Explorer Plus 2 Licence
 
-Copyright (c) 2020-2026 Bertrand Giot
+Copyright (c) 2020-2026 Bertrand Giot. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+"The software" is MQ Explorer Plus 2: the desktop app, the command mqx, their
+source code and their documentation, as a whole and in part.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. What you may do
+
+You may install and use the software free of charge, for any purpose, also at
+work and in a commercial organisation. This includes using mqx in your own
+scripts and scheduled jobs.
+
+You may make the copies you need for that use, and for backup. An organisation
+may copy the unchanged installers to the computers of its own staff, and of
+others who work for it, for its own use.
+
+You may read the source code where the author has published it.
+
+What you make with the software, such as dumps, exported files and parser
+definitions, is yours.
+
+2. What you may not do without written permission from the author
+
+- change the software, or make other software from it or from parts of it;
+- give, publish or otherwise distribute the software or parts of it to others,
+  changed or unchanged, free of charge or for payment;
+- sell, rent, lend or sublicense the software, or offer it to others as a
+  service;
+- remove or change the copyright notices or this licence.
+
+You may always give others a link to the place where the author publishes the
+software. To ask for permission, open an issue at
+https://github.com/bgiot/mqexplorerplus2/issues
+
+3. Rights that stay as they are
+
+This licence does not limit rights that the law gives you and that a licence
+cannot take away, nor the rights that the terms of GitHub give its users for
+content that is public on GitHub.
+
+Software of others that comes with MQ Explorer Plus 2 has its own licences,
+which apply to it instead of this one. See THIRD-PARTY-NOTICES.txt and the
+folder mq-client in the installed app.
+
+Versions up to and including 1.0.0-beta.9 were published under the MIT
+License, and stay available under it.
+
+4. End of the licence
+
+Your rights under this licence end if you break its terms. They come back if
+you put it right within 30 days after you know of it.
+
+5. No warranty
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. AS FAR AS THE LAW ALLOWS,
+THE AUTHOR IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN
+AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR ITS USE.
