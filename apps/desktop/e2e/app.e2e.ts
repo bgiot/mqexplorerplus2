@@ -270,6 +270,8 @@ test('opens a recent connection from the list and the menu (CON-032)', async () 
 });
 
 test('locks the Start page while it connects, which can be cancelled (UI-031, CON-010)', async () => {
+  const { remoteClient } = await page.evaluate(() => window.mqx.getStatus());
+  test.skip(remoteClient === null, 'needs an MQ client');
   // Takes the connection and never answers, like a queue manager that hangs.
   const sockets: Socket[] = [];
   const silent = createServer((socket) => void sockets.push(socket.on('error', () => undefined)));
