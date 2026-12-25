@@ -1,7 +1,7 @@
 {
   "name": "@mqx/desktop",
   "productName": "MQ Explorer Plus 2",
-  "version": "1.0.0-beta.7",
+  "version": "1.0.0-beta.8",
   "private": true,
   "description": "Browse and manage IBM MQ queue managers",
   "main": "out/main/index.js",
