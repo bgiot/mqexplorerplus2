@@ -1,7 +1,7 @@
-# The command line: mqx
+# The CLI: mqx
 
-`mqx` does from a script what the app does in its window: look at queues, channels and listeners, search, put, move and
-delete messages, and make and load dumps. It comes with the app and has the same version.
+`mqx` is the CLI (command line) of MQ Explorer Plus 2. It does the same work as the desktop app: look at
+queues, channels and listeners, search, put, move and delete messages, and make and load dumps. It comes with the app and has the same version.
 
 - [Start](#start)
 - [Connect](#connect)

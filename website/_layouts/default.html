@@ -14,7 +14,7 @@
     <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/icon.svg' | relative_url }}" alt="" width="28" height="28">MQ Explorer Plus 2</a>
     <nav aria-label="Site">
       <a href="{{ '/user-guide/' | relative_url }}"{% if page.url == '/user-guide/' %} aria-current="page"{% endif %}>User guide</a>
-      <a href="{{ '/user-guide/command-line.html' | relative_url }}"{% if page.url contains 'command-line' %} aria-current="page"{% endif %}>Command line</a>
+      <a href="{{ '/user-guide/command-line.html' | relative_url }}"{% if page.url contains 'command-line' %} aria-current="page"{% endif %}>CLI</a>
       <a href="{{ '/user-guide/zos.html' | relative_url }}"{% if page.url contains 'zos' %} aria-current="page"{% endif %}>z/OS</a>
       <a href="https://github.com/{{ site.repository }}/releases">Download</a>
       <a href="https://github.com/{{ site.repository }}">GitHub</a>
