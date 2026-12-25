@@ -50,6 +50,9 @@ export type RemoteConnectionParams = {
   reconnect?: boolean | undefined;
 } & (DirectAddress | CcdtAddress);
 
+/** Which IBM MQ client remote connections use (ARC-021). */
+export type ClientChoice = { mode: 'auto' } | { mode: 'installed' } | { mode: 'custom'; path: string };
+
 export type ConnectionParams = LocalConnectionParams | RemoteConnectionParams;
 
 /** Queue manager family, decides the PCF dialect (MQO-051). */

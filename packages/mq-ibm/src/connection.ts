@@ -67,9 +67,9 @@ export class MqOperationError extends Error {
   }
 }
 
-function buildCno(params: ConnectionParams): mq.MQCNO {
+function buildCno(params: ConnectionParams, applicationName = APPL_NAME): mq.MQCNO {
   const cno = new mq.MQCNO();
-  cno.ApplName = APPL_NAME;
+  cno.ApplName = applicationName;
   if (params.kind === 'local') {
     cno.Options = MQC.MQCNO_STANDARD_BINDING;
     return cno;
@@ -113,8 +113,8 @@ interface Session {
 }
 
 /** MQO-001: name, CCSID, platform and command queue of the connected queue manager. */
-function openSession(params: ConnectionParams): Session {
-  const hConn = connect(params.queueManager, buildCno(params));
+function openSession(params: ConnectionParams, applicationName?: string): Session {
+  const hConn = connect(params.queueManager, buildCno(params, applicationName));
   try {
     const od = new mq.MQOD();
     od.ObjectType = MQC.MQOT_Q_MGR;
@@ -166,6 +166,8 @@ function isFinal(error: MqError): boolean {
 export interface ConnectionOptions {
   /** MQO-021: read and change queues through the MQI, for users who may not use the command server. */
   avoidPcf?: boolean;
+  /** Shown by the queue manager for this connection. */
+  applicationName?: string;
 }
 
 export class IbmQueueManagerConnection implements QueueManagerConnection {
@@ -188,7 +190,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   /** CON-010: connect, or throw MqOperationError("Connection failed") with the MQ reason. */
   static async connect(params: ConnectionParams, options: ConnectionOptions = {}): Promise<IbmQueueManagerConnection> {
     try {
-      return new IbmQueueManagerConnection(params, openSession(params), options);
+      return new IbmQueueManagerConnection(params, openSession(params, options.applicationName), options);
     } catch (e) {
       throw new MqOperationError(
         toMqError(e, 'Connection failed', { Connection: describeConnection(params), Name: params.queueManager }),
@@ -212,7 +214,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
       try {
         this.session.pcf.close();
         safeDisconnect(this.session.hConn);
-        this.session = openSession(this.params);
+        this.session = openSession(this.params, this.options.applicationName);
         return Promise.resolve(op(this.session));
       } catch (second) {
         return Promise.reject(new MqOperationError(toMqError(second, what, fullDetails), second));

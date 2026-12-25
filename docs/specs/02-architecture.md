@@ -21,6 +21,7 @@
 ```
 mqexplorerplus2/
 ├─ apps/
+│  ├─ cli/                     mqx, the command line (spec 13)
 │  └─ desktop/                 Electron app
 │     ├─ src/main/             main process: windows, menus, dialogs, settings, IPC router, worker supervision
 │     ├─ src/preload/          contextBridge API (typed), no business logic
@@ -29,6 +30,7 @@ mqexplorerplus2/
 ├─ packages/
 │  ├─ mq-core/                 domain types and interfaces (no Electron, no ibmmq import)
 │  ├─ mq-ibm/                  implementation of mq-core on ibmmq + PCF codec
+│  ├─ engine/                  what the app and mqx share and needs Node: choosing the MQ client, CSV export
 │  ├─ pcf/                     PCF encoder/decoder (MQCFH, MQCFIN, MQCFST, MQCFIL, MQCFSL, MQCFBS, …)
 │  ├─ dump/                    qload/dmpmqmsg format reader & writer (pure, stream based) — spec 06
 │  ├─ parser/                  message parser engine + .mpd reader/writer — spec 07
@@ -57,7 +59,7 @@ Rule **ARC-001 [N]**: `mq-core`, `pcf`, `dump`, `parser` and `codepages` MUST NO
 └───────────────┘     └───────────────┘      └───────────────┘
 ```
 
-- **ARC-010 [N]** Every MQ connection lives in its own Electron `utilityProcess` ("MQ worker"). MQI calls are blocking; isolating them keeps the main process and UI responsive and contains native crashes.
+- **ARC-010 [N]** Every MQ connection lives in its own Electron `utilityProcess` ("MQ worker"). MQI calls are blocking; isolating them keeps the main process and UI responsive and contains native crashes. `mqx` makes one connection per run, in a process of its own (CLI-004).
 - **ARC-011 [P]** Long-running jobs (dump create/load, forward, bulk delete, bulk put from file) open a **separate connection** to the same queue manager, like v1 `IQueue.NewConnection()`, so the explorer tab stays usable meanwhile. For dumps, the second connection lives in the same worker process, and the page runs the job in steps of about 250 ms, so other requests get their turn in between. It keeps the password inside the worker, and a dump never shares a unit of work with another action.
 - **ARC-012 [N]** A crashed worker MUST be reported to the user ("connection lost"), the document switches to a disconnected state with a Reconnect action. The app itself MUST NOT crash.
 - **ARC-013 [N]** The renderer never receives credentials back once entered. Passwords travel renderer → main → worker only at connect time.

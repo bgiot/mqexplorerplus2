@@ -23,7 +23,8 @@ MQIJS_NOREDIST=1 corepack pnpm install
 | --- | --- |
 | `pnpm dev` | Starts the Electron app with hot reload |
 | `pnpm debug` | The same, with source maps and open debugger ports: see [Debugging](#debugging) |
-| `pnpm build` | Builds main, preload, worker and renderer into `apps/desktop/out` |
+| `pnpm build` | Builds main, preload, worker and renderer into `apps/desktop/out`, and `mqx` into `apps/cli/out` |
+| `node apps/cli/out/mqx.js --help` | Runs the command line after a build (spec 13) |
 | `pnpm lint` / `pnpm typecheck` | ESLint (layer import rules, ARC-001) and TypeScript on every package |
 | `pnpm test` | Unit tests (Vitest) |
 | `pnpm --filter @mqx/desktop test:e2e` | Playwright tests of the built app; MQ tests are skipped unless `MQX_E2E_HOST` is set. The app runs invisibly and does not take the focus; set `MQX_E2E_SHOW=1` to watch it. On Linux in CI it is shown: an invisible window is very slow there |
@@ -88,7 +89,9 @@ See [releasing.md](releasing.md).
 | `packages/codepages` | CCSID to code page mapping and decoding (pure) |
 | `packages/pcf` | PCF encoder/decoder and response tracking (pure) |
 | `packages/mq-core` | Connection types, filters, errors (pure) |
-| `packages/mq-ibm` | MQI and PCF over the `ibmmq` package; runs only in the MQ worker |
+| `packages/engine` | What the app and `mqx` share and needs Node: choosing the MQ client, CSV export |
+| `packages/mq-ibm` | MQI and PCF over the `ibmmq` package; runs only in the MQ worker and in `mqx` |
+| `apps/cli` | `mqx`, the command line: checks a command, then runs it in a second process with the right MQ client |
 | `apps/desktop/src/main` | Electron main: windows, security, IPC, client detection, worker supervision |
 | `apps/desktop/src/mq-worker` | Utility process, one per connection (ARC-010) |
 | `apps/desktop/src/preload` | The `window.mqx` bridge |

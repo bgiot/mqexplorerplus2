@@ -1,7 +1,7 @@
 /** Startup detection of the IBM MQ client and local installation (ARC-021 to ARC-024). */
 import { app } from 'electron';
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppStatus, ClientChoice } from '../shared/types.ts';
 import {
@@ -9,12 +9,13 @@ import {
   resolveLocalInstallation,
   listCommand,
   preferredQueueManager,
+  readClientChoice,
   readVersion,
   resolveRemoteClient,
+  systemProbe,
   versionCommand,
   type ClientLocation,
-  type ClientProbe,
-} from './mq-client.ts';
+} from '@mqx/engine';
 
 export interface ClientState {
   remote: ClientLocation | undefined;
@@ -59,20 +60,11 @@ export function localQueueManager(location: ClientLocation): Promise<string | un
 /** MQX_MQ_CLIENT=auto|installed|<path> overrides the setting, for tests and support. */
 function clientChoice(setting: ClientChoice): ClientChoice {
   const v = process.env['MQX_MQ_CLIENT'];
-  if (!v) return setting;
-  if (v === 'auto') return { mode: 'auto' };
-  if (v === 'installed') return { mode: 'installed' };
-  return { mode: 'custom', path: v };
+  return v ? readClientChoice(v) : setting;
 }
 
 export function detectClients(setting: ClientChoice): ClientState {
-  const probe: ClientProbe = {
-    platform: process.platform,
-    arch: process.arch,
-    env: process.env,
-    bundledRoot: bundledRoot(),
-    exists: existsSync,
-  };
+  const probe = systemProbe(bundledRoot());
   const remote = resolveRemoteClient(clientChoice(setting), probe);
   const local = resolveLocalInstallation(probe);
   const version = remote?.source === 'bundled' ? bundledVersion(remote.root) : undefined;

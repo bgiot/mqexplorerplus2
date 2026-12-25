@@ -1,13 +1,13 @@
 /** Open connections: each has its own worker (ARC-010). */
 import { dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
+import { workerEnvironment } from '@mqx/engine';
 import { describeConnection, documentTitle, filterId, NO_FILTER } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
 import type { WorkerValues } from '../shared/ipc-contract.ts';
 import type { ConnectionFile, ConnectRequest, ObjectKind, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
 import type { AppSettings } from './app-settings.ts';
 import type { AppWindow } from './main-window.ts';
-import { workerEnvironment } from './mq-client.ts';
 import { secretsToSave, withoutPassword, withSavedPasswords, type SecretsToSave } from './passwords.ts';
 import { done, fail } from './result.ts';
 import type { SecretStore } from './secrets.ts';

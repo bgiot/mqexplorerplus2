@@ -194,6 +194,12 @@ export function readHexCriterion(text: string): string | undefined {
   return /^(?:[\da-f]{2})+$/u.test(digits) ? digits : undefined;
 }
 
+/** An ID typed by the user, with or without spaces, filled up with zeros as MQ does; undefined when it is not one. */
+export function readId(text: string): string | undefined {
+  const digits = text.replaceAll(/\s/gu, '').toLowerCase();
+  return /^(?:[\da-f]{2}){1,24}$/u.test(digits) ? digits.padEnd(48, '0') : undefined;
+}
+
 /** Whether these bytes are in the others. Both in hexadecimal, lower case: half a byte is not a match. */
 export function containsBytes(hex: string, digits: string): boolean {
   let at = hex.indexOf(digits);

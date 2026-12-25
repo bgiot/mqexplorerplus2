@@ -25,6 +25,7 @@
     "@lezer/highlight": "^1.2.5",
     "@mqx/codepages": "workspace:*",
     "@mqx/dump": "workspace:*",
+    "@mqx/engine": "workspace:*",
     "@mqx/mq-core": "workspace:*",
     "@mqx/mq-ibm": "workspace:*",
     "@mqx/parser": "workspace:*",
