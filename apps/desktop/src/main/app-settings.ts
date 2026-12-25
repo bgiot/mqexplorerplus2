@@ -8,7 +8,7 @@ import iconPath from '../../build/icon.png?asset';
 import { Channels } from '../shared/channels.ts';
 import { addRecent, recentParams, secretKey, toRecent } from '../shared/recent.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
-import { decodeTextFile } from '../shared/text-file.ts';
+import { decodeTextFile } from '@mqx/engine';
 import type { AppStatus, ConnectRequest, ReadAgain, Result, Settings, SettingsState, V1Import } from '../shared/types.ts';
 import type { AppWindow } from './main-window.ts';
 import { enableReadAgain, installMenu } from './menu.ts';

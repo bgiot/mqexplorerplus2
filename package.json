@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "cd apps/desktop && node --run dev",
     "debug": "cd apps/desktop && node --run debug --",
-    "build": "cd apps/desktop && node --run build",
+    "build": "corepack pnpm -r --parallel build",
     "package": "cd apps/desktop && node --run package --",
     "lint": "eslint .",
     "typecheck": "corepack pnpm -r --parallel typecheck",

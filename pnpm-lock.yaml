@@ -210,6 +210,28 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0))
 
+  apps/cli:
+    dependencies:
+      '@mqx/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@mqx/mq-core':
+        specifier: workspace:*
+        version: link:../../packages/mq-core
+      '@mqx/mq-ibm':
+        specifier: workspace:*
+        version: link:../../packages/mq-ibm
+      '@mqx/parser':
+        specifier: workspace:*
+        version: link:../../packages/parser
+      ibmmq:
+        specifier: 2.1.11
+        version: 2.1.11
+    devDependencies:
+      vite:
+        specifier: ^8.0.0
+        version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)
+
   apps/desktop:
     dependencies:
       '@codemirror/autocomplete':
@@ -239,6 +261,9 @@ importers:
       '@mqx/dump':
         specifier: workspace:*
         version: link:../../packages/dump
+      '@mqx/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@mqx/mq-core':
         specifier: workspace:*
         version: link:../../packages/mq-core
@@ -299,6 +324,12 @@ importers:
       '@mqx/codepages':
         specifier: workspace:*
         version: link:../codepages
+      '@mqx/mq-core':
+        specifier: workspace:*
+        version: link:../mq-core
+
+  packages/engine:
+    dependencies:
       '@mqx/mq-core':
         specifier: workspace:*
         version: link:../mq-core

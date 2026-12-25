@@ -1,5 +1,5 @@
 /** The Create Dump and Load Dump dialogs (spec 06 §2, §3). The work itself runs in the document. */
-import { formatMqError, type LoadContext, type MqError, type UnloadFilter } from '@mqx/mq-core';
+import { formatMqError, readId, type LoadContext, type MqError, type UnloadFilter } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_CCSID, MAX_TRANSACTION_SIZE } from '../shared/dump.ts';
 import { ebcdicCcsid } from '../shared/settings.ts';
@@ -7,7 +7,6 @@ import type { DumpFile, LoadOptions, Settings, UnloadOptions } from '../shared/t
 import { ErrorText } from './common.tsx';
 import { checkDump, dumpFileName, type DumpCheck } from './dump.ts';
 import { Dialog, Field, TextField, toNumber } from './form.tsx';
-import { readId } from './hex.ts';
 import { Check } from './ObjectTab.tsx';
 
 const DEFAULT_TRANSACTION_SIZE = 100;

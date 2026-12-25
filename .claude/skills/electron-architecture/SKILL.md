@@ -13,6 +13,8 @@ The specs in `docs/specs/` are the source of truth. This skill turns the parts o
 |---|---|---|---|
 | Pure domain | `packages/mq-core`, `pcf`, `dump`, `parser`, `codepages` | Each other, small pure libraries | Electron, React, `ibmmq`, Node `fs`/`net` in the core logic (ARC-001). Streams are passed in, not opened. |
 | MQ implementation | `packages/mq-ibm` | `mq-core`, `pcf`, `codepages`, `ibmmq` | Electron, React |
+| Shared, needs Node | `packages/engine` | `mq-core`, other pure packages, Node | Electron, React, `ibmmq`, `mq-ibm` |
+| Command line | `apps/cli` (spec 13) | `engine`, `mq-core`, `mq-ibm`, `parser`, Node | Electron, React, `ibmmq` directly. The first process (`mqx.ts`) and the commands do not load `mq-ibm`: only `run.ts` does |
 | MQ worker | `apps/desktop/src/mq-worker` | `mq-ibm`, shared IPC contract | React, `BrowserWindow`, anything UI |
 | Main | `apps/desktop/src/main` | Electron main APIs, shared IPC contract, `mq-core` types | `ibmmq` (MQ calls run only in workers, ARC-010), React |
 | Preload | `apps/desktop/src/preload` | `electron` (`contextBridge`, `ipcRenderer`), shared IPC contract | Business logic, Node APIs exposed to the page |

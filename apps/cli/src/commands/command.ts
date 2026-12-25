@@ -1,0 +1,37 @@
+import type { QueueManagerConnection } from '@mqx/mq-core';
+import { UsageError } from '../errors.ts';
+import type { Options, Values } from '../options.ts';
+import type { Output } from '../output.ts';
+
+export interface Context {
+  qm: QueueManagerConnection;
+  out: Output;
+  /** Between two steps of long work: throws when the user wants to stop. */
+  pause(): Promise<void>;
+}
+
+export interface Command {
+  summary: string;
+  /** Names after the command, for the help. */
+  names?: string;
+  options: Options;
+  /** Checks everything, without a connection (CLI-003), and returns what is to be done with one. */
+  prepare(values: Values, names: readonly string[]): (context: Context) => Promise<void>;
+}
+
+/** Longer names would be cut off, and could then be those of another object. */
+export const MAX_LENGTH = { queue: 48, channel: 20, listener: 48 } as const;
+export type ObjectType = keyof typeof MAX_LENGTH;
+
+export function checkName(type: ObjectType, name: string): string {
+  if (name.trim() === '' || name.length > MAX_LENGTH[type]) throw new UsageError(`The name of a ${type} has 1 to ${MAX_LENGTH[type]} characters`);
+  return name;
+}
+
+/** Exactly these names, such as `queue` and `message ID`. */
+export function exactNames(names: readonly string[], ...wanted: readonly string[]): string[] {
+  const missing = wanted[names.length];
+  if (missing !== undefined) throw new UsageError(`The ${missing} is missing`);
+  if (names.length > wanted.length) throw new UsageError(wanted.length === 0 ? 'This command takes no names' : `This command takes only: ${wanted.join(', ')}`);
+  return [...names];
+}

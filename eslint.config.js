@@ -37,9 +37,19 @@ export default tseslint.config(
     ),
   },
   {
+    files: ['packages/engine/src/**/*.ts'],
+    languageOptions: { globals: globals.node },
+    rules: restrict({ group: ['electron', 'react', 'react-dom', 'ibmmq', '@mqx/mq-ibm'], message: 'Shared by the app and mqx: no Electron, and no MQ calls.' }),
+  },
+  {
+    files: ['apps/cli/**/*.ts'],
+    languageOptions: { globals: globals.node },
+    rules: restrict({ group: ['electron', 'react', 'react-dom', 'ibmmq'], message: 'mqx has no window (CLI-001), and calls MQ through mq-ibm.' }),
+  },
+  {
     files: ['packages/mq-ibm/**/*.ts'],
     languageOptions: { globals: globals.node },
-    rules: restrict({ group: ['electron', 'react', 'react-dom'], message: 'mq-ibm runs in the MQ worker only.' }),
+    rules: restrict({ group: ['electron', 'react', 'react-dom'], message: 'mq-ibm runs in the MQ worker and in mqx.' }),
   },
   {
     files: ['apps/desktop/src/main/**/*.ts'],

@@ -3,7 +3,7 @@ import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 
 // Workspace packages are TypeScript sources: bundle them. ibmmq stays external (native addon, loaded at run time).
-const workspace = ['@mqx/codepages', '@mqx/dump', '@mqx/mq-core', '@mqx/mq-ibm', '@mqx/parser', '@mqx/pcf'];
+const workspace = ['@mqx/codepages', '@mqx/dump', '@mqx/engine', '@mqx/mq-core', '@mqx/mq-ibm', '@mqx/parser', '@mqx/pcf'];
 
 export default defineConfig({
   main: {

@@ -20,6 +20,7 @@ These specs are the source of truth for the rewrite. They were derived from a fu
 | 10 | [UI / UX](10-ui-ux.md) | Shell layout, documents/tabs, dialogs, shortcuts, confirmations |
 | 11 | [Non-functional requirements](11-non-functional.md) | Performance, logging, testing, accessibility, i18n |
 | 12 | [Differences from v1](12-differences-from-v1.md) | v1 behaviour left out or changed on purpose |
+| 13 | [Command line](13-command-line.md) | `mqx`: the same operations from scripts |
 
 ## Conventions
 

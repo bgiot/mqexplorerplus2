@@ -2,8 +2,9 @@
  * Which IBM MQ C client each MQ worker loads (ARC-021, ARC-023, ARC-024, ARC-025).
  * Pure logic: the file system and environment come in through `ClientProbe`, so it is unit-tested on any OS.
  */
+import { existsSync } from 'node:fs';
 import path from 'node:path';
-import type { ClientChoice } from '../shared/types.ts';
+import type { ClientChoice } from '@mqx/mq-core';
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 
@@ -22,6 +23,15 @@ export interface ClientProbe {
   /** Root of the client bundled with the app for this platform, if the build has one (ARC-041). */
   bundledRoot: string | undefined;
   exists(file: string): boolean;
+}
+
+/** This computer. */
+export const systemProbe = (bundledRoot: string | undefined): ClientProbe => ({ platform: process.platform, arch: process.arch, env: process.env, bundledRoot, exists: existsSync });
+
+/** `auto`, `installed` or a folder. */
+export function readClientChoice(text: string): ClientChoice {
+  if (text === 'auto' || text === 'installed') return { mode: text };
+  return { mode: 'custom', path: text };
 }
 
 function pathFor(platform: NodeJS.Platform): path.PlatformPath {

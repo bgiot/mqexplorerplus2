@@ -1,5 +1,6 @@
 // Plain data types shared by main, preload and renderer. Structured-clone safe only.
 import type {
+  ClientChoice,
   CcdtAddress,
   DirectAddress,
   TlsOptions,
@@ -22,6 +23,7 @@ import type {
 } from '@mqx/mq-core';
 
 export type {
+  ClientChoice,
   BrowseChunk,
   BrowseRequest,
   ConnectionParams,
@@ -44,9 +46,6 @@ export type ObjectKind = keyof ObjectRows;
 
 /** SET-002: 'system' follows the OS light/dark setting. */
 export type ThemeSetting = 'system' | 'light' | 'dark';
-
-/** Which IBM MQ client remote connections use (ARC-021). */
-export type ClientChoice = { mode: 'auto' } | { mode: 'installed' } | { mode: 'custom'; path: string };
 
 /** User settings (spec 09 §1). */
 export interface Settings {

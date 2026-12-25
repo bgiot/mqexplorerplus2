@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compileTextCriterion, containsBytes, errorDetails, isPropertyValue, matchesMqmd, parsePutTime, previewText, PROPERTY_NAME, readHexCriterion } from './index.ts';
+import { compileTextCriterion, containsBytes, errorDetails, isPropertyValue, matchesMqmd, parsePutTime, previewText, PROPERTY_NAME, readHexCriterion, readId } from './index.ts';
 
 describe('parsePutTime', () => {
   it('reads the GMT date and time of the MQMD', () => {
@@ -75,4 +75,10 @@ describe('message properties (MSG-069)', () => {
     ['boolean', '1', true],
     ['boolean', 'true', false],
   ] as const)('%s %j: %s', (type, value, ok) => expect(isPropertyValue(type, value)).toBe(ok));
+});
+
+it('reads an ID and fills it up with zeros (DMP-033)', () => {
+  expect(readId(' AB cd ')).toBe(`abcd${'0'.repeat(44)}`);
+  expect(readId('1f'.repeat(24))).toBe('1f'.repeat(24));
+  for (const wrong of ['', 'a', 'zz', '00'.repeat(25)]) expect(readId(wrong)).toBeUndefined();
 });
