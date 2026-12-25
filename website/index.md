@@ -14,7 +14,7 @@ desktop app, and a CLI, `mqx`, to automate the same work.
 
 ![The messages of a queue, with the text of the selected message below the list](assets/messages.png)
 
-It is free and open source, and runs on Windows, Linux and, as a preview, macOS with Apple silicon. The Windows and Linux
+It is free to use, also at work, and runs on Windows, Linux and, as a preview, macOS with Apple silicon. The Windows and Linux
 packages include the IBM MQ client, so there is nothing else to install for remote queue managers.
 
 It replaces [MQ Explorer Plus](https://github.com/bgiot/mqexplorerplus), which ran on Windows only, and
