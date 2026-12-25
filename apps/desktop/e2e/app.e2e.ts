@@ -758,7 +758,7 @@ test.describe('against the developer queue manager', () => {
     await connect(adminPassword);
     await expect(page.getByRole('region', { name: 'QM1' })).toBeVisible();
     const footer = page.locator('.qm .list-status').locator('visible=true');
-    await expect(footer).toContainText(/CCSID: \d+/u);
+    await expect(footer).toContainText('CCSID: 1208');
     await expect(footer.getByTitle('Command queue', { exact: true })).toHaveText('SYSTEM.ADMIN.COMMAND.QUEUE');
     await expect(footer.getByTitle('Connection', { exact: true })).toHaveText(`QM1 (admin@${host}:1414/DEV.ADMIN.SVRCONN)`);
     await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
@@ -1193,7 +1193,7 @@ test.describe('against the developer queue manager', () => {
     await list.getByRole('button', { name: 'Put…' }).click();
     const put = page.getByRole('dialog', { name: 'Put message to DEV.QUEUE.1' });
     await expect(put.getByLabel('Priority')).toHaveValue('5');
-    await expect(put.getByLabel('CCSID')).toHaveValue(/^\d+$/u);
+    await expect(put.getByLabel('CCSID')).toHaveValue('1208');
     await put.getByLabel('Content').fill(`${marker} 10 €\nsecond line`);
     await put.getByLabel('CCSID').fill('850');
     await put.getByRole('button', { name: 'Put', exact: true }).click();

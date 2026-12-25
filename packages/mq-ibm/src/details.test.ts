@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MQ, PcfError, type PcfMessage, type PcfParameter } from '@mqx/pcf';
-import { channelDefinition, channelStatus, listenerDefinition, listenerStatus, queueAttributes, queueStatus, type SendPcf } from './details.ts';
+import { channelDefinition, channelStatus, listenerDefinition, listenerStatus, queueAttributes, queueManagerCcsid, queueStatus, type SendPcf } from './details.ts';
 
 const int = (id: number, value: number): PcfParameter => ({ kind: 'int', id, value });
 const str = (id: number, value: string): PcfParameter => ({ kind: 'string', id, value, ccsid: 1208 });
@@ -9,6 +9,13 @@ const answers = (...replies: PcfMessage[]): SendPcf => () => replies;
 const fails = (reason: number): SendPcf => (command) => {
   throw new PcfError(MQ.MQCC_FAILED, reason, command);
 };
+
+describe('queue manager details', () => {
+  it('reads the CCSID, which can be missing in the reply (MQO-001)', () => {
+    expect(queueManagerCcsid(answers(reply(str(MQ.MQCA_Q_MGR_NAME, 'QM1'), int(MQ.MQIA_CODED_CHAR_SET_ID, 500))))).toBe(500);
+    expect(queueManagerCcsid(answers(reply(str(MQ.MQCA_Q_MGR_NAME, 'QM1'))))).toBeUndefined();
+  });
+});
 
 describe('queue details', () => {
   it('shows a local queue with usage XMITQ as a transmission queue', () => {
