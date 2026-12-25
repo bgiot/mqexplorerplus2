@@ -316,8 +316,16 @@ test('locks the Start page while it connects, which can be cancelled (UI-031, CO
     await menu('File', 'Open Remote Queue Manager…');
     await expect(form.getByRole('button', { name: 'Connecting…' })).toBeDisabled();
     await expect(channel).toBeDisabled();
-    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(channel).toHaveValue('C');
+    // When it fails while another tab is in front, the Start page comes back with the error, and with what was typed.
+    await page.getByRole('tab', { name: /parser/iu }).click();
+    await expect(form).toBeHidden();
+    await expect.poll(() => sockets.length).toBeGreaterThan(1);
+    for (const socket of sockets) socket.destroy();
+    await expect(form.getByRole('alert')).toBeVisible({ timeout: 30_000 });
     await expect(channel).toBeEnabled();
+    await expect(channel).toHaveValue('C');
+    await page.screenshot({ path: 'test-results/connect-failed.png' });
 
     // The same for a recent connection.
     await app.close();
