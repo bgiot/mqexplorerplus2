@@ -1,7 +1,7 @@
 import { isSystemObjectName, type MqError } from '@mqx/mq-core';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorText } from './common.tsx';
-import { Dialog, Field } from './form.tsx';
+import { Dialog, Field, Lock } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 
 /** A long suggestion list helps nobody and slows typing down. */
@@ -86,8 +86,10 @@ export function QueuePicker(props: {
   return (
     <Dialog title={props.title} busy={busy} onClose={props.onClose} onSubmit={() => void choose()}>
       {props.text && <p>{props.text}</p>}
-      {props.children}
-      <QueueNameField connectionId={props.connectionId} value={name} onChange={setName} />
+      <Lock on={busy}>
+        {props.children}
+        <QueueNameField connectionId={props.connectionId} value={name} onChange={setName} />
+      </Lock>
       {same && <p className="error">The messages are on this queue already</p>}
       <ErrorText error={error} />
       <div className="dialog-buttons">

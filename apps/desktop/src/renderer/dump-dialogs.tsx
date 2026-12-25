@@ -5,7 +5,7 @@ import { ebcdicCcsid } from '../shared/settings.ts';
 import type { DumpFile, LoadOptions, Settings, UnloadOptions } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { checkDump, dumpFileName, type DumpCheck } from './dump.ts';
-import { Dialog, Field, TextField, toNumber } from './form.tsx';
+import { Dialog, Field, Lock, TextField, toNumber } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 
 const DEFAULT_TRANSACTION_SIZE = 100;
@@ -224,38 +224,40 @@ export function LoadDumpDialog(props: {
         if (file && valid) props.onLoad(file, { context, ...transaction.options, ...(convertIds ? { idCcsid: ebcdicCcsid(settings.ebcdicCodePage) } : {}) });
       }}
     >
-      <fieldset>
-        <legend>Destination</legend>
-        <p>
-          {queue} on {props.queueManager}
-        </p>
-      </fieldset>
-      <fieldset>
-        <legend>Source file</legend>
-        <FileChoice file={file} disabled={checking !== undefined} onChoose={() => void choose()} />
-        <p role="status" className={checked?.valid === false ? 'error' : 'muted'}>
-          {checking !== undefined && `Checking dump… ${checking || ''}`}
-          {checked?.valid === true && `Dump file OK. It contains ${checked.messages} message(s).`}
-          {checked?.valid === false && `Dump file Invalid! ${formatMqError(checked.error)}.`}
-        </p>
-      </fieldset>
-      <fieldset>
-        <legend>Write settings</legend>
-        <Field label="Context">
-          {(id) => (
-            <select id={id} value={context} onChange={(e) => setContext(e.target.value as LoadContext)}>
-              {CONTEXTS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        {transaction.fields}
-        <Check label={`Convert IDs from ASCII to EBCDIC (${settings.ebcdicCodePage})`} checked={convertIds} onChange={setConvertIds} />
-        {convertIds && <p className="warn-text">Only for IDs that are ASCII text. Other IDs are damaged, such as those the queue manager generates.</p>}
-      </fieldset>
+      <Lock on={checking !== undefined}>
+        <fieldset>
+          <legend>Destination</legend>
+          <p>
+            {queue} on {props.queueManager}
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Source file</legend>
+          <FileChoice file={file} onChoose={() => void choose()} />
+          <p role="status" className={checked?.valid === false ? 'error' : 'muted'}>
+            {checking !== undefined && `Checking dump… ${checking || ''}`}
+            {checked?.valid === true && `Dump file OK. It contains ${checked.messages} message(s).`}
+            {checked?.valid === false && `Dump file Invalid! ${formatMqError(checked.error)}.`}
+          </p>
+        </fieldset>
+        <fieldset>
+          <legend>Write settings</legend>
+          <Field label="Context">
+            {(id) => (
+              <select id={id} value={context} onChange={(e) => setContext(e.target.value as LoadContext)}>
+                {CONTEXTS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {transaction.fields}
+          <Check label={`Convert IDs from ASCII to EBCDIC (${settings.ebcdicCodePage})`} checked={convertIds} onChange={setConvertIds} />
+          {convertIds && <p className="warn-text">Only for IDs that are ASCII text. Other IDs are damaged, such as those the queue manager generates.</p>}
+        </fieldset>
+      </Lock>
       <ErrorText error={error} />
       <Buttons disabled={!valid} onClose={props.onClose} />
     </Dialog>

@@ -46,6 +46,26 @@ export function Dialog(props: { title: string; busy?: boolean; onClose: () => vo
   );
 }
 
+/** Its fields and buttons wait while something runs that uses them (UI-031). Then the focus goes back to where it was. */
+export function Lock({ on, children }: { on: boolean; children: ReactNode }) {
+  const fields = useRef<HTMLFieldSetElement>(null);
+  const before = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (on) {
+      before.current = document.activeElement;
+      return;
+    }
+    const el = before.current;
+    before.current = null;
+    if (el instanceof HTMLElement && fields.current?.contains(el) && document.activeElement === document.body) el.focus();
+  }, [on]);
+  return (
+    <fieldset ref={fields} className="lock" disabled={on}>
+      {children}
+    </fieldset>
+  );
+}
+
 export function Field(props: { label: string; help?: string; error?: string | undefined; children: (id: string, describedBy: string) => ReactNode }) {
   const id = useId();
   const describedBy = `${id}-help`;

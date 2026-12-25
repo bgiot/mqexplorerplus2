@@ -43,6 +43,8 @@ export function createConnections(needs: {
 }) {
   const { store, secrets, trust, settings, appWindow, workerEntry } = needs;
   const documents = new Map<string, OpenDocument>();
+  /** Still connecting, and not cancelled. */
+  const connecting = new Set<MqWorker>();
 
   async function mayUseCcdt(url: string): Promise<boolean> {
     if (trust.mayUseCcdt(url)) return true;
@@ -97,7 +99,9 @@ export function createConnections(needs: {
 
     console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
     const { connectTimeout, avoidPcf } = store.settings;
+    connecting.add(worker);
     const result = await worker.request({ type: 'connect', params, avoidPcf }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
+    if (!connecting.delete(worker)) return fail('Cancelled');
     if (!result.ok) {
       worker.kill();
       return result;
@@ -123,6 +127,13 @@ export function createConnections(needs: {
     const doc: QueueManagerDocument = { connectionId, title: documentTitle(info.name, filter), info, filter };
     documents.set(connectionId, { doc, worker, origin: { ...origin, filter: NO_FILTER }, toSave });
     return { ok: true, value: doc };
+  }
+
+  /** The MQ client cannot be interrupted while it connects, so its worker ends. */
+  function cancelConnecting(): Promise<Result<null>> {
+    for (const worker of connecting) worker.kill();
+    connecting.clear();
+    return Promise.resolve(done);
   }
 
   async function listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>> {
@@ -161,6 +172,7 @@ export function createConnections(needs: {
   return {
     chooseConnectionFile,
     open: openQueueManager,
+    cancelConnecting,
     listObjects,
     ask: askWorker,
     rememberQueue,

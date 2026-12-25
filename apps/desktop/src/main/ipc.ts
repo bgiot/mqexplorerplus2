@@ -23,6 +23,7 @@ export function registerHandlers(origin: string, { settings, connections, files,
   };
   const handlers: Handlers = {
     openQueueManager: connections.open,
+    cancelConnecting: connections.cancelConnecting,
     chooseConnectionFile: connections.chooseConnectionFile,
     setReadAgain: (can) => {
       settings.setReadAgain(can);

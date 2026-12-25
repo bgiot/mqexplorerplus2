@@ -5,7 +5,7 @@
 | ID | Requirement |
 |---|---|
 | NFR-001 | Cold start to usable Start page ≤ 3 s on a mid-range laptop |
-| NFR-002 | Queue list of 5 000 queues: names listed ≤ 2 s after connect on a LAN; details fill in progressively without blocking scrolling |
+| NFR-002 | Queue list of 5 000 queues: names listed ≤ 2 s after connect on a LAN; details fill in progressively, and reading them can be cancelled (UI-030) |
 | NFR-003 | Browsing 500 messages of 10 KiB on a LAN ≤ 2 s; grid stays responsive (virtualised) with 50 000 rows |
 | NFR-004 | Unload/load throughput ≥ 1 000 msg/s for 1 KiB messages on a LAN; memory stays flat (streamed, no full-queue buffering) |
 | NFR-005 | The UI thread never waits on an MQ call (ARC-010) |

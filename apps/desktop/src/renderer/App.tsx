@@ -1,17 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { recentFilter, recentParams, recentQueue } from '../shared/recent.ts';
-import type { AppStatus, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
+import type { AppStatus, ConnectRequest, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
 import { NEW_PARSER, ParserEditor, type EditorState } from './ParserEditor.tsx';
-import { Dialog, isDialogOpen } from './form.tsx';
+import { Dialog, isDialogOpen, Lock } from './form.tsx';
 import { QueueManagerView } from './QueueManagerView.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
-import { StartPage, type FormStart } from './StartPage.tsx';
+import { StartPage, type ConnectOutcome, type FormStart } from './StartPage.tsx';
 import { dropIndex, moveTab } from './tab-order.ts';
 import { useLongWork } from './tab-work.ts';
 
@@ -35,6 +35,10 @@ export function App() {
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
   const [imported, setImported] = useState<ImportOutcome | undefined>();
   const [opening, setOpening] = useState<string | undefined>();
+  const [connecting, setConnecting] = useState(false);
+  const attempt = useRef<AbortController | undefined>(undefined);
+  /** One connection at a time from the Start page, which waits for it (UI-031). */
+  const waiting = connecting || opening !== undefined;
   /** Tabs about to be closed, of which some would lose something. */
   const [closing, setClosing] = useState<{ all: OpenDocument[]; next: string | undefined; warnings: string[] } | undefined>();
   const [tabMenu, setTabMenu] = useState<{ doc: OpenDocument | undefined; at: MenuPosition } | undefined>();
@@ -83,27 +87,48 @@ export function App() {
   /** Opens a queue by name, after checking that it can be browsed. */
   const openQueue = async (qm: QueueManagerDocument, queue: string): Promise<MqError | undefined> => {
     const problem = await checkQueue(qm.connectionId, queue);
-    if (problem) return problem;
+    if (!problem) openChecked(qm, queue);
+    return problem;
+  };
+  const openChecked = (qm: QueueManagerDocument, queue: string) => {
     browse(qm, queue);
     void window.mqx.rememberQueue(qm.connectionId, queue);
     release(qm.connectionId); // the queue may be open already, through another connection
     setFormStart((old) => ({ key: old.key + 1 }));
-    return undefined;
   };
 
-  const connectedForQueue = async (qm: QueueManagerDocument, queue: string): Promise<MqError | undefined> => {
-    if (queue === '') {
-      setChoosingOn(qm);
-      return undefined;
+  /** Connects and opens what was asked for. An empty queue name means it is still to be chosen (CON-020). */
+  const connect = async (request: ConnectRequest, queue: string): Promise<ConnectOutcome> => {
+    const { signal } = (attempt.current = new AbortController());
+    const cancelled = new Promise<'cancelled'>((resolve) => signal.addEventListener('abort', () => resolve('cancelled')));
+    const result = await window.mqx.openQueueManager(request);
+    if (!result.ok) return signal.aborted ? 'cancelled' : result.error;
+    const qm = result.value;
+    if (!signal.aborted && request.target === 'queueManager') {
+      opened(qm);
+      return 'opened';
     }
-    const problem = await openQueue(qm, queue);
-    if (problem) release(qm.connectionId);
-    return problem;
+    if (!signal.aborted && queue === '') {
+      setChoosingOn(qm);
+      return 'opened';
+    }
+    const problem = signal.aborted ? 'cancelled' : await Promise.race([checkQueue(qm.connectionId, queue), cancelled]);
+    if (problem) {
+      release(qm.connectionId);
+      return problem;
+    }
+    openChecked(qm, queue);
+    return 'opened';
+  };
+  /** CON-010 */
+  const cancelConnecting = () => {
+    attempt.current?.abort();
+    void window.mqx.cancelConnecting();
   };
 
   /** CON-032: open silently; ask with the filled-in form when a password is needed or opening fails. */
   const openRecent = async (recent: RecentConnection) => {
-    if (opening !== undefined) return;
+    if (waiting) return;
     const params = recentParams(recent);
     const saved = state?.savedPasswords.includes(recent.id) ?? false;
     if (params.kind === 'remote' && params.userId && !saved) {
@@ -112,11 +137,9 @@ export function App() {
     }
     setOpening(recent.id);
     const queue = recentQueue(recent);
-    const result = await window.mqx.openQueueManager({ params, filter: recentFilter(recent), target: queue === undefined ? 'queueManager' : 'queue', useSaved: saved });
-    const error = !result.ok ? result.error : queue === undefined ? undefined : await connectedForQueue(result.value, queue);
+    const outcome = await connect({ params, filter: recentFilter(recent), target: queue === undefined ? 'queueManager' : 'queue', useSaved: saved }, queue ?? '');
     setOpening(undefined);
-    if (error) showForm({ recent, error, params });
-    else if (result.ok && queue === undefined) opened(result.value);
+    if (typeof outcome === 'object') showForm({ recent, error: outcome, params });
   };
 
   const importV1 = async (choose: boolean) => {
@@ -128,7 +151,8 @@ export function App() {
 
   const onCommand = useEffectEvent((command: MenuCommand) => {
     if (isDialogOpen()) return;
-    if (command.type === 'settings') setSettingsOpen(true);
+    if (waiting && (command.type === 'open' || command.type === 'openRecent' || command.type === 'importV1')) setActive('start');
+    else if (command.type === 'settings') setSettingsOpen(true);
     else if (command.type === 'parserEditor') open({ kind: 'parserEditor', id: crypto.randomUUID(), title: NEW_PARSER, changed: false });
     else if (command.type === 'importV1') void importV1(true);
     else if (command.type === 'open') showForm({ target: command.target, mode: command.mode });
@@ -279,8 +303,10 @@ export function App() {
                 {notice}
               </div>
             )}
-            {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
-            {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
+            <Lock on={waiting}>
+              {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
+              {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
+            </Lock>
             <StartPage
               savedPasswords={state.savedPasswords}
               cannotSavePasswords={state.cannotSavePasswords}
@@ -289,9 +315,11 @@ export function App() {
               recentConnections={recentConnections}
               start={formStart}
               opening={opening}
+              connecting={connecting}
+              onConnecting={setConnecting}
               onOpenRecent={(r) => void openRecent(r)}
-              onOpened={opened}
-              onOpenQueue={connectedForQueue}
+              onConnect={connect}
+              onCancel={cancelConnecting}
             />
           </>
         )}

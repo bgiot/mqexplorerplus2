@@ -28,7 +28,7 @@ Fields:
 | Object filter | Either **by name prefix** (text, may be empty) or **static queue list** (list of names, entered one by one or as comma-separated values) **[P]** |
 | Authentication & TLS | New section, see §5 **[N]** |
 
-- **CON-010 [P]** "Open" connects (busy indicator, UI blocked for that dialog only). On failure: error dialog "Connection failed" with the MQ reason (code and name), dialog stays open.
+- **CON-010 [P]** "Open" connects (busy indicator, UI blocked for that dialog only). **Cancel**, next to "Connecting…", stops it at once by ending the MQ worker; the form stays as it was, without an error, and so does the list of recent connections **[N]**. On failure: error dialog "Connection failed" with the MQ reason (code and name), dialog stays open.
 - **CON-011 [P]** OK is enabled only when the form is valid and, for a static list, the list has at least one name.
 - **CON-012 [P]** Name prefix filter: an object is listed when its name starts with the prefix (case-sensitive). Temporary dynamic queues (names starting with `AMQ.`) are always excluded. The same prefix applies to queues, channels and listeners.
 - **CON-013 [P]** Static queue list: only those queues are listed, no PCF name inquiry is done for them, and the Channels and Listeners tabs are hidden (v1 `SupportChannels=false`).

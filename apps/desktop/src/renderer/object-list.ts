@@ -18,8 +18,10 @@ export interface ObjectListState<R> {
   /** Details read so far while loading; undefined when idle. */
   progress: { done: number; total: number } | undefined;
   loadingNames: boolean;
-  /** The last read was started by the timer (EXP-010), not by the user. */
+  /** The last read was started by a timer (EXP-010, `settles`), not by the user. */
   automatic: boolean;
+  /** The user stopped the last read; what was not read yet stays as it was. */
+  cancelled: boolean;
   error: MqError | undefined;
   updatedAt: Date | undefined;
 }
@@ -30,6 +32,7 @@ export class ObjectList<K extends ObjectKind> {
     progress: undefined,
     loadingNames: false,
     automatic: false,
+    cancelled: false,
     error: undefined,
     updatedAt: undefined,
   };
@@ -63,7 +66,7 @@ export class ObjectList<K extends ObjectKind> {
   /** Reads the names again, then all details. Known rows keep their values until the new ones arrive. */
   async reload(): Promise<void> {
     const run = ++this.run;
-    this.set({ loadingNames: true, automatic: false, progress: undefined, error: undefined });
+    this.set({ loadingNames: true, automatic: false, cancelled: false, progress: undefined, error: undefined });
     const result = await this.source.listObjects(this.connectionId, this.kind);
     if (run !== this.run) return;
     if (!result.ok) {
@@ -78,7 +81,7 @@ export class ObjectList<K extends ObjectKind> {
   /** Reads the details of these rows only (F5: the ones shown). */
   async refresh(names: readonly string[], automatic = false): Promise<void> {
     const run = ++this.run;
-    this.set({ loadingNames: false, automatic, progress: undefined, error: undefined });
+    this.set({ loadingNames: false, automatic, cancelled: false, progress: undefined, error: undefined });
     await this.describe(names, run);
   }
 
@@ -91,7 +94,13 @@ export class ObjectList<K extends ObjectKind> {
     // Never leave a running read of the whole list unfinished.
     void (this.busy ? this.reload() : this.refresh(names));
     clearTimeout(this.settling);
-    if (settles) this.settling = setTimeout(() => void (this.busy || this.refresh(names)), SETTLE_MS);
+    if (settles) this.settling = setTimeout(() => void (this.busy || this.refresh(names, true)), SETTLE_MS);
+  }
+
+  /** The user stops the running read (UI-030). */
+  cancel(): void {
+    if (this.busy) this.set({ cancelled: true });
+    this.stop();
   }
 
   stop(): void {

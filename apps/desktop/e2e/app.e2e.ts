@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -131,6 +132,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
   expect(probe.process).toBe('undefined');
   expect(probe.api).toEqual([
     'browseNext',
+    'cancelConnecting',
     'changeChannel',
     'changeListener',
     'changeQueue',
@@ -265,6 +267,75 @@ test('opens a recent connection from the list and the menu (CON-032)', async () 
   await expect(page.locator('form').getByRole('alert')).toBeVisible();
   await menu('File', 'Recent Connections', 'Clear History');
   await expect(page.getByText('Recent connections')).toHaveCount(0);
+});
+
+test('locks the Start page while it connects, which can be cancelled (UI-031, CON-010)', async () => {
+  // Takes the connection and never answers, like a queue manager that hangs.
+  const sockets: Socket[] = [];
+  const silent = createServer((socket) => void sockets.push(socket.on('error', () => undefined)));
+  await new Promise<void>((done) => silent.listen(0, '127.0.0.1', done));
+  try {
+    const form = page.locator('form.connect');
+    const channel = form.getByLabel('Channel');
+    await form.getByLabel('Remote').check();
+    await form.getByLabel('Queue manager', { exact: true }).fill('QM1');
+    await form.getByLabel('Host').fill('127.0.0.1');
+    await form.getByLabel('Port').fill(String((silent.address() as AddressInfo).port));
+    await channel.fill('C');
+    await channel.press('Enter');
+    await expect(form.getByRole('button', { name: 'Connecting…' })).toBeVisible();
+    await expect.poll(() => sockets.length).toBeGreaterThan(0);
+    // Nothing but Cancel takes the mouse or the keyboard.
+    const enabled = () => page.locator('.start-page').evaluate((el) => [...el.querySelectorAll<HTMLElement>(':is(input, select, textarea, button):enabled')].map((e) => e.innerText));
+    expect(await enabled()).toEqual(['Cancel']);
+    await channel.click({ force: true });
+    await page.keyboard.type('X');
+    await expect(channel).toHaveValue('C');
+    expect(await channel.evaluate((el) => getComputedStyle(el).cursor)).toBe('wait');
+    await page.screenshot({ path: 'test-results/connecting.png' });
+    // The fields fill the form, under their names, and stay inside it.
+    expect(await form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const [formBox, channelBox] = [await form.boundingBox(), await channel.boundingBox()];
+    expect(channelBox?.width).toBeGreaterThan((formBox?.width ?? 0) * 0.9);
+    // Cancel ends the attempt at once. The form stays as it was, without an error.
+    const workers = () => app.evaluate(({ app: electronApp }) => electronApp.getAppMetrics().filter((m) => m.name?.startsWith('MQ worker')).length);
+    expect(await workers()).toBe(1);
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(form.getByRole('button', { name: 'Open' })).toBeEnabled({ timeout: 2000 });
+    await expect(channel).toHaveValue('C');
+    await expect(channel).toBeFocused();
+    await expect(form.getByRole('alert')).toHaveCount(0);
+    await expect(form.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+    await expect.poll(workers).toBe(0);
+    await channel.press('Enter');
+    await expect(form.getByRole('button', { name: 'Connecting…' })).toBeVisible();
+    // Still locked after a look at another tab, and the menu starts nothing else.
+    await menu('Tools', 'Parser Editor');
+    await menu('File', 'Open Remote Queue Manager…');
+    await expect(form.getByRole('button', { name: 'Connecting…' })).toBeDisabled();
+    await expect(channel).toBeDisabled();
+    await form.getByRole('button', { name: 'Cancel' }).click();
+    await expect(channel).toBeEnabled();
+
+    // The same for a recent connection.
+    await app.close();
+    const { port } = silent.address() as AddressInfo;
+    const connection = { id: 'QMC', kind: 'remoteManager', queueManager: 'QMC', filter: { prefix: '' }, host: '127.0.0.1', port, channel: 'C', lastUsed: '2026-01-01T00:00:00.000Z' };
+    writeFileSync(join(userData, 'settings.json'), JSON.stringify({ schemaVersion: 1, settings: {}, recentConnections: [connection] }));
+    await start();
+    const recent = page.locator('.recent');
+    await recent.getByRole('button', { name: /QMC/u }).click();
+    await expect(recent).toContainText('Connecting…');
+    expect(await enabled()).toEqual(['Cancel']);
+    await page.screenshot({ path: 'test-results/connecting-recent.png' });
+    await recent.getByRole('button', { name: 'Cancel' }).click();
+    await expect(recent.getByRole('button', { name: /QMC/u })).toBeEnabled();
+    await expect(page.locator('form.connect').getByLabel('Queue manager', { exact: true })).not.toHaveValue('QMC');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    silent.close();
+  }
 });
 
 test('rejects invalid input in main, whatever the page sends (ARC-030)', async () => {
@@ -791,12 +862,14 @@ test.describe('against the developer queue manager', () => {
     await expect(row('DEV.QUEUE.1')).toBeVisible();
     await page.screenshot({ path: 'test-results/read-again.png' });
 
-    // UI-030: quick work shows for at least half a second, with a busy cursor, and then all is as before.
+    // UI-030: quick work shows for at least half a second. Nothing else can be done until it ends, and then all is as before.
     const reloadShown = await page.evaluate(async () => {
       const tab = [...document.querySelectorAll('.object-tab')].find((t) => t.checkVisibility());
       const button = [...(tab?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Reload');
       if (!tab || !button) throw new Error('No list');
-      const cursors = () => [tab, button].map((e) => getComputedStyle(e).cursor).join(' ');
+      const { left, top } = button.getBoundingClientRect();
+      // What the mouse meets over the list, and over the button.
+      const cursors = () => [tab, document.elementFromPoint(left + 5, top + 5) ?? tab].map((e) => getComputedStyle(e).cursor).join(' ');
       const frame = () => new Promise(requestAnimationFrame);
       while (tab.querySelector('progress')) await frame();
       const idle = cursors();
@@ -810,8 +883,38 @@ test.describe('against the developer queue manager', () => {
       }
       return { idle, busy: [...busy], ms: performance.now() - start, after: cursors() };
     });
-    expect(reloadShown).toMatchObject({ idle: 'auto pointer', busy: ['progress progress'], after: 'auto pointer' });
+    expect(reloadShown).toMatchObject({ idle: 'auto pointer', busy: ['wait wait', 'auto pointer'], after: 'auto pointer' });
     expect(reloadShown.ms).toBeGreaterThanOrEqual(480);
+
+    // Reading the list can be cancelled. Meanwhile the other object types can be used.
+    const reload = page.getByRole('button', { name: 'Reload' });
+    await reload.focus();
+    await signalWorkers('SIGSTOP');
+    await page.keyboard.press('Enter');
+    const popup = page.locator('.progress-popup');
+    await expect(popup).toContainText('Reading the list…');
+    await expect(popup).toBeFocused();
+    await page.screenshot({ path: 'test-results/reading-list.png' });
+    await page.getByRole('tab', { name: 'Listeners' }).click();
+    await expect(popup.locator('visible=true')).toContainText('Reading the list…'); // its own, which waits for the first
+    await page.getByRole('tab', { name: 'Queues' }).click();
+    await popup.locator('visible=true').getByRole('button', { name: 'Cancel' }).click();
+    await expect(popup.locator('visible=true')).toHaveCount(0);
+    await signalWorkers('SIGCONT');
+    await expect(page.locator('.list-status').locator('visible=true')).toContainText('Cancelled');
+    await expect(page.locator('[inert]')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Listeners' }).click();
+    await page.getByLabel('System objects').locator('visible=true').check();
+    await expect(page.getByText('SYSTEM.DEFAULT.LISTENER.TCP', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Queues' }).click();
+    // After the work the focus is back where it was.
+    const beforeKey = await updated.textContent();
+    await expect(async () => {
+      await reload.focus();
+      await page.keyboard.press('Enter');
+      await expect(updated).not.toHaveText(beforeKey ?? '', { timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    await expect(reload).toBeFocused();
 
     // The View menu does the same (UI-024). Reload finds a new queue, Refresh does not look for one.
     const queue = `MQX.E2E.NEW.${Date.now()}`;
@@ -1357,7 +1460,7 @@ test.describe('against the developer queue manager', () => {
         Object.assign(window, { seenPlaces: seen });
         const look = () => {
           const places = [...document.querySelectorAll('section.messages:not([hidden]) :is(.list-status > *, .toolbar > *, .grid)')].map((e) => Math.round(e.getBoundingClientRect().left) + ',' + Math.round(e.getBoundingClientRect().top));
-          seen.add(places.join(' '));
+          if (places.length > 0) seen.add(places.join(' ')); // none while another tab is in front
           requestAnimationFrame(look);
         };
         look();
@@ -1371,6 +1474,16 @@ test.describe('against the developer queue manager', () => {
       await expect(tab.locator('.icon-working')).toBeVisible();
       expect(await tabWidth()).toBe(quietWidth);
       await expect.poll(async () => (await bars()).at(-1)).toBeGreaterThan(0);
+      // Only Cancel works in this tab, with the mouse and with the keyboard. Other tabs are free.
+      const limit = list.getByLabel('Limit');
+      const box = await limit.boundingBox();
+      if (box) await page.mouse.click(box.x + 5, box.y + 5);
+      await page.keyboard.type('9');
+      await expect(limit).toHaveValue(String(count));
+      expect(await list.evaluate((el) => [...el.querySelectorAll<HTMLElement>('input, select, button, [tabindex]')].filter((e) => !e.closest('[inert]')).map((e) => e.innerText.split('\n')[0]))).toEqual(['Browsing messages…', 'Cancel']);
+      await page.getByRole('tab', { name: 'QM1', exact: true }).click();
+      await page.getByLabel('Name contains').fill('MQX.E2E');
+      await tab.click();
       await page.screenshot({ path: 'test-results/progress.png' });
       expect(await page.evaluate(() => [...document.querySelectorAll('.content')].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0]);
       await signalWorkers('SIGCONT');
