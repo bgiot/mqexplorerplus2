@@ -25,7 +25,7 @@ jobs:
         with:
           source: website
           destination: _site
-      - name: All links between the pages must work
+      - name: All links must work, and search engines must find every page
         run: node scripts/check-website.mjs _site /mqexplorerplus2
       - uses: actions/upload-pages-artifact@v5
         with:

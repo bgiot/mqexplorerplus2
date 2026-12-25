@@ -17,6 +17,9 @@ desktop app, and a CLI, `mqx`, to automate the same work.
 It is free and open source, and runs on Windows, Linux and, as a preview, macOS with Apple silicon. The Windows and Linux
 packages include the IBM MQ client, so there is nothing else to install for remote queue managers.
 
+It replaces [MQ Explorer Plus](https://github.com/bgiot/mqexplorerplus), which ran on Windows only, and
+[can import its settings and connections](user-guide/#coming-from-mq-explorer-plus-1).
+
 ## The desktop app
 
 - **[Connect](user-guide/#connect)** to a queue manager on your computer or elsewhere, with a password, TLS, a CCDT or a

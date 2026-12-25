@@ -3,8 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if page.url == '/' %}{{ site.title }}: a client for IBM MQ{% else %}{{ page.title | default: site.title | strip_html }}{% endif %}</title>
+  <title>{% if page.url == '/' %}{{ site.title }}: desktop app and CLI for IBM MQ{% else %}{{ page.title | strip_html }}{% unless page.title contains site.title %} | {{ site.title }}{% endunless %}{% endif %}</title>
   <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="canonical" href="{{ page.url | replace: 'index.html', '' | absolute_url }}">
+  <meta property="og:title" content="{{ page.title | strip_html }}">
+  <meta property="og:description" content="{{ page.description | default: site.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="{{ page.url | replace: 'index.html', '' | absolute_url }}">
+  <meta property="og:image" content="{{ '/assets/messages.png' | absolute_url }}">
+  {% if page.url == '/' %}<script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "MQ Explorer Plus 2",
+    "alternateName": "MQ Explorer Plus",
+    "description": {{ site.description | jsonify }},
+    "url": "{{ '/' | absolute_url }}",
+    "image": "{{ '/assets/messages.png' | absolute_url }}",
+    "downloadUrl": "https://github.com/{{ site.repository }}/releases",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows, Linux, macOS",
+    "license": "https://opensource.org/license/mit",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" }
+  }
+  </script>{% endif %}
   <link rel="icon" href="{{ '/assets/icon.svg' | relative_url }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
 </head>
