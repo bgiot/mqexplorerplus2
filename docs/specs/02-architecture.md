@@ -124,7 +124,7 @@ Exact MQI options and PCF commands per call are in spec 08.
 ### 5.1 Renderer structure
 
 - **ARC-034 [N]** Data flows one way. State that outlives a render or runs MQ requests lives in a plain TypeScript class without React (for example `ObjectList`), which components read with `useSyncExternalStore`. Components only render and forward user actions. Filter, sort and threshold rules are pure functions in `mq-core`. Both can be unit tested without a DOM.
-- **ARC-035 [N]** Object lists load names first, then details in batches of at most 200 names per request, so the list is usable at once and a newer request or closing the document takes effect after the current batch (NFR-002, NFR-010).
+- **ARC-035 [N]** Object lists load names first, then details in batches of at most 200 names per request, so the names show at once and Cancel, a newer request or closing the document takes effect after the current batch (NFR-002, NFR-010).
 
 ## 6. Packaging & distribution
 

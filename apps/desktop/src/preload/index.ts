@@ -21,6 +21,7 @@ const ask = <K extends Question>(question: K): Promise<Reply<K>> => ipcRenderer.
 const api: MqxApi = {
   getStatus: () => ask('getStatus'),
   openQueueManager: (request) => invoke('openQueueManager', request),
+  cancelConnecting: () => invoke('cancelConnecting', undefined),
   chooseConnectionFile: (kind) => invoke('chooseConnectionFile', kind),
   listObjects: (connectionId, kind) => invoke('listObjects', { connectionId, kind }),
   // The rows are of the kind that was asked for, which the contract cannot say.

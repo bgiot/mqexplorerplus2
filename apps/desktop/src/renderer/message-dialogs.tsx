@@ -100,7 +100,7 @@ export function ExportDialog(props: { connectionId: string; queue: string; title
       <p>
         {props.selected ? `The ${messages.length} selected message(s)` : `No message is selected: all ${messages.length} message(s) in the list`} will be written to a CSV file.
       </p>
-      <Check label="Include hex data" checked={includeHex} onChange={setIncludeHex} />
+      <Check label="Include hex data" checked={includeHex} disabled={busy} onChange={setIncludeHex} />
       {job.progress && <Progress title="Exporting messages…" {...job.progress} />}
       <ErrorText error={job.error} />
       {result && (

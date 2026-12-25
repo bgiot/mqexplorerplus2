@@ -59,8 +59,8 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); borde
 .connect h2 { margin: 0 0 4px; font-size: 16px; }
 .connect label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .connect .segmented { display: flex; gap: 16px; }
-.connect .segmented label, .connect fieldset label { flex-direction: row; align-items: center; gap: 6px; }
-.connect fieldset { border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+.connect .segmented label, .connect fieldset:not(.lock) label { flex-direction: row; align-items: center; gap: 6px; }
+.connect fieldset:not(.lock) { border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; gap: 10px; }
 .connect label.check { flex-direction: row; align-items: center; gap: 6px; }
 .connect .hint { margin: 0; font-size: 13px; color: var(--muted); }
@@ -173,8 +173,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .recent h2 { margin: 0 0 8px; font-size: 16px; }
 .recent .link { font-size: 12px; }
 .recent ul { list-style: none; margin: 0; padding: 0; }
-.recent li button { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px; border: none; border-radius: 5px; background: none; color: var(--text); cursor: pointer; font: inherit; overflow-wrap: anywhere; }
-.recent li button:hover:enabled { background: var(--bg); }
+.recent li { display: flex; align-items: center; gap: 8px; }
+.recent li .open { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 8px; border: none; border-radius: 5px; background: none; color: var(--text); cursor: pointer; font: inherit; overflow-wrap: anywhere; }
+.recent li .open:hover:enabled { background: var(--bg); }
 
 dialog.modal { width: 560px; max-width: calc(100vw - 32px); padding: 20px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
 dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
@@ -272,15 +273,19 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 .grid-line progress::-webkit-progress-value { background: var(--accent); }
 .grid-line progress:indeterminate { background: linear-gradient(var(--accent), var(--accent)) 0 0 / 30% 100% no-repeat var(--track); animation: grid-line 1s ease-in-out infinite alternate; }
 @keyframes grid-line { to { background-position-x: 100%; } }
-/* The user can go on meanwhile, so not the cursor for waiting. Text fields keep theirs, and so does Cancel. */
-:is(.object-tab, .messages):has(.working) { cursor: progress; }
-:is(.object-tab, .messages):has(.working) :is(.toolbar, .grid, .search-panel) :is(button, select) { cursor: progress; }
 .progress-popup button:enabled { cursor: pointer; }
-/* UI-031: here the user can only wait. Text fields keep their cursor, and so does a button that still works in a dialog. */
+/* Only groups the fields: no box of its own. */
+fieldset.lock { display: contents; }
+fieldset.lock:disabled :is(input, select, textarea) { opacity: 0.5; }
+/* UI-031: here the user can only wait. A button that still works in a dialog keeps its cursor. */
 :is(.start-page, .modal):is(:has([aria-busy='true']), [aria-busy='true']) { cursor: wait; }
-:is(.start-page, .modal):is(:has([aria-busy='true']), [aria-busy='true']) :is(button:disabled, select, summary, [type='radio'], [type='checkbox']) { cursor: wait; }
+:is(.start-page, .modal):is(:has([aria-busy='true']), [aria-busy='true']) :is(:disabled, summary) { cursor: wait; }
+/* UI-030: only Cancel works in this tab. The pop-up does not cover the footer, so what can be chosen there is dimmed. */
+:is(.object-tab, .messages):has(.progress-cover) { cursor: wait; }
+.messages:has(.progress-popup) .list-status select { opacity: 0.5; }
 .progress-cover { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgb(0 0 0 / 25%); border-radius: 6px; }
-.progress-popup { display: flex; flex-direction: column; gap: 10px; width: 380px; max-width: calc(100% - 32px); padding: 16px; font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
+.progress-cover.quiet { background: none; }
+.progress-popup { cursor: default; outline: none; display: flex; flex-direction: column; gap: 10px; width: 380px; max-width: calc(100% - 32px); padding: 16px; font-size: 13px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 20px rgb(0 0 0 / 25%); }
 .progress-popup progress { width: 100%; height: 14px; accent-color: var(--accent); }
 .progress-foot { display: flex; align-items: center; justify-content: space-between; font-variant-numeric: tabular-nums; }
 

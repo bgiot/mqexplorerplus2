@@ -78,6 +78,19 @@ describe('ObjectList', () => {
     expect(list.busy).toBe(false);
   });
 
+  it('tells that the user cancelled a read, until the next one', async () => {
+    const { s } = source(['A'], (name) => ({ name }));
+    const list = new ObjectList(s, 'c', 'queues');
+    const first = list.reload();
+    list.cancel();
+    await first;
+    expect(list.getState()).toMatchObject({ cancelled: true, loadingNames: false, progress: undefined });
+    await list.reload();
+    expect(list.getState()).toMatchObject({ cancelled: false, rows: [{ name: 'A' }] });
+    list.cancel(); // nothing runs
+    expect(list.getState().cancelled).toBe(false);
+  });
+
   it('keeps the rows and reports the error when a batch fails', async () => {
     const { s } = source(['A'], (name) => ({ name, depth: 1 }));
     const list = new ObjectList(s, 'c', 'queues');

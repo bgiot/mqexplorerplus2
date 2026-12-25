@@ -2,6 +2,7 @@
 export const Channels = {
   getStatus: 'app.getStatus',
   openQueueManager: 'qm.open',
+  cancelConnecting: 'qm.cancelConnecting',
   chooseConnectionFile: 'qm.chooseFile',
   listObjects: 'qm.listObjects',
   describeObjects: 'qm.describeObjects',

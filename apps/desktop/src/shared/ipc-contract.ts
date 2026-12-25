@@ -19,6 +19,7 @@ export type Method = Exclude<Answered, Question>;
 
 export const requests = {
   openQueueManager: S.ConnectRequestSchema,
+  cancelConnecting: S.NothingSchema,
   chooseConnectionFile: S.ConnectionFileSchema,
   listObjects: S.ListObjectsRequestSchema,
   describeObjects: S.DescribeObjectsRequestSchema,

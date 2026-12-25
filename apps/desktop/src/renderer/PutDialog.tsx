@@ -3,7 +3,7 @@ import { MAX_CCSID, MQFMT_STRING } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
 import type { MqError, PutFile, Result, Settings, TextFile } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
-import { Dialog, Field, Progress, TextField, toNumber } from './form.tsx';
+import { Dialog, Field, Lock, Progress, TextField, toNumber } from './form.tsx';
 import { toHex } from './hex.ts';
 import { Check } from './ObjectTab.tsx';
 import { NO_OPTIONS, readOptions } from './put-options.ts';
@@ -125,65 +125,67 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
 
   return (
     <Dialog title={`Put message to ${queue}`} busy={busy} onClose={() => props.onClose(changed)} onSubmit={() => void put()}>
-      <div className="segmented" role="radiogroup" aria-label="Source">
-        <label>
-          <input type="radio" checked={mode === 'single'} disabled={busy} onChange={() => setMode('single')} /> Single message
-        </label>
-        <label>
-          <input type="radio" checked={mode === 'file'} disabled={busy} onChange={() => setMode('file')} /> From text file
-        </label>
-        <label>
-          <input type="radio" checked={mode === 'whole'} disabled={busy} onChange={() => setMode('whole')} /> Whole file
-        </label>
-      </div>
-      {mode === 'single' && (
-        <textarea aria-label="Content" placeholder="Content of the message" rows={9} autoFocus disabled={busy} value={content} onChange={(e) => setContent(e.target.value)} />
-      )}
-      {mode === 'file' && (
-        <>
-          <div className="folder">
-            <button type="button" disabled={busy} onClick={() => void chooseFile()}>
-              Choose file…
-            </button>
-            <span className="path">{file ? `${file.name}: ${file.lines.length.toLocaleString()} lines, ${plural(lines.length)} to put` : 'Each line becomes one message'}</span>
-          </div>
-          <Check label="Skip blank lines" checked={skipBlank} onChange={setSkipBlank} />
-        </>
-      )}
-      {mode === 'whole' && (
-        <>
-          <div className="folder">
-            <button type="button" disabled={busy} onClick={() => void chooseWholeFile()}>
-              Choose file…
-            </button>
-            <span className="path">{whole ? `${whole.name}: ${whole.size.toLocaleString()} byte${whole.size === 1 ? '' : 's'}` : 'The file becomes one message'}</span>
-          </div>
-          <Check label="As text, written in the CCSID below" checked={asText} onChange={setAsText} />
-          {!asText && <p className="muted">The bytes are put as they are.</p>}
-        </>
-      )}
-      <Field label="Priority">
-        {(id) => (
-          <select id={id} disabled={busy} value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-            {PRIORITIES.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
+      <Lock on={busy}>
+        <div className="segmented" role="radiogroup" aria-label="Source">
+          <label>
+            <input type="radio" checked={mode === 'single'} onChange={() => setMode('single')} /> Single message
+          </label>
+          <label>
+            <input type="radio" checked={mode === 'file'} onChange={() => setMode('file')} /> From text file
+          </label>
+          <label>
+            <input type="radio" checked={mode === 'whole'} onChange={() => setMode('whole')} /> Whole file
+          </label>
+        </div>
+        {mode === 'single' && (
+          <textarea aria-label="Content" placeholder="Content of the message" rows={9} autoFocus value={content} onChange={(e) => setContent(e.target.value)} />
         )}
-      </Field>
-      <TextField label="CCSID" help={isText ? 'Character set the text is written in.' : 'Character set the file is in. It is only noted in the message.'} error={ccsidError} inputMode="numeric" disabled={busy} value={ccsid} onChange={(v) => setCcsid(v.trim())} />
-      <Check label="Set correlation ID" checked={withCorrelId} onChange={setWithCorrelId} />
-      {withCorrelId && (
-        <TextField label="Correlation ID" help="48 hexadecimal digits. Left empty, one is generated." error={correlIdError} disabled={busy} value={correlId} onChange={(v) => setCorrelId(v.trim())} />
-      )}
-      <PutOptionsFields form={more} problems={problems} defaultFormat={isText ? MQFMT_STRING : ''} disabled={busy} onChange={setMore} />
+        {mode === 'file' && (
+          <>
+            <div className="folder">
+              <button type="button" onClick={() => void chooseFile()}>
+                Choose file…
+              </button>
+              <span className="path">{file ? `${file.name}: ${file.lines.length.toLocaleString()} lines, ${plural(lines.length)} to put` : 'Each line becomes one message'}</span>
+            </div>
+            <Check label="Skip blank lines" checked={skipBlank} onChange={setSkipBlank} />
+          </>
+        )}
+        {mode === 'whole' && (
+          <>
+            <div className="folder">
+              <button type="button" onClick={() => void chooseWholeFile()}>
+                Choose file…
+              </button>
+              <span className="path">{whole ? `${whole.name}: ${whole.size.toLocaleString()} byte${whole.size === 1 ? '' : 's'}` : 'The file becomes one message'}</span>
+            </div>
+            <Check label="As text, written in the CCSID below" checked={asText} onChange={setAsText} />
+            {!asText && <p className="muted">The bytes are put as they are.</p>}
+          </>
+        )}
+        <Field label="Priority">
+          {(id) => (
+            <select id={id} value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
+              {PRIORITIES.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <TextField label="CCSID" help={isText ? 'Character set the text is written in.' : 'Character set the file is in. It is only noted in the message.'} error={ccsidError} inputMode="numeric" value={ccsid} onChange={(v) => setCcsid(v.trim())} />
+        <Check label="Set correlation ID" checked={withCorrelId} onChange={setWithCorrelId} />
+        {withCorrelId && (
+          <TextField label="Correlation ID" help="48 hexadecimal digits. Left empty, one is generated." error={correlIdError} value={correlId} onChange={(v) => setCorrelId(v.trim())} />
+        )}
+        <PutOptionsFields form={more} problems={problems} defaultFormat={isText ? MQFMT_STRING : ''} onChange={setMore} />
+      </Lock>
       {progress && <Progress title="Putting messages…" {...progress} />}
       <ErrorText error={error} />
       <div className="dialog-buttons">
         <span className="muted" role="status">
           {result}
         </span>
-        <Check label="Close after put" checked={closeAfterPut} onChange={setCloseAfterPut} />
+        <Check label="Close after put" checked={closeAfterPut} disabled={busy} onChange={setCloseAfterPut} />
         {busy ? (
           <button type="button" onClick={() => (stopped.current = true)}>
             Cancel

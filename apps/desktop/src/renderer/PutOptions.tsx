@@ -10,11 +10,11 @@ const KINDS: [PropertyKind, string][] = [
 ];
 const FORMATS = ['MQSTR', 'MQHRF2', 'MQCICS', 'MQIMS', 'MQADMIN', 'MQEVENT', 'MQPCF'];
 
-function Select<T extends string>(props: { label: string; value: T; options: readonly (readonly [T, string])[]; disabled: boolean; onChange: (value: T) => void }) {
+function Select<T extends string>(props: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
   return (
     <Field label={props.label}>
       {(id) => (
-        <select id={id} disabled={props.disabled} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+        <select id={id} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
           {props.options.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
@@ -26,17 +26,17 @@ function Select<T extends string>(props: { label: string; value: T; options: rea
   );
 }
 
-function PropertyRow(props: { index: number; property: PropertyForm; problem: string | undefined; disabled: boolean; onChange: (patch: Partial<PropertyForm>) => void; onRemove: () => void }) {
-  const { property: p, index, problem, disabled, onChange } = props;
+function PropertyRow(props: { index: number; property: PropertyForm; problem: string | undefined; onChange: (patch: Partial<PropertyForm>) => void; onRemove: () => void }) {
+  const { property: p, index, problem, onChange } = props;
   const label = (what: string) => `${what} of property ${index + 1}`;
   return (
     <li>
       <div className="property">
-        <input aria-label={label('Name')} placeholder="Name" value={p.name} maxLength={200} spellCheck={false} disabled={disabled} autoFocus onChange={(e) => onChange({ name: e.target.value.trim() })} />
+        <input aria-label={label('Name')} placeholder="Name" value={p.name} maxLength={200} spellCheck={false} autoFocus onChange={(e) => onChange({ name: e.target.value.trim() })} />
         <select
           aria-label={label('Type')}
           value={p.kind}
-          disabled={disabled}
+         
           onChange={(e) => {
             const kind = e.target.value as PropertyKind;
             onChange({ kind, ...(kind === 'boolean' ? { value: 'true' } : p.kind === 'boolean' ? { value: '' } : {}) });
@@ -49,14 +49,14 @@ function PropertyRow(props: { index: number; property: PropertyForm; problem: st
           ))}
         </select>
         {p.kind === 'boolean' ? (
-          <select aria-label={label('Value')} value={p.value} disabled={disabled} onChange={(e) => onChange({ value: e.target.value })}>
+          <select aria-label={label('Value')} value={p.value} onChange={(e) => onChange({ value: e.target.value })}>
             <option>true</option>
             <option>false</option>
           </select>
         ) : (
-          <input aria-label={label('Value')} placeholder="Value" value={p.value} spellCheck={false} disabled={disabled} onChange={(e) => onChange({ value: e.target.value })} />
+          <input aria-label={label('Value')} placeholder="Value" value={p.value} spellCheck={false} onChange={(e) => onChange({ value: e.target.value })} />
         )}
-        <button type="button" className="plain" aria-label={`Remove property ${index + 1}`} title="Remove" disabled={disabled} onClick={props.onRemove}>
+        <button type="button" className="plain" aria-label={`Remove property ${index + 1}`} title="Remove" onClick={props.onRemove}>
           ×
         </button>
       </div>
@@ -66,8 +66,8 @@ function PropertyRow(props: { index: number; property: PropertyForm; problem: st
 }
 
 /** More options of the Put dialog (MSG-068, MSG-069). */
-export function PutOptionsFields(props: { form: OptionsForm; problems: OptionProblems; defaultFormat: string; disabled: boolean; onChange: (form: OptionsForm) => void }): ReactNode {
-  const { form, problems, disabled } = props;
+export function PutOptionsFields(props: { form: OptionsForm; problems: OptionProblems; defaultFormat: string; onChange: (form: OptionsForm) => void }): ReactNode {
+  const { form, problems } = props;
   const change = (patch: Partial<OptionsForm>) => props.onChange({ ...form, ...patch });
   const inUse = optionsInUse(form);
   return (
@@ -77,7 +77,7 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
       </summary>
       <Select
         label="Persistent"
-        disabled={disabled}
+       
         value={form.persistence}
         options={[
           ['queue', 'As the queue says'],
@@ -86,10 +86,10 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
         ]}
         onChange={(persistence) => change({ persistence })}
       />
-      <TextField label="Expires after (seconds)" placeholder="Never" error={problems.expiry} inputMode="numeric" disabled={disabled} value={form.expiry} onChange={(v) => change({ expiry: v.trim() })} />
+      <TextField label="Expires after (seconds)" placeholder="Never" error={problems.expiry} inputMode="numeric" value={form.expiry} onChange={(v) => change({ expiry: v.trim() })} />
       <Select
         label="Message type"
-        disabled={disabled}
+       
         value={form.type}
         options={[
           ['datagram', 'Datagram'],
@@ -99,12 +99,12 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
         ]}
         onChange={(type) => change({ type })}
       />
-      <TextField label="Reply-to queue" error={problems.replyToQueue} disabled={disabled} value={form.replyToQueue} onChange={(v) => change({ replyToQueue: v.trim() })} />
+      <TextField label="Reply-to queue" error={problems.replyToQueue} value={form.replyToQueue} onChange={(v) => change({ replyToQueue: v.trim() })} />
       <TextField
         label="Reply-to queue manager"
         placeholder="This queue manager"
         error={problems.replyToQueueManager}
-        disabled={disabled}
+       
         value={form.replyToQueueManager}
         onChange={(v) => change({ replyToQueueManager: v.trim() })}
       />
@@ -117,7 +117,7 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
               placeholder="None"
               value={form.format ?? props.defaultFormat}
               spellCheck={false}
-              disabled={disabled}
+             
               aria-invalid={problems.format !== undefined}
               aria-describedby={describedBy}
               onChange={(e) => change({ format: e.target.value === props.defaultFormat ? undefined : e.target.value })}
@@ -140,7 +140,7 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
                 index={i}
                 property={p}
                 problem={problems.properties.get(p.id)}
-                disabled={disabled}
+               
                 onChange={(patch) => change({ properties: form.properties.map((old) => (old.id === p.id ? { ...old, ...patch } : old)) })}
                 onRemove={() => change({ properties: form.properties.filter((old) => old.id !== p.id) })}
               />
@@ -148,7 +148,7 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
           </ul>
         )}
         <div className="folder">
-          <button type="button" disabled={disabled} onClick={() => change({ properties: [...form.properties, { id: Math.max(0, ...form.properties.map((p) => p.id)) + 1, name: '', kind: 'text', value: '' }] })}>
+          <button type="button" onClick={() => change({ properties: [...form.properties, { id: Math.max(0, ...form.properties.map((p) => p.id)) + 1, name: '', kind: 'text', value: '' }] })}>
             Add property
           </button>
         </div>

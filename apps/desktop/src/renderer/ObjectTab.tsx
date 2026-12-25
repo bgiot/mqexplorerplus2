@@ -9,7 +9,7 @@ import { JobPanel, jobProgress } from './JobPanel.tsx';
 import { Menu, MenuButton, type MenuPosition } from './Menu.tsx';
 import type { JobState, ObjectJob } from './object-job.ts';
 import { ObjectList } from './object-list.ts';
-import type { ProgressInfo } from './progress.tsx';
+import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 import { menuItems, type RowAction } from './row-actions.ts';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
@@ -94,9 +94,8 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
 
   useReadAgain(visible, (what) => (what === 'refresh' ? refresh() : reload()));
 
-  // Reading details does not need a pop-up: the list can be used meanwhile (NFR-002).
-  const progress: ProgressInfo | undefined =
-    jobProgress(props.job.state) ?? (state.loadingNames ? { title: 'Reading the list…', done: 0 } : state.progress && { title: 'Reading details…', ...state.progress });
+  const reading: ProgressInfo | undefined = state.loadingNames ? { title: 'Reading the list…', done: 0 } : state.progress && { title: 'Reading details…', ...state.progress };
+  const progress = jobProgress(props.job.state) ?? reading;
 
   const change = (patch: Partial<C>) => setCriteria((c) => ({ ...c, ...patch }));
   const hasSystem = state.rows.some((r) => isSystemObjectName(r.name));
@@ -146,6 +145,8 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         </span>
       </div>
       <JobPanel {...props.job} />
+      {/* Automatic refresh must not come between the user and the list every few seconds. */}
+      {reading && !acting && !state.automatic && <ProgressPopup info={reading} onCancel={() => list.cancel()} />}
       <ErrorText error={state.error} />
       <DataGrid
         label={props.label}
@@ -171,7 +172,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
       />
       {menu && <Menu label={`Actions for ${menu.row.name}`} items={menuItems(actions, [menu.row], ready)} at={menu.at} onClose={() => setMenu(undefined)} />}
       <StatusBar
-        busy={busy || acting || (!state.updatedAt && !state.error)}
+        busy={busy || acting || (!state.updatedAt && !state.error && !state.cancelled)}
         selected={selected.size}
         total={shown.length}
         updatedAt={state.updatedAt}
@@ -191,6 +192,8 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
             ) : (
               <Countdown key={props.settings.autoRefreshInterval} seconds={props.settings.autoRefreshInterval} onElapsed={() => refresh(true)} />
             )
+          ) : state.cancelled ? (
+            'Cancelled'
           ) : null
         }
       />
