@@ -35,7 +35,7 @@ node apps/desktop/scripts/smoke-cli.mjs "<path of mqx>"
 ```
 
 CI does this for a pull request from a branch called `release/<version>`, with the Windows and Linux installers
-as artifacts. It does nothing when only documents change (`*.md` files and `.claude`).
+as artifacts, kept for 3 days. It does nothing when only documents change (`*.md` files and `.claude`).
 
 For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
 client, Node.js, `package.mjs`):
