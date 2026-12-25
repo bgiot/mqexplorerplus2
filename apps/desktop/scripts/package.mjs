@@ -8,7 +8,7 @@
  * The result is in apps/desktop/release/<platform>/dist. Signing needs certificates in the environment; see docs/releasing.md.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join, sep } from 'node:path';
 import { Arch, build, Platform } from 'electron-builder';
@@ -30,7 +30,8 @@ if (!target) throw new Error(`Unknown platform ${platform}`);
 const only = args.find((a) => a.startsWith('--only='))?.slice('--only='.length);
 const folder = `${platform}-${target.arch}`;
 
-if (!existsSync(join(desktop, 'out/main/index.js'))) throw new Error('Run pnpm build first');
+const cliOut = join(root, 'apps/cli/out');
+if (!existsSync(join(desktop, 'out/main/index.js')) || !existsSync(join(cliOut, 'mqx.js'))) throw new Error('Run pnpm build first');
 
 // The bundled MQ client: the pinned version, complete and unmodified.
 const { vrmf, packages } = readJson(join(root, 'mq-client.json'));
@@ -38,6 +39,12 @@ const client = join(desktop, 'resources/mq-client', folder);
 const bundled = folder in packages;
 const clientVersion = (dir) => (existsSync(join(dir, 'mqx-client-version.json')) ? readJson(join(dir, 'mqx-client-version.json')).vrmf : undefined);
 if (bundled && clientVersion(client) !== vrmf) execFileSync(process.execPath, [join(root, 'scripts/fetch-mq-client.mjs'), folder], { stdio: 'inherit' });
+
+// The Node.js that runs mqx (ARC-047): the app cannot, because of its fuses.
+const nodeRuntime = join(desktop, 'resources/node', folder);
+const nodeVersion = readJson(join(root, 'node-runtime.json')).version;
+const versionOfNode = (dir) => (existsSync(join(dir, 'version.json')) ? readJson(join(dir, 'version.json')).version : undefined);
+if (versionOfNode(nodeRuntime) !== nodeVersion) execFileSync(process.execPath, [join(root, 'scripts/fetch-node.mjs'), folder], { stdio: 'inherit' });
 
 // The app folder holds just what runs. Everything is bundled by Vite except ibmmq, which loads a native addon.
 const app = join(release, 'app');
@@ -64,7 +71,16 @@ const gypBuild = join(createRequire(join(ibmmq, 'package.json')).resolve('node-g
 for (const part of ['lib', 'package.json', 'LICENSE', `prebuilds/${folder}`]) cpSync(join(ibmmq, part), join(modules, 'ibmmq', part), { recursive: true, dereference: true });
 for (const part of ['index.js', 'node-gyp-build.js', 'package.json', 'LICENSE']) cpSync(join(gypBuild, part), join(modules, 'node-gyp-build', part));
 
-writeFileSync(join(release, 'THIRD-PARTY-NOTICES.txt'), thirdPartyNotices(bundled ? vrmf : undefined));
+// mqx: `bin` has just the command, so that nothing else gets into the PATH; `cli` has the rest.
+const cli = join(release, 'cli');
+cpSync(cliOut, cli, { recursive: true });
+writeFileSync(join(cli, 'package.json'), JSON.stringify({ name: 'mqx', version, type: 'module', license: 'MIT' }, null, 2));
+cpSync(nodeRuntime, join(cli, 'node'), { recursive: true });
+const command = platform === 'win32' ? 'mqx.cmd' : 'mqx';
+cpSync(join(root, 'apps/cli/launcher', command), join(release, 'bin', command));
+if (platform === 'linux') symlinkSync('/opt/mq-explorer-plus-2/resources/bin/mqx', join(release, 'mqx'));
+
+writeFileSync(join(release, 'THIRD-PARTY-NOTICES.txt'), thirdPartyNotices(bundled ? vrmf : undefined, nodeVersion));
 
 const { env } = process;
 // A secret that is not set arrives from GitHub Actions as an empty variable, which electron-builder takes for a certificate.
@@ -75,13 +91,16 @@ const azure = env.AZURE_SIGN_ENDPOINT && {
   certificateProfileName: env.AZURE_SIGN_PROFILE,
   publisherName: env.AZURE_SIGN_PUBLISHER,
 };
-// Signing would change IBM's programs, which must stay as they are.
+// Signing would change the programs of IBM and Node.js, which are signed already.
 const clientPrograms = bundled
   ? readdirSync(client, { recursive: true })
       .filter((f) => f.endsWith('.exe'))
       .map((f) => `!${sep}${basename(f)}`)
   : [];
 const signsMac = Boolean(env.CSC_LINK || env.CSC_NAME);
+
+// Installs the link /usr/bin/mqx, and removes it with the package.
+const commandLink = [`${join(release, 'mqx')}=/usr/bin/mqx`];
 
 await build({
   projectDir: desktop,
@@ -102,6 +121,9 @@ await build({
     extraResources: [
       { from: '../../LICENSE', to: 'LICENSE.txt' },
       { from: `release/${platform}/THIRD-PARTY-NOTICES.txt`, to: 'THIRD-PARTY-NOTICES.txt' },
+      { from: `release/${platform}/cli`, to: 'cli' },
+      { from: `release/${platform}/modules`, to: 'cli/node_modules' },
+      { from: `release/${platform}/bin`, to: 'bin' },
       ...(bundled ? [{ from: `resources/mq-client/${folder}`, to: `mq-client/${folder}` }] : []),
     ],
     // See .claude/skills/electron-architecture/references/security.md.
@@ -113,7 +135,7 @@ await build({
       onlyLoadAppFromAsar: true,
       enableCookieEncryption: true,
     },
-    win: { icon: 'build/icon.ico', signExts: clientPrograms, ...(azure ? { azureSignOptions: azure } : {}) },
+    win: { icon: 'build/icon.ico', signExts: [...clientPrograms, `!${sep}node.exe`], ...(azure ? { azureSignOptions: azure } : {}) },
     nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, deleteAppDataOnUninstall: false },
     mac: {
       icon: 'build/icon.icns',
@@ -126,10 +148,14 @@ await build({
       ...(signsMac ? {} : { identity: '-', notarize: false }),
     },
     linux: { executableName: 'mq-explorer-plus-2', syncDesktopName: true, icon: 'build/icon.png', category: 'Development', synopsis: 'Explorer for IBM MQ queue managers', desktop: { entry: { Name: productName } } },
+    deb: { fpm: commandLink },
+    rpm: { fpm: commandLink },
     async afterPack({ appOutDir, packager }) {
-      // NFR-041: the package has the pinned client.
+      // NFR-041: the package has the pinned client and Node.js.
+      const resources = packager.getResourcesDir(appOutDir);
+      if (versionOfNode(join(resources, 'cli/node')) !== nodeVersion) throw new Error(`The package does not have Node.js ${nodeVersion}`);
       if (!bundled) return;
-      const found = clientVersion(join(packager.getResourcesDir(appOutDir), 'mq-client', folder));
+      const found = clientVersion(join(resources, 'mq-client', folder));
       if (found !== vrmf) throw new Error(`The package has MQ client ${found}, not ${vrmf}`);
     },
   },

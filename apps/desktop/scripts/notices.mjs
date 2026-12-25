@@ -16,7 +16,7 @@ function folderOf(name, from) {
 
 const manifest = (folder) => JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
 
-export function thirdPartyNotices(vrmf) {
+export function thirdPartyNotices(vrmf, nodeVersion) {
   const packages = new Map();
   const add = (name, from) => {
     const folder = folderOf(name, from);
@@ -37,6 +37,7 @@ export function thirdPartyNotices(vrmf) {
   return [
     'MQ Explorer Plus 2 contains the following third-party software.',
     'Electron and Chromium: see LICENSE.electron.txt and LICENSES.chromium.html where the app is installed,\nor https://github.com/electron/electron',
+    `Node.js ${nodeVersion}, which runs mqx, from https://nodejs.org. Its licence, with those of the software in it, is in cli/node/LICENSE,\nnext to this file.`,
     ...(vrmf
       ? [
           `IBM MQ C redistributable client ${vrmf}, (C) Copyright IBM Corp., unmodified.\nIts licence terms and notices are in mq-client/*/licenses, next to this file. IBM and IBM MQ are trademarks of\nInternational Business Machines Corporation. MQ Explorer Plus is not a product of IBM, nor endorsed by IBM.`,

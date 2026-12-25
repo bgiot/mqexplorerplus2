@@ -41,8 +41,10 @@ jobs:
       - run: pnpm build
       - uses: actions/cache@v6
         with:
-          path: apps/desktop/resources/mq-client
-          key: mq-client-${{ matrix.platform }}-${{ hashFiles('mq-client.json', 'scripts/fetch-mq-client.mjs') }}
+          path: |
+            apps/desktop/resources/mq-client
+            apps/desktop/resources/node
+          key: runtimes-${{ matrix.platform }}-${{ hashFiles('mq-client.json', 'node-runtime.json', 'scripts/fetch-*.mjs') }}
       - name: Install rpm
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm
@@ -74,7 +76,20 @@ jobs:
           $folder = "$env:RUNNER_TEMP\MQ Explorer Plus 2"
           Start-Process $installer.FullName -ArgumentList "/S", "/currentuser", "/D=$folder" -Wait
           node scripts/smoke.mjs "$folder\MQ Explorer Plus 2.exe"
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # A new terminal finds mqx, which must not need the Node.js of this computer.
+          $node = (Get-Command node).Source
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $found = (Get-Command mqx).Source
+          if ($found -ne "$folder\resources\bin\mqx.cmd") { throw "mqx is $found" }
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          & $node scripts/smoke-cli.mjs $found
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Uninstalling takes it out of the PATH. The uninstaller goes on in a copy of itself, hence the waiting.
+          Start-Process "$folder\Uninstall MQ Explorer Plus 2.exe" -ArgumentList "/S", "/currentuser" -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "$folder\resources"); $i++) { Start-Sleep 1 }
+          $left = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ("$left".Contains($folder)) { throw "Still in the PATH: $left" }
       - name: Install it, start it and connect to IBM MQ (Linux)
         if: matrix.platform == 'linux'
         run: |
@@ -83,6 +98,8 @@ jobs:
           cd apps/desktop
           MQX_E2E_HOST=localhost MQX_E2E_ADMIN_PASSWORD=passw0rd-admin \
             xvfb-run --auto-servernum node scripts/smoke.mjs /opt/mq-explorer-plus-2/mq-explorer-plus-2
+          MQX_E2E_HOST=localhost MQX_E2E_ADMIN_PASSWORD=passw0rd-admin node scripts/smoke-cli.mjs "$(command -v mqx)"
+          rpm -qlp release/linux/dist/*.rpm | grep -x /usr/bin/mqx
 
       - uses: actions/upload-artifact@v7
         with:

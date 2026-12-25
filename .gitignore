@@ -13,3 +13,5 @@ native/**/out/
 # C# build output of the v1 harnesses
 packages/*/golden/v1-harness/obj/
 packages/*/golden/v1-harness/bin/
+.node-cache/
+apps/desktop/resources/node/

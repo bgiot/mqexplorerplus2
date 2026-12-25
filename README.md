@@ -3,7 +3,9 @@
 Browse, search and manage messages, queues, channels and listeners on IBM MQ queue managers. For Windows, Linux and, as a
 preview, macOS.
 
+- [Website](https://bgiot.github.io/mqexplorerplus2), with the guides for the released version
 - [User guide](docs/user-guide/README.md), with [Connecting to z/OS](docs/user-guide/zos.md)
+- [The command line](docs/user-guide/command-line.md): `mqx`, for scripts and scheduled jobs. It comes with the app
 - [Downloads](https://github.com/bgiot/mqexplorerplus2/releases)
 - [Development](docs/development.md) and [releasing](docs/releasing.md)
 - [Specifications](docs/specs/README.md)

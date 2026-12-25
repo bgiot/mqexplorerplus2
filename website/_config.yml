@@ -1,0 +1,9 @@
+# The website. The Website workflow adds docs/user-guide as the folder user-guide, then builds it with GitHub's Jekyll.
+title: MQ Explorer Plus 2
+description: Browse, search and manage the messages, queues, channels and listeners of IBM MQ queue managers, in a window or from scripts.
+url: https://bgiot.github.io
+baseurl: /mqexplorerplus2
+repository: bgiot/mqexplorerplus2
+defaults:
+  - scope: { path: '' }
+    values: { layout: default }
