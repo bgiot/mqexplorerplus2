@@ -4,8 +4,8 @@ title: MQ Explorer Plus 2
 
 # See what is in your IBM MQ queues
 
-MQ Explorer Plus 2 shows and manages the messages, queues, channels and listeners of IBM MQ queue managers. Use it in a
-window, or from scripts with the `mqx` command.
+MQ Explorer Plus 2 shows and manages the messages, queues, channels and listeners of IBM MQ queue managers. It has a
+desktop app, and a CLI, `mqx`, to automate the same work.
 
 <p class="buttons">
   <a href="https://github.com/bgiot/mqexplorerplus2/releases">Download</a>
@@ -17,7 +17,7 @@ window, or from scripts with the `mqx` command.
 It is free and open source, and runs on Windows, Linux and, as a preview, macOS with Apple silicon. The Windows and Linux
 packages include the IBM MQ client, so there is nothing else to install for remote queue managers.
 
-## In the window
+## The desktop app
 
 - **[Connect](user-guide/#connect)** to a queue manager on your computer or elsewhere, with a password, TLS, a CCDT or a
   security exit.
@@ -30,9 +30,9 @@ packages include the IBM MQ client, so there is nothing else to install for remo
 
 ![The queues of a queue manager, with their depth and status](assets/queues.png)
 
-## From scripts
+## The CLI
 
-[`mqx`](user-guide/command-line.html) comes with the app and does the same work in scripts and scheduled jobs:
+[`mqx`](user-guide/command-line.html) is the CLI. It comes with the app, and does the same work in scripts and scheduled jobs:
 
 ```bash
 # Which queues are more than 80 % full?
@@ -52,7 +52,7 @@ The guide has [examples for Linux and Windows](user-guide/command-line.html#exam
 
 | Guide | For |
 |---|---|
-| [User guide](user-guide/) | Installing and using the app |
-| [The command line](user-guide/command-line.html) | `mqx`: connecting, all commands, scripts and examples |
+| [User guide](user-guide/) | Installing and using the desktop app |
+| [The CLI](user-guide/command-line.html) | `mqx`: connecting, all commands, use in scripts and examples |
 | [Connecting to z/OS](user-guide/zos.html) | Logging on to a queue manager on z/OS |
 | [Release notes](https://github.com/bgiot/mqexplorerplus2/releases) | What changed in each version |

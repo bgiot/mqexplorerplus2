@@ -10,7 +10,7 @@ MQ Explorer Plus 2 shows and manages the queues, messages, channels and listener
 - [Message parser](#message-parser)
 - [Settings, logs and files](#settings-logs-and-files)
 - [Coming from MQ Explorer Plus 1](#coming-from-mq-explorer-plus-1)
-- [The command line: mqx](command-line.md)
+- [The CLI: mqx](command-line.md)
 - [Connecting to z/OS](zos.md)
 
 ## Install
@@ -26,7 +26,7 @@ Get the file for your computer from the [releases page](https://github.com/bgiot
 A local queue manager is reached through the IBM MQ server installed on the same computer. The client in the package is
 for remote connections only.
 
-The package also has [`mqx`](command-line.md), which does the same work from scripts.
+The package also has a CLI, [`mqx`](command-line.md), to do the same work in scripts.
 
 ### If your system warns about the file
 
