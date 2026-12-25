@@ -18,6 +18,7 @@ What is in a package:
 
 - the built app, and of `ibmmq` only what runs on that platform (`release/<platform>/app` and `modules`);
 - on Windows and Linux, IBM's redistributable MQ client of `mq-client.json`, complete and unmodified (ARC-041);
+- `mqx` with the Node.js of `node-runtime.json` (ARC-047);
 - `LICENSE.txt` and `THIRD-PARTY-NOTICES.txt`. The notices are made from the installed npm packages; a package without a
   licence file stops the build (ARC-045).
 
@@ -27,11 +28,17 @@ Check a packaged or installed app (`MQX_E2E_HOST` and `MQX_E2E_ADMIN_PASSWORD` m
 node apps/desktop/scripts/smoke.mjs "<path of the executable>"
 ```
 
+And its `mqx`, which is in `resources/bin` (on macOS `Contents/Resources/bin`):
+
+```bash
+node apps/desktop/scripts/smoke-cli.mjs "<path of mqx>"
+```
+
 CI does this for a pull request from a branch called `release/<version>`, with the Windows and Linux installers
 as artifacts. It does nothing when only documents change (`*.md` files and `.claude`).
 
 For any other branch, start it by hand when a change could affect the packages (Electron, `ibmmq`, the MQ
-client, `package.mjs`):
+client, Node.js, `package.mjs`):
 
 ```bash
 gh workflow run CI --ref <branch>
@@ -60,7 +67,7 @@ before buying one, or use a signing service. IBM's programs in the package are l
 
 ## Release
 
-1. Update Electron and the MQ client (`mq-client.json`) to their latest fixes, and go through Electron's
+1. Update Electron, the MQ client (`mq-client.json`) and Node.js 24 (`node-runtime.json`) to their latest fixes, and go through Electron's
    [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
 2. In a pull request from a branch called `release/<version>`, set `version` in `apps/desktop/package.json` and write
    `docs/releases/<version>.md`. If the packages are signed, take the paragraph about that out of the notes. A version with a hyphen, such as `1.0.0-beta.1`, becomes a pre-release on GitHub.
@@ -90,4 +97,16 @@ before buying one, or use a signing service. IBM's programs in the package are l
    ```bash
    gh release upload v<version> --clobber *-<version>-mac-*.dmg SHA256SUMS.txt
    ```
-7. Look at the draft and publish it.
+7. Look at the draft and publish it. This also puts the website online for this version.
+
+## Website
+
+`website` has the design and the home page; the other pages are those of `docs/user-guide`. The *Website* workflow builds it with
+GitHub's own Jekyll. For a pull request the result is an artifact, `github-pages`. To put it online without a release:
+
+```bash
+gh workflow run Website --ref main
+```
+
+Once per repository: in *Settings > Pages* choose *GitHub Actions* as the source, and in *Settings > Environments >
+github-pages* allow the tags `v*` to deploy.

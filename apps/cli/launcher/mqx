@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts mqx with the Node.js of the package. Follows links, such as /usr/bin/mqx.
+file=$0
+while [ -L "$file" ]; do
+  link=$(readlink "$file")
+  case $link in
+    /*) file=$link ;;
+    *) file=$(dirname "$file")/$link ;;
+  esac
+done
+cli=$(dirname "$file")/../cli
+exec "$cli/node/node" "$cli/mqx.js" "$@"

@@ -135,6 +135,11 @@ Exact MQI options and PCF commands per call are in spec 08.
   - its version pinned in the repository, and installed by our build rather than by the `ibmmq` install step (`MQIJS_NOREDIST` set in CI and development).
 - **ARC-044 [N]** The macOS installer does **not** bundle a client: IBM's macOS toolkit is for development only and may not be redistributed. On macOS the user installs the toolkit and the app finds it through ARC-021.
 - **ARC-046 [N]** Windows on ARM64: IBM ships no ARM64 Windows client, and an ARM64 process cannot load the x64 `mqm.dll`. The Windows build is x64 only; on Windows on ARM64 it runs under x64 emulation, with the bundled x64 client or an installed (x64) MQ. This works on Windows 11 ARM64.
+- **ARC-047 [N]** Every package has `mqx` (spec 13), with the same version as the app. There is no separate download.
+  - `resources/bin` has just the command, `resources/cli` the program. It uses the MQ client of the app in `resources/mq-client`.
+  - It runs on its own Node.js, the file of nodejs.org pinned in `node-runtime.json` (on macOS signed again with the app), because the fuses of the app keep Electron from running as Node.js. Only the program `node` and its licence are in the package.
+  - The Windows installer adds `resources/bin` to the `PATH`: of the user, or of the computer when installed for all users. Uninstalling removes it. The rest of the `PATH` stays as it was, whatever its length.
+  - The `.deb` and `.rpm` have the link `/usr/bin/mqx`. The `.AppImage` cannot install a command, and on macOS the user makes a link (user guide).
 - **ARC-045 [N]** Bundled client maintenance: each app release ships the latest fix pack of the pinned IBM MQ client line; a security fix in the client (TLS/GSKit included) triggers an app patch release. CI checks that the packaged client version matches the pinned one, and the installer's third-party notices include the IBM licence terms. ARC-022 shows whether the active client is bundled, installed or custom.
 
 Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html), [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm), [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq).

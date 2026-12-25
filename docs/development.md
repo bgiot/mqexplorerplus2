@@ -27,6 +27,7 @@ MQIJS_NOREDIST=1 corepack pnpm install
 | `node apps/cli/out/mqx.js --help` | Runs the command line after a build (spec 13) |
 | `pnpm lint` / `pnpm typecheck` | ESLint (layer import rules, ARC-001) and TypeScript on every package |
 | `pnpm test` | Unit tests (Vitest) |
+| `node scripts/fetch-node.mjs` | Fetches the Node.js that packages use for `mqx`; `package.mjs` does it when needed |
 | `pnpm --filter @mqx/desktop test:e2e` | Playwright tests of the built app; MQ tests are skipped unless `MQX_E2E_HOST` is set. The app runs invisibly and does not take the focus; set `MQX_E2E_SHOW=1` to watch it. On Linux in CI it is shown: an invisible window is very slow there |
 | `pnpm run check` | All of the above: lint, types, unit tests, build and Playwright tests |
 
@@ -94,6 +95,7 @@ See [releasing.md](releasing.md).
 | `apps/cli` | `mqx`, the command line: checks a command, then runs it in a second process with the right MQ client |
 | `apps/desktop/src/main` | Electron main: windows, security, IPC, client detection, worker supervision |
 | `apps/desktop/src/mq-worker` | Utility process, one per connection (ARC-010) |
+| `website` | The website, with the pages of `docs/user-guide` |
 | `apps/desktop/src/preload` | The `window.mqx` bridge |
 | `apps/desktop/src/renderer` | React UI |
 | `native/mqxp-legacy-id` | Test of a security exit that sends the user ID as v1 did. IBM's C client does not allow it (spec 03, section 5.5); not part of the app |

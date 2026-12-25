@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.url == '/' %}{{ site.title }}: a client for IBM MQ{% else %}{{ page.title | default: site.title | strip_html }}{% endif %}</title>
+  <meta name="description" content="{{ page.description | default: site.description }}">
+  <link rel="icon" href="{{ '/assets/icon.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to the text</a>
+  <header>
+    <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/icon.svg' | relative_url }}" alt="" width="28" height="28">MQ Explorer Plus 2</a>
+    <nav aria-label="Site">
+      <a href="{{ '/user-guide/' | relative_url }}"{% if page.url == '/user-guide/' %} aria-current="page"{% endif %}>User guide</a>
+      <a href="{{ '/user-guide/command-line.html' | relative_url }}"{% if page.url contains 'command-line' %} aria-current="page"{% endif %}>Command line</a>
+      <a href="{{ '/user-guide/zos.html' | relative_url }}"{% if page.url contains 'zos' %} aria-current="page"{% endif %}>z/OS</a>
+      <a href="https://github.com/{{ site.repository }}/releases">Download</a>
+      <a href="https://github.com/{{ site.repository }}">GitHub</a>
+    </nav>
+  </header>
+  <main id="content"{% if page.url == '/' %} class="home"{% endif %}>
+{{ content }}
+  </main>
+  <footer>
+    <a href="https://github.com/{{ site.repository }}/blob/main/LICENSE">MIT licence</a>. Not a product of IBM; IBM and IBM MQ are
+    trademarks of International Business Machines Corporation.
+    <a href="https://github.com/{{ site.repository }}/issues">Report a problem</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "version": "24.20.0",
+  "packages": {
+    "win32-x64": {
+      "file": "node-v24.20.0-win-x64.zip",
+      "sha256": "6cac9ffbca8f6a47091e4b5c772e0606049c3871cb67d900c0cedde630e545ba"
+    },
+    "linux-x64": {
+      "file": "node-v24.20.0-linux-x64.tar.xz",
+      "sha256": "2f2c0da162318f0de47665410c7c8c2ed3d36c8f3105de4bbc61176c70a7cbf2"
+    },
+    "darwin-arm64": {
+      "file": "node-v24.20.0-darwin-arm64.tar.gz",
+      "sha256": "40e5607e5ecb3db9192723776da2d75d966260fc74a7a9e731c1bd67dda96bc8"
+    }
+  }
+}
