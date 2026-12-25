@@ -30,7 +30,7 @@ mqexplorerplus2/
 ├─ packages/
 │  ├─ mq-core/                 domain types and interfaces (no Electron, no ibmmq import)
 │  ├─ mq-ibm/                  implementation of mq-core on ibmmq + PCF codec
-│  ├─ engine/                  what the app and mqx share and needs Node: choosing the MQ client, CSV export
+│  ├─ engine/                  what the app and mqx share and needs Node: choosing the MQ client, dump files, CSV export
 │  ├─ pcf/                     PCF encoder/decoder (MQCFH, MQCFIN, MQCFST, MQCFIL, MQCFSL, MQCFBS, …)
 │  ├─ dump/                    qload/dmpmqmsg format reader & writer (pure, stream based) — spec 06
 │  ├─ parser/                  message parser engine + .mpd reader/writer — spec 07

@@ -89,7 +89,7 @@ See [releasing.md](releasing.md).
 | `packages/codepages` | CCSID to code page mapping and decoding (pure) |
 | `packages/pcf` | PCF encoder/decoder and response tracking (pure) |
 | `packages/mq-core` | Connection types, filters, errors (pure) |
-| `packages/engine` | What the app and `mqx` share and needs Node: choosing the MQ client, CSV export |
+| `packages/engine` | What the app and `mqx` share and needs Node: choosing the MQ client, dump files, CSV export |
 | `packages/mq-ibm` | MQI and PCF over the `ibmmq` package; runs only in the MQ worker and in `mqx` |
 | `apps/cli` | `mqx`, the command line: checks a command, then runs it in a second process with the right MQ client |
 | `apps/desktop/src/main` | Electron main: windows, security, IPC, client detection, worker supervision |

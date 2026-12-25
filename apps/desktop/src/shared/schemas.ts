@@ -1,8 +1,7 @@
 /** zod schemas for everything that crosses a process boundary (ARC-030, ARC-014: validate on receipt). */
 import { EBCDIC_CCSIDS } from '@mqx/codepages';
-import { compileTextCriterion, isPropertyValue, MAX_SEQUENCE_NUMBER, PERSISTENCES, PROPERTY_NAME, PROPERTY_TYPES, PUT_TYPES } from '@mqx/mq-core';
+import { compileTextCriterion, isPropertyValue, MAX_CCSID, MAX_SEQUENCE_NUMBER, MAX_TRANSACTION_SIZE, PERSISTENCES, PROPERTY_NAME, PROPERTY_TYPES, PUT_TYPES } from '@mqx/mq-core';
 import { z } from 'zod';
-import { MAX_CCSID, MAX_TRANSACTION_SIZE } from './dump.ts';
 import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
 import type { QueueParser, RecentConnection, Settings } from './types.ts';
 

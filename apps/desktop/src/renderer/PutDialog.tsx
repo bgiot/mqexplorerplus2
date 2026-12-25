@@ -1,7 +1,6 @@
 import { canEncode, encode, UnencodableTextError } from '@mqx/codepages';
-import { MQFMT_STRING } from '@mqx/mq-core';
+import { MAX_CCSID, MQFMT_STRING } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
-import { MAX_CCSID } from '../shared/dump.ts';
 import type { MqError, PutFile, Result, Settings, TextFile } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { Dialog, Field, Progress, TextField, toNumber } from './form.tsx';

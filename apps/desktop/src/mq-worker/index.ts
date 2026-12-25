@@ -5,9 +5,8 @@
  * at a time, which keeps a connection's calls serialised (MQO-055).
  */
 import { readFile } from 'node:fs/promises';
-import { decodeTextFile } from '@mqx/engine';
+import { createLoad, createUnload, decodeTextFile, type DumpJob } from '@mqx/engine';
 import type { MqError, QueueManagerConnection } from '@mqx/mq-core';
-import { createLoad, createUnload, type DumpJob } from './dump-jobs.ts';
 import type { WorkerValues } from '../shared/ipc-contract.ts';
 import { WorkerRequestSchema, type WorkerReply, type WorkerRequest } from '../shared/schemas.ts';
 import type * as MqIbmModule from '@mqx/mq-ibm';

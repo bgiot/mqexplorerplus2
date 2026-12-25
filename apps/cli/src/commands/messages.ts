@@ -2,89 +2,17 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { CsvExports, csvHeader, csvRow, decodeTextFile } from '@mqx/engine';
-import {
-  compileTextCriterion,
-  readHexCriterion,
-  readId,
-  type HexCriterion,
-  type MessageBody,
-  type MessageCriteria,
-  type MessageSummary,
-} from '@mqx/mq-core';
+import type { MessageBody, MessageSummary } from '@mqx/mq-core';
 import { parseMessage, readDefinition, type ResultNode } from '@mqx/parser';
 import { EXIT, failure, UsageError } from '../errors.ts';
-import type { Options, Values } from '../options.ts';
+import type { Values } from '../options.ts';
 import { hexDump, plain, type Column } from '../output.ts';
 import { checkName, exactNames, type Command, type Context } from './command.ts';
+import { checkTarget, fileFailure, forceOption } from './files.ts';
+import { messageOptions, readCriteria, readIdOption, readLimit, readMessageId, search, searchOptions } from './search.ts';
 
-const CHUNK = 100;
 /** The most MQ allows. */
 const MAX_BYTES = 100 * 1024 * 1024;
-
-const HEX_PLACES = { data: 'data', 'msg-id': 'msgId', 'correl-id': 'correlId', 'group-id': 'groupId' } as const satisfies Record<string, HexCriterion['in']>;
-
-const searchOptions = {
-  text: { value: 'expression', help: 'Only messages whose text matches this regular expression; those without text always match' },
-  hex: { value: 'bytes', help: 'Only messages with these bytes, in hexadecimal' },
-  'hex-in': { value: 'place', help: `Where to look for them: ${Object.keys(HEX_PLACES).join(', ')} (data)` },
-  priority: { value: '0-9', help: 'Only this priority' },
-  from: { value: 'time', help: 'Put at or after: 2026-12-25, "2026-12-25 14:30" or 2026-12-25T13:30Z' },
-  before: { value: 'time', help: 'Put before' },
-  limit: { value: 'number', help: 'Stop after this number of messages found' },
-} as const satisfies Options;
-
-/** Milliseconds since 1970. Local time unless the text has a time zone (CLI-033). */
-export function readTime(name: string, text: string | undefined): number | undefined {
-  if (text === undefined) return undefined;
-  const parts = /^(\d{4}-\d\d-(\d\d))(?:[T ](\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?)(Z|[+-]\d\d:\d\d)?)?$/iu.exec(text.trim());
-  const time = parts ? new Date(`${parts[1]}T${parts[3] ?? '00:00'}${parts[4]?.toUpperCase() ?? ''}`) : undefined;
-  // 30 February would become a day in March.
-  const real = time && !Number.isNaN(time.getTime()) && (parts?.[4] !== undefined || time.getDate() === Number(parts?.[2]));
-  if (!real) throw new UsageError(`--${name} must be a date, or a date and time, such as 2026-12-25 or "2026-12-25 14:30"`);
-  return time.getTime();
-}
-
-export function readCriteria(values: Values): MessageCriteria {
-  const text = values.filled('text');
-  try {
-    compileTextCriterion(text);
-  } catch {
-    throw new UsageError('--text is not a valid regular expression');
-  }
-  const typed = values.text('hex');
-  const digits = typed === undefined ? undefined : readHexCriterion(typed);
-  if (typed !== undefined && digits === undefined) throw new UsageError('--hex must be whole bytes in hexadecimal, such as c1c2');
-  const place = values.choice('hex-in', Object.keys(HEX_PLACES) as (keyof typeof HEX_PLACES)[]);
-  if (place && digits === undefined) throw new UsageError('--hex-in needs --hex');
-  return {
-    text,
-    hex: digits === undefined ? undefined : { in: HEX_PLACES[place ?? 'data'], digits },
-    priority: values.number('priority', 0, 9),
-    from: readTime('from', values.text('from')),
-    before: readTime('before', values.text('before')),
-  };
-}
-
-const readLimit = (values: Values): number => values.number('limit', 1, Number.MAX_SAFE_INTEGER) ?? Infinity;
-
-/** The messages that match, in the order of the queue. */
-async function* search({ qm, pause }: Context, queue: string, criteria: MessageCriteria, limit: number): AsyncIterable<MessageSummary[]> {
-  const id = await qm.startBrowse({ queue, criteria });
-  let left = limit;
-  let ended = false;
-  try {
-    while (!ended && left > 0) {
-      await pause();
-      const chunk = await qm.browseNext(id, CHUNK);
-      ended = chunk.end;
-      const messages = chunk.messages.slice(0, left);
-      left -= messages.length;
-      yield messages;
-    }
-  } finally {
-    if (!ended) await qm.stopBrowse(id);
-  }
-}
 
 const isoTime = (time: number | undefined): string | undefined => (time === undefined ? undefined : new Date(time).toISOString());
 const forJson = ({ putTime, ...m }: MessageSummary) => ({ ...m, putTime: isoTime(putTime) });
@@ -109,8 +37,6 @@ const columns: Column<ReturnType<typeof forJson>>[] = [
   { title: 'Text', value: (m) => (m.preview && m.preview.length > PREVIEW ? `${m.preview.slice(0, PREVIEW)}…` : m.preview) },
 ];
 
-const messageOptions = { 'correl-id': { value: 'bytes', help: 'Its correlation ID, when several messages have this message ID' } } as const satisfies Options;
-
 interface Wanted {
   queue: string;
   msgId: string;
@@ -119,12 +45,7 @@ interface Wanted {
 
 function readWanted(values: Values, names: readonly string[]): Wanted {
   const [queue = '', id = ''] = exactNames(names, 'queue', 'message ID');
-  const msgId = readId(id);
-  if (!msgId) throw new UsageError('The message ID must be hexadecimal, at most 48 digits');
-  const typed = values.text('correl-id');
-  const correlId = typed === undefined ? undefined : readId(typed);
-  if (typed !== undefined && !correlId) throw new UsageError('--correl-id must be hexadecimal, at most 48 digits');
-  return { queue: checkName('queue', queue), msgId, correlId };
+  return { queue: checkName('queue', queue), msgId: readMessageId(id), correlId: readIdOption(values, 'correl-id') };
 }
 
 const gone = ({ queue, msgId }: Wanted) => failure(`Message ${msgId} is not on ${queue}`, EXIT.notFound);
@@ -144,17 +65,6 @@ async function read(context: Context, wanted: Wanted): Promise<{ message: Messag
   const body = await context.qm.readMessage(wanted.queue, message, MAX_BYTES);
   if (!body) throw gone(wanted);
   return { message, body };
-}
-
-const fileFailure = (what: string, e: unknown) => failure(`${what}${e instanceof Error && 'code' in e ? ` (${String(e.code)})` : ''}`);
-
-const forceOption = { force: { help: 'Replace the file if it exists' } } as const satisfies Options;
-
-/** CLI-024. Known before connecting, so that a long search is not for nothing. */
-function checkTarget(file: string, values: Values): string {
-  if (file.trim() === '') throw new UsageError('The name of the file is empty');
-  if (!values.is('force') && existsSync(file)) throw new UsageError('The file exists already; --force replaces it');
-  return file;
 }
 
 const list: Command = {

@@ -34,8 +34,8 @@ function environment({ params, client }: Connection): Record<string, string> {
 }
 
 /** Returns the exit code. */
-function runElsewhere(connection: Connection): Promise<number> {
-  const child = spawn(process.execPath, [join(import.meta.dirname, 'run.js'), ...args], { env: environment(connection), stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+function runElsewhere(connection: Connection | undefined): Promise<number> {
+  const child = spawn(process.execPath, [join(import.meta.dirname, 'run.js'), ...args], { env: connection ? environment(connection) : process.env, stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true });
   let timer: NodeJS.Timeout | undefined;
   let connected = false;
   let late = false;
@@ -44,7 +44,7 @@ function runElsewhere(connection: Connection): Promise<number> {
     clearTimeout(timer);
     if (message === 'connected') connected = true;
     // A hidden question comes first, and takes as long as the user needs.
-    if (message === 'connecting') {
+    if (message === 'connecting' && connection) {
       timer = setTimeout(() => {
         late = true;
         child.kill('SIGKILL');
@@ -52,14 +52,18 @@ function runElsewhere(connection: Connection): Promise<number> {
     }
   });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-    // Once connected it may have a file to clean up. A second time, or while it waits for MQ, it is just ended.
-    process.on(signal, () => child.kill(connected && stops++ === 0 ? signal : 'SIGKILL'));
+    // Once connected it may have a file to clean up, so it is asked to stop: on Windows every signal would end it at
+    // once. A second time, or while it waits for MQ, it is just ended.
+    process.on(signal, () => {
+      if (connected && stops++ === 0) child.disconnect();
+      else child.kill('SIGKILL');
+    });
   }
   return new Promise((resolve, reject) => {
     child.on('error', reject);
     child.on('exit', (code, signal) => {
       clearTimeout(timer);
-      if (late) reject(failure(`The queue manager did not answer within ${connection.timeoutSeconds} seconds`, EXIT.noConnection));
+      if (late && connection) reject(failure(`The queue manager did not answer within ${connection.timeoutSeconds} seconds`, EXIT.noConnection));
       else if (signal) resolve(EXIT.interrupted);
       else resolve(code ?? EXIT.failed);
     });
@@ -67,7 +71,7 @@ function runElsewhere(connection: Connection): Promise<number> {
 }
 
 try {
-  const request = readCommandLine(args, version, process.env);
+  const request = readCommandLine(args, version, process.env, process.stdin.isTTY);
   if (request.kind === 'text') await stdout.write(request.text);
   else process.exitCode = await runElsewhere(request.connection);
 } catch (e) {

@@ -2,8 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { LoadSession, MqError, RawMessage, UnloadSession } from '@mqx/mq-core';
-import type { DumpProgress, UnloadOptions } from '../shared/types.ts';
+import type { DumpProgress, LoadSession, MqError, RawMessage, UnloadOptions, UnloadSession } from '@mqx/mq-core';
 import { createLoad, createUnload, type DumpJob } from './dump-jobs.ts';
 
 let folder: string;

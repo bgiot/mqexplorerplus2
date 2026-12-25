@@ -5,7 +5,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { MessageSummary } from '@mqx/mq-core';
 import { IbmQueueManagerConnection } from '@mqx/mq-ibm';
 
@@ -177,6 +177,115 @@ describe.runIf(host)('mqx (spec 13)', () => {
     expect(await json(...args, '--text', 'second', '--hex', '73', '--force')).toMatchObject({ written: 1 });
     expect(await mqx(['messages', 'export', 'NO.SUCH.QUEUE', join(dir, 'none.csv'), ...CONNECTION])).toMatchObject({ code: 4 });
     expect(existsSync(join(dir, 'none.csv'))).toBe(false);
+  });
+
+  describe('changes (spec 13 §5)', () => {
+    const TARGET = 'DEV.QUEUE.2';
+    type Row = { index: number; msgId: string; correlId: string; preview?: string; priority: number };
+    const messages = (queue: string) => json<Row[]>('messages', 'list', queue);
+    const clear = async (queue: string) => {
+      while (!(await qm.emptyQueue(queue)).empty);
+    };
+    const texts = async (queue: string) => (await messages(queue)).map((m) => m.preview);
+    beforeEach(() => Promise.all([empty(), clear(TARGET)]));
+    afterAll(() => clear(TARGET));
+
+    it('puts messages from the command line, files and the standard input', async () => {
+      const [lines, binary] = [join(dir, 'lines.txt'), join(dir, 'binary.bin')];
+      writeFileSync(lines, 'one\n\ntwo\n');
+      writeFileSync(binary, new Uint8Array([1, 0, 255]));
+      const put = (...args: string[]) => json<{ put: number }>('messages', 'put', QUEUE, ...args);
+      expect(await put('--message', 'Größe', '--priority', '7', '--persistence', 'yes', '--property', 'kind=new', '--property', 'n:integer=5', '--correl-id', 'ab')).toMatchObject({ put: 1, correlId: 'ab'.padEnd(48, '0') });
+      expect(await put('--lines', lines, '--skip-blank')).toEqual({ queue: QUEUE, put: 2 });
+      expect(await put('--file', binary)).toMatchObject({ put: 1 });
+      expect(await mqx(['messages', 'put', QUEUE, '--file', '-', ...CONNECTION], { input: 'from a pipe\n' })).toMatchObject({ code: 0, out: `1 message(s) put on ${QUEUE}\n` });
+      expect(await put('--message', 'x', '--dry-run')).toMatchObject({ dryRun: true, put: 1 });
+      const all = await messages(QUEUE);
+      expect(all.map((m) => m.preview)).toEqual(['Größe', 'one', 'two', undefined, 'from a pipe']);
+      expect(all[0]?.priority).toBe(7);
+      const { properties } = await json<{ properties: object[] }>('messages', 'properties', QUEUE, all[0]?.msgId ?? '');
+      expect(properties).toEqual([expect.objectContaining({ name: 'kind', value: 'new' }), expect.objectContaining({ name: 'n', value: '5' })]);
+      const wrong = await mqx(['messages', 'put', QUEUE, '--message', 'π', '--ccsid', '819', ...CONNECTION, '--json']);
+      expect(wrong.code).toBe(1);
+      expect(JSON.parse(wrong.err)).toMatchObject({ error: { details: { Put: '0' } } });
+    });
+
+    it('copies, moves and deletes', async () => {
+      await qm.putMessages({ queue: QUEUE, ccsid: 1208, priority: 4, texts: ['order 1', 'invoice', 'order 2', 'other'] });
+      await qm.putMessages({ queue: QUEUE, ccsid: 1208, priority: 4, texts: [], data: new Uint8Array([1, 2]) });
+      expect(await json('messages', 'copy', QUEUE, TARGET, '--text', 'order')).toMatchObject({ copied: 2, missed: 0, leftOut: 1 });
+      expect(await texts(TARGET)).toEqual(['order 1', 'order 2']);
+      const refused = await mqx(['messages', 'move', QUEUE, TARGET, '--text', 'invoice', ...CONNECTION]);
+      expect(refused).toMatchObject({ code: 2, err: expect.stringContaining('add --yes') as string });
+      expect(await json('messages', 'move', QUEUE, TARGET, '--text', 'invoice', '--yes')).toMatchObject({ moved: 1 });
+      expect(await texts(TARGET)).toEqual(['order 1', 'order 2', 'invoice']);
+      const [first] = await messages(QUEUE);
+      expect(await json('messages', 'delete', QUEUE, first?.msgId ?? '', '--yes')).toMatchObject({ deleted: 1 });
+      expect(await json('messages', 'delete', QUEUE, '--limit', '1', '--yes')).toMatchObject({ deleted: 1 });
+      expect(await texts(QUEUE)).toEqual(['other', undefined]);
+      // The same messages are on both queues now, and one of them twice on the target.
+      const [copy] = await messages(TARGET);
+      if (!copy) throw new Error('No copy');
+      await qm.forwardMessages(TARGET, [copy], QUEUE, true);
+      await qm.forwardMessages(QUEUE, [copy], TARGET, false);
+      expect(await json('messages', 'delete', TARGET, '--text', 'order 1', '--yes')).toMatchObject({ deleted: 2 });
+      const unknown = await mqx(['messages', 'move', QUEUE, 'NO.SUCH.QUEUE', '--all', '--yes', ...CONNECTION]);
+      expect(unknown).toMatchObject({ code: 4, out: '' });
+      expect(await texts(QUEUE)).toEqual(['other', undefined]);
+    });
+
+    it('changes and empties queues', async () => {
+      const get = async () => (await qm.describeQueues([TARGET]))[0]?.getInhibited;
+      try {
+        expect(await json('queues', 'set', TARGET, '--get', 'inhibited')).toEqual([{ name: TARGET, result: 'get inhibited' }]);
+        expect(await get()).toBe(true);
+      } finally {
+        await qm.changeQueue(TARGET, { type: 'get', inhibited: false });
+      }
+      await qm.putMessages({ queue: TARGET, ccsid: 1208, priority: 4, texts: ['a', 'b', 'c'] });
+      expect(await json('queues', 'empty', TARGET, '--dry-run')).toMatchObject({ dryRun: true, notes: [`${TARGET}: 3 message(s)`] });
+      expect(await json('queues', 'empty', TARGET, '--yes')).toEqual([{ name: TARGET, result: 'emptied', deleted: 3 }]);
+    });
+
+    it('starts and stops channels and listeners', async () => {
+      const channel = 'DEV.APP.SVRCONN';
+      const status = async () => (await qm.describeChannels([channel]))[0]?.status;
+      try {
+        expect(await json('channels', 'stop', channel, '--yes')).toMatchObject([{ name: channel, result: 'stop requested' }]);
+        expect(await status()).toBe('stopped');
+      } finally {
+        expect(await json('channels', 'start', channel)).toMatchObject([{ result: 'start requested' }]);
+      }
+      expect(await status()).not.toBe('stopped');
+      expect(await mqx(['channels', 'resolve', channel, '--action', 'commit', '--yes', ...CONNECTION])).toMatchObject({ code: 1, err: expect.stringContaining('does not apply') as string });
+      expect(await mqx(['listeners', 'stop', 'NO.SUCH.LISTENER', '--yes', ...CONNECTION])).toMatchObject({ code: 4 });
+      expect(await json('listeners', 'stop', 'SYSTEM.LISTENER.TCP.1', '--dry-run')).toMatchObject({ dryRun: true });
+    });
+
+    it('makes, checks and loads dumps', async () => {
+      const file = join(dir, 'q.qdump');
+      const before = ['order 1', 'Größe', 'order 2'];
+      await qm.putMessages({ queue: QUEUE, ccsid: 1208, priority: 4, texts: before });
+      expect(await json('dumps', 'create', QUEUE, file)).toEqual({ queue: QUEUE, file, written: 3, removed: 0, unconverted: 0 });
+      const checked = await mqx(['dumps', 'check', file, '--json'], { env: { MQX_QM: 'IGNORED' } });
+      expect(checked).toMatchObject({ code: 0, err: '' });
+      expect(JSON.parse(checked.out)).toEqual({ file, valid: true, messages: 3 });
+      expect(await json('dumps', 'load', TARGET, file)).toEqual({ queue: TARGET, file, loaded: 3 });
+      expect(await texts(TARGET)).toEqual(before);
+
+      const moved = join(dir, 'moved.qdump');
+      expect(await json('dumps', 'create', QUEUE, moved, '--text', 'order', '--remove', '--yes')).toMatchObject({ written: 2, removed: 2 });
+      expect(await texts(QUEUE)).toEqual(['Größe']);
+      const [message] = await messages(TARGET);
+      expect(await json('dumps', 'create', TARGET, join(dir, 'one.qdump'), message?.msgId ?? '', '--no-header', '--as-text', '--index')).toMatchObject({ written: 1 });
+      expect(readFileSync(join(dir, 'one.qdump'), 'latin1')).toContain('order 1');
+
+      const broken = join(dir, 'broken.qdump');
+      writeFileSync(broken, `${readFileSync(file, 'latin1')}\nZZZ nonsense\n`);
+      expect(await mqx(['dumps', 'check', broken])).toMatchObject({ code: 1, out: '' });
+      expect(await mqx(['dumps', 'load', TARGET, broken, ...CONNECTION])).toMatchObject({ code: 1, out: '' });
+      expect(await texts(TARGET)).toEqual(before);
+    });
   });
 
   it.runIf(tlsDir)('connects with TLS', async () => {

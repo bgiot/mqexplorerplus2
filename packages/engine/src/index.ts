@@ -1,4 +1,5 @@
 export { csvHeader, csvRow } from './csv.ts';
+export { createLoad, createUnload, type DumpJob } from './dump-jobs.ts';
 export { CsvExports } from './exports.ts';
 export {
   bundledClientFolder,
