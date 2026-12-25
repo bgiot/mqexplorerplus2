@@ -108,6 +108,11 @@ export function hasQueueStatus(row: QueueRow): boolean {
   return row.type === 'local' || row.type === 'transmission';
 }
 
+/** MQO-001 */
+export function queueManagerCcsid(send: SendPcf): number | undefined {
+  return optInt(first(send(MQ.MQCMD_INQUIRE_Q_MGR, [ints(MQ.MQIACF_Q_MGR_ATTRS, [MQ.MQIA_CODED_CHAR_SET_ID])]), 'MQCMD_INQUIRE_Q_MGR'), MQ.MQIA_CODED_CHAR_SET_ID);
+}
+
 /** Spec 08 §3.2 step 1. */
 export function queueAttributes(send: SendPcf, name: string): QueueRow {
   const m = first(

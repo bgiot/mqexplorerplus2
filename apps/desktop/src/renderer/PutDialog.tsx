@@ -33,7 +33,7 @@ function findProblem(texts: readonly string[], ccsid: number, isFile: boolean): 
 }
 
 /** Put message dialog (spec 05 §7). `onClose` tells whether messages were put. */
-export function PutDialog(props: { connectionId: string; queue: string; defaultCcsid: number; settings: Settings; onClose: (changed: boolean) => void }) {
+export function PutDialog(props: { connectionId: string; queue: string; defaultCcsid: number | undefined; settings: Settings; onClose: (changed: boolean) => void }) {
   const { connectionId, queue } = props;
   const [mode, setMode] = useState<'single' | 'file' | 'whole'>('single');
   const [content, setContent] = useState('');
@@ -43,7 +43,7 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
   const [more, setMore] = useState(NO_OPTIONS);
   const [skipBlank, setSkipBlank] = useState(true);
   const [priority, setPriority] = useState(props.settings.putPriority);
-  const [ccsid, setCcsid] = useState(String(props.defaultCcsid));
+  const [ccsid, setCcsid] = useState(String(props.defaultCcsid ?? 1208)); // UTF-8 when the queue manager does not tell
   const [withCorrelId, setWithCorrelId] = useState(false);
   const [correlId, setCorrelId] = useState('');
   const [closeAfterPut, setCloseAfterPut] = useState(false);

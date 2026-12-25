@@ -178,7 +178,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
         updatedAt={state.updatedAt}
         server={
           <>
-            <span>CCSID: {props.info.ccsid}</span>
+            <span>CCSID: {props.info.ccsid ?? 'unknown'}</span>
             <CutSection className="command-queue" title="Command queue">
               {props.info.commandInputQueue}
             </CutSection>

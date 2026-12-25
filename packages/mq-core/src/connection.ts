@@ -68,8 +68,8 @@ export function platformFamily(mqPlatform: number): PlatformFamily {
 /** What the app knows about a connected queue manager (MQO-001). */
 export interface QueueManagerInfo {
   name: string;
-  /** MQIA_CODED_CHAR_SET_ID */
-  ccsid: number;
+  /** MQO-001: absent for a client connection until `readCcsid` was asked, and when the queue manager does not tell. */
+  ccsid?: number;
   /** MQIA_PLATFORM (MQPL_*) */
   platform: number;
   commandInputQueue: string;

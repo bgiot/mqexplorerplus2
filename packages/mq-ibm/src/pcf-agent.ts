@@ -20,8 +20,11 @@ export const PCF_WAIT_MS = 30_000;
 const NATIVE_BYTE_ORDER: ByteOrder = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1 ? 'little-endian' : 'big-endian';
 
 export class PcfTimeoutError extends Error {
-  constructor(readonly command: number) {
-    super(`No reply from the command server within ${PCF_WAIT_MS / 1000} s`);
+  constructor(
+    readonly command: number,
+    waitMs: number,
+  ) {
+    super(`No reply from the command server within ${waitMs / 1000} s`);
     this.name = 'PcfTimeoutError';
   }
 }
@@ -60,14 +63,14 @@ export class PcfAgent {
   }
 
   /** Sends one command and returns all its replies; throws PcfError for a failed reply (MQO-053). */
-  send(command: number, parameters: readonly PcfParameterInput[]): PcfMessage[] {
-    const replies = this.sendRaw(command, parameters);
+  send(command: number, parameters: readonly PcfParameterInput[], waitMs = PCF_WAIT_MS): PcfMessage[] {
+    const replies = this.sendRaw(command, parameters, waitMs);
     throwIfFailed(replies);
     return replies;
   }
 
   /** Like `send`, without turning failed replies into an error. */
-  sendRaw(command: number, parameters: readonly PcfParameterInput[]): PcfMessage[] {
+  sendRaw(command: number, parameters: readonly PcfParameterInput[], waitMs = PCF_WAIT_MS): PcfMessage[] {
     const { reply, command: commandQueue } = this.ensureQueues();
 
     const md = new mq.MQMD();
@@ -105,13 +108,13 @@ export class PcfAgent {
             const gmo = new mq.MQGMO();
             gmo.Options = MQC.MQGMO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_CONVERT | MQC.MQGMO_NO_SYNCPOINT;
             gmo.MatchOptions = MQC.MQMO_MATCH_CORREL_ID;
-            gmo.WaitInterval = PCF_WAIT_MS;
+            gmo.WaitInterval = waitMs;
             return gmo;
           },
           64 * 1024,
         );
       } catch (e) {
-        if (e instanceof mq.MQError && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE) throw new PcfTimeoutError(command);
+        if (e instanceof mq.MQError && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE) throw new PcfTimeoutError(command, waitMs);
         throw e;
       }
       // If conversion failed (CC=1), the data is in the sender's encoding/CCSID: decode with what the MQMD says.

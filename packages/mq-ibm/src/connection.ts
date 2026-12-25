@@ -34,7 +34,7 @@ import {
   type UnloadRequest,
   type UnloadSession,
 } from '@mqx/mq-core';
-import { UnencodableTextError, UnsupportedCcsidError } from '@mqx/codepages';
+import { UnencodableTextError, UTF8_CCSID, UnsupportedCcsidError } from '@mqx/codepages';
 import { getString, getStringListOrEmpty, MQ, PcfError, type PcfParameterInput } from '@mqx/pcf';
 import { emptyQueue, setInhibitWithMqi } from './admin-actions.ts';
 import { changeChannel, changeListener, setInhibit, truncateQueue } from './admin-commands.ts';
@@ -46,6 +46,7 @@ import {
   listenerDefinition,
   listenerStatus,
   queueAttributes,
+  queueManagerCcsid,
   queueStatus,
   type SendPcf,
 } from './details.ts';
@@ -112,7 +113,7 @@ interface Session {
   pcf: PcfAgent;
 }
 
-/** MQO-001: name, CCSID, platform and command queue of the connected queue manager. */
+/** MQO-001: name, platform and command queue of the connected queue manager, and its CCSID over a local connection. */
 function openSession(params: ConnectionParams, applicationName?: string): Session {
   const hConn = connect(params.queueManager, buildCno(params, applicationName));
   try {
@@ -129,7 +130,8 @@ function openSession(params: ConnectionParams, applicationName?: string): Sessio
     const actualName = String(name).trim();
     const info: QueueManagerInfo = {
       name: actualName,
-      ccsid: Number(ccsid),
+      // A client connection answers with the CCSID of this computer: see readCcsid.
+      ...(params.kind === 'local' ? { ccsid: Number(ccsid) } : {}),
       platform: Number(platform),
       commandInputQueue: String(commandQueue).trim(),
       uniqueId: queueManagerUniqueId(params, actualName),
@@ -150,6 +152,11 @@ function safeDisconnect(hConn: HConn): void {
     // Already broken: nothing else to release.
   }
 }
+
+/** Opening a queue manager does not wait long for its CCSID. */
+const CCSID_WAIT_MS = 5000;
+/** For text without a CCSID of its own, when that of the queue manager is not known. */
+const textCcsid = ({ info }: Session): number => info.ccsid ?? UTF8_CCSID;
 
 /** PCF reasons that mean "no such objects" for a generic inquiry: an empty list, not an error. */
 const NOTHING_FOUND = new Set<number>([MQ.MQRCCF_NONE_FOUND, MQ.MQRCCF_CHANNEL_NOT_FOUND]);
@@ -185,6 +192,16 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
 
   get info(): QueueManagerInfo {
     return this.session.info;
+  }
+
+  readCcsid(): Promise<number | undefined> {
+    const { info, pcf } = this.session;
+    if (info.ccsid !== undefined || this.options.avoidPcf) return Promise.resolve(info.ccsid);
+    try {
+      return Promise.resolve(queueManagerCcsid((command, parameters) => pcf.send(command, parameters, CCSID_WAIT_MS)));
+    } catch {
+      return Promise.resolve(undefined); // no command server, or no authority for it: the connection works without
+    }
   }
 
   /** CON-010: connect, or throw MqOperationError("Connection failed") with the MQ reason. */
@@ -379,7 +396,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     if (!cursor) throw new MqOperationError({ message: 'This browse has ended', details: {} });
     try {
       // After a reconnect (CON-060) the cursor opens the queue again and goes back to its last message.
-      const chunk = await this.run('Cannot browse the queue', { Queue: cursor.queue }, (s) => cursor.next(s.hConn, s.info.ccsid, max));
+      const chunk = await this.run('Cannot browse the queue', { Queue: cursor.queue }, (s) => cursor.next(s.hConn, textCcsid(s), max));
       if (chunk.end) await this.stopBrowse(browseId);
       return chunk;
     } catch (e) {
@@ -395,15 +412,15 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   }
 
   readMessage(queue: string, key: MessageKey, maxBytes: number): Promise<MessageBody | null> {
-    return this.run('Cannot read the message', { Queue: queue }, (s) => readMessage(s.hConn, s.info.ccsid, queue, key, maxBytes));
+    return this.run('Cannot read the message', { Queue: queue }, (s) => readMessage(s.hConn, textCcsid(s), queue, key, maxBytes));
   }
 
   readProperties(queue: string, key: MessageKey): Promise<MessageProperties | null> {
-    return this.run('Cannot read the properties of the message', { Queue: queue }, (s) => readProperties(s.hConn, s.info.ccsid, queue, key));
+    return this.run('Cannot read the properties of the message', { Queue: queue }, (s) => readProperties(s.hConn, textCcsid(s), queue, key));
   }
 
   readBodies(queue: string, keys: readonly MessageKey[]): Promise<(MessageBody | null)[]> {
-    return this.run('Cannot read the messages', { Queue: queue }, (s) => readBodies(s.hConn, s.info.ccsid, queue, keys));
+    return this.run('Cannot read the messages', { Queue: queue }, (s) => readBodies(s.hConn, textCcsid(s), queue, keys));
   }
 
   async matchBodies(queue: string, keys: readonly MessageKey[], criterion: BodyCriterion): Promise<(boolean | null)[]> {

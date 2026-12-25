@@ -32,14 +32,19 @@ describe.runIf(enabled)('IbmQueueManagerConnection against the developer contain
 
   it('reads the queue manager attributes (MQO-001)', () => {
     expect(qm.info.name).toBe(admin.queueManager);
-    expect(qm.info.ccsid).toBeGreaterThan(0);
     expect(qm.info.commandInputQueue).toBe('SYSTEM.ADMIN.COMMAND.QUEUE');
     expect(qm.info.connectionInfo).toBe(`${admin.queueManager} (admin@${admin.host}:${admin.port}/DEV.ADMIN.SVRCONN)`);
+  });
+
+  it('reads the CCSID of the queue manager, not that of this computer (MQO-001)', async () => {
+    expect(qm.info.ccsid).toBeUndefined();
+    expect(await qm.readCcsid()).toBe(1208);
   });
 
   it('reads and changes queues without PCF when asked to (MQO-021)', async () => {
     const mqi = await IbmQueueManagerConnection.connect(admin, { avoidPcf: true });
     try {
+      expect(await mqi.readCcsid()).toBeUndefined();
       const inhibited = async () => (await mqi.describeQueues(['DEV.QUEUE.3']))[0]?.putInhibited;
       await mqi.changeQueue('DEV.QUEUE.3', { type: 'put', inhibited: true });
       expect(await inhibited()).toBe(true);

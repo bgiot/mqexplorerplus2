@@ -86,7 +86,8 @@ const handlers: Handlers = {
     const mq = await loadMq();
     if (connection) throw plainError('This worker is already connected');
     connection = await mq.IbmQueueManagerConnection.connect(params, { avoidPcf });
-    return connection.info;
+    const ccsid = await connection.readCcsid();
+    return { ...connection.info, ...(ccsid === undefined ? {} : { ccsid }) };
   },
   list: async ({ kind, filter }) => {
     if (kind === 'queues') return connected().listQueueNames(filter);

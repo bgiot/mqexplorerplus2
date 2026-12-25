@@ -11,6 +11,8 @@ import type { LoadRequest, LoadSession, UnloadRequest, UnloadSession } from './r
  */
 export interface QueueManagerConnection {
   readonly info: QueueManagerInfo;
+  /** CCSID of the queue manager (MQO-001); undefined when it does not tell, for example without a command server. */
+  readCcsid(): Promise<number | undefined>;
   listQueueNames(filter: ObjectNameFilter): Promise<string[]>;
   listChannelNames(filter: ObjectNameFilter): Promise<string[]>;
   listListenerNames(filter: ObjectNameFilter): Promise<string[]>;
