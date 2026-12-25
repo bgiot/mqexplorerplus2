@@ -4,6 +4,14 @@ description: Browse, search and manage the messages, queues, channels and listen
 url: https://bgiot.github.io
 baseurl: /mqexplorerplus2
 repository: bgiot/mqexplorerplus2
+plugins: [jekyll-sitemap]
 defaults:
   - scope: { path: '' }
     values: { layout: default }
+  # The descriptions that search engines show. Not in the guides themselves: GitHub would show them as a table.
+  - scope: { path: user-guide/README.md }
+    values: { description: 'How to install MQ Explorer Plus 2, connect to an IBM MQ queue manager, search, put, move and delete messages, and save queues in dump files.' }
+  - scope: { path: user-guide/command-line.md }
+    values: { description: 'mqx, a CLI for IBM MQ: list queues, search, put, move and delete messages, back up queues and restart channels from scripts, on Windows, Linux and macOS.' }
+  - scope: { path: user-guide/zos.md }
+    values: { description: 'Three ways to log on to an IBM MQ queue manager on z/OS with MQ Explorer Plus 2: user ID and password, a certificate, or a mapping rule.' }
