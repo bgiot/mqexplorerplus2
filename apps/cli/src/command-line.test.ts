@@ -8,11 +8,16 @@ import type { Environment } from './options.ts';
 const REMOTE = ['--qm', 'QM1', '--host', 'h', '--channel', 'C'];
 
 function read(args: string[], env: Environment = {}) {
-  const request = readCommandLine(args, '1.2.3', env);
+  const request = readCommandLine(args, '1.2.3', env, false);
   if (request.kind !== 'command') throw new Error('No command');
   return request;
 }
-const params = (args: string[], env?: Environment) => read(['qm', 'show', ...args], env).connection.params;
+function connected(args: string[], env?: Environment) {
+  const { connection, ...request } = read(args, env);
+  if (!connection) throw new Error('No connection');
+  return { connection, ...request };
+}
+const params = (args: string[], env?: Environment) => connected(['qm', 'show', ...args], env).connection.params;
 const problem = (args: string[], env?: Environment): string => {
   try {
     read(args, env);
@@ -26,7 +31,7 @@ const problem = (args: string[], env?: Environment): string => {
 describe('command line (CLI-002, CLI-003)', () => {
   it('explains every command, with all its options, without a connection', () => {
     const text = (args: string[]) => {
-      const request = readCommandLine(args, '1.2.3', {});
+      const request = readCommandLine(args, '1.2.3', {}, false);
       return request.kind === 'text' ? request.text : '';
     };
     for (const args of [[], ['--help'], ['help']]) for (const name of Object.keys(commands)) expect(text(args)).toContain(name);
@@ -34,7 +39,7 @@ describe('command line (CLI-002, CLI-003)', () => {
     expect(text(['queues', '--help'])).not.toContain('channels list');
     for (const [name, { options }] of Object.entries(commands)) {
       const help = text([...name.split(' '), '--help']);
-      for (const option of [...Object.keys(options), 'qm', 'password-file', 'json']) expect(help).toContain(`--${option}`);
+      for (const option of [...Object.keys(options), ...(name === 'dumps check' ? [] : ['qm', 'password-file']), 'json']) expect(help).toContain(`--${option}`);
     }
     expect(text(['--version'])).toBe('1.2.3\n');
   });
@@ -60,7 +65,45 @@ describe('command line (CLI-002, CLI-003)', () => {
     [['messages', 'show', 'Q', 'xyz', ...REMOTE], 'must be hexadecimal'],
     [['messages', 'parse', 'Q', 'ab', ...REMOTE], '--definition is missing'],
     [['messages', 'export', 'Q', import.meta.filename, ...REMOTE], 'exists already'],
+    [['queues', 'set', 'Q', ...REMOTE], 'Give --get, --put or both'],
+    [['queues', 'empty', 'Q', ...REMOTE], 'add --yes'],
+    [['queues', 'empty', 'SYSTEM.ADMIN.EVENT', ...REMOTE, '--yes'], 'add --system'],
+    [['channels', 'stop', 'C', ...REMOTE], 'add --yes'],
+    [['channels', 'resolve', 'C', ...REMOTE, '--yes'], '--action is missing'],
+    [['listeners', 'stop', 'L', ...REMOTE], 'add --yes'],
+    [['messages', 'delete', 'Q', ...REMOTE, '--yes'], 'Say which messages'],
+    [['messages', 'delete', 'Q', 'xyz', ...REMOTE, '--yes'], '"xyz" is not a message ID'],
+    [['messages', 'delete', 'Q', 'ab', ...REMOTE, '--all', '--yes'], 'not both'],
+    [['messages', 'delete', 'Q', 'ab', ...REMOTE, '--text', 'x', '--yes'], 'not both'],
+    [['messages', 'delete', 'Q', ...REMOTE, '--all', '--text', 'x', '--yes'], 'not both'],
+    [['messages', 'delete', 'Q', 'ab', 'cd', ...REMOTE, '--correl-id', '01', '--yes'], 'goes with one message ID'],
+    [['messages', 'delete', 'Q', ...REMOTE, '--all'], 'add --yes'],
+    [['messages', 'move', 'Q', ...REMOTE, '--all', '--yes'], 'The destination is missing'],
+    [['messages', 'move', 'Q', 'Q', ...REMOTE, '--all', '--yes'], 'the same queue'],
+    [['messages', 'put', 'Q', ...REMOTE], 'Give one of --message'],
+    [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--file', '-'], 'Give one of --message'],
+    [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--type', 'request'], 'needs --reply-to-queue'],
+    [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--expiry', '1.23'], '--expiry must be'],
+    [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--property', 'JMSType=x'], 'is not a property'],
+    [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--property', 'a=1', '--property', 'a=2'], 'there twice'],
+    [['messages', 'put', 'Q', ...REMOTE, '--file', '-', '--user', 'u', '--password-file', '-'], 'cannot both come from the standard input'],
+    [['dumps', 'create', 'Q', import.meta.filename, ...REMOTE], 'exists already'],
+    [['dumps', 'create', 'Q', 'new.qdump', ...REMOTE, '--remove'], 'add --yes'],
+    [['dumps', 'create', 'Q', 'new.qdump', ...REMOTE, '--transaction-size', '5'], 'goes with --remove'],
+    [['dumps', 'create', 'Q', 'new.qdump', ...REMOTE, '--correl-id', 'ab', '--text', 'x'], '--text cannot be used with --correl-id'],
+    [['dumps', 'create', 'Q', 'new.qdump', ...REMOTE, '--ebcdic-ids', '1208'], '--ebcdic-ids must be one of'],
+    [['dumps', 'load', 'Q', 'nowhere.qdump', ...REMOTE], 'does not exist'],
+    [['dumps', 'check', import.meta.filename, ...REMOTE], '--qm'],
   ])('%j: %s', (args, message) => expect(problem(args)).toContain(message));
+
+  it('takes what allows more to be lost from the command line only (CLI-016)', () => {
+    const env = { MQX_YES: 'true', MQX_ALL: 'true', MQX_SYSTEM: 'true', MQX_REMOVE: 'true' };
+    expect(problem(['messages', 'delete', 'Q', ...REMOTE], env)).toContain('Say which messages');
+    expect(problem(['messages', 'delete', 'Q', ...REMOTE, '--all'], env)).toContain('add --yes');
+    expect(problem(['queues', 'empty', 'SYSTEM.ADMIN.EVENT', ...REMOTE, '--yes'], env)).toContain('add --system');
+    expect(problem(['dumps', 'create', 'Q', 'new.qdump', ...REMOTE], env)).toBe('none');
+    expect(problem(['messages', 'delete', 'Q', ...REMOTE, '--all', '--dry-run'])).toBe('none');
+  });
 });
 
 describe('connection (CLI-010 to CLI-016)', () => {
@@ -110,7 +153,7 @@ describe('connection (CLI-010 to CLI-016)', () => {
 describe('passwords (CLI-013)', () => {
   const sources = (extra: Partial<PasswordSources> = {}): PasswordSources => ({ read: (file) => `from ${file}\r\n`, ask: undefined, ...extra });
   const passwordOf = async (args: string[], env: Environment = {}, from = sources()): Promise<ConnectionParams> => {
-    const { connection, values } = read(['qm', 'show', ...REMOTE, ...args], env);
+    const { connection, values } = connected(['qm', 'show', ...REMOTE, ...args], env);
     expect(JSON.stringify(connection.params)).not.toContain('secret');
     return withPasswords(connection.params, values, from);
   };

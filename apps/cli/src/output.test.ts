@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exitCodeOf, toCommandError } from './errors.ts';
-import { readTime } from './commands/messages.ts';
+import { readTime } from './commands/search.ts';
 import { hexDump, Output, plain, table, type Sink } from './output.ts';
 
 function sink(terminal = false): Sink & { text: string } {

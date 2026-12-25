@@ -2,7 +2,7 @@
   "name": "@mqx/engine",
   "version": "0.0.0",
   "private": true,
-  "description": "What the app and the command line share and needs Node: choosing the MQ client, CSV export, text files",
+  "description": "What the app and the command line share and needs Node: choosing the MQ client, dump files, CSV export, text files",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@mqx/dump": "workspace:*",
     "@mqx/mq-core": "workspace:*"
   }
 }

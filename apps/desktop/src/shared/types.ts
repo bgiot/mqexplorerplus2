@@ -7,8 +7,10 @@ import type {
   BrowseChunk,
   BrowseRequest,
   ConnectionParams,
-  LoadContext,
+  DumpProgress,
+  LoadOptions,
   UnloadFilter,
+  UnloadOptions,
   MessageBody,
   MessageKey,
   MessageProperties,
@@ -24,6 +26,9 @@ import type {
 
 export type {
   ClientChoice,
+  DumpProgress,
+  LoadOptions,
+  UnloadOptions,
   BrowseChunk,
   BrowseRequest,
   ConnectionParams,
@@ -195,42 +200,8 @@ export interface DumpFile {
   name: string;
 }
 
-/** Options of the Create Dump dialog (spec 06 §2). */
-export interface UnloadOptions {
-  /** Take the messages off the queue. */
-  remove: boolean;
-  /** Messages per unit of work; absent: no transactions. Only when removing. */
-  transactionSize?: number | undefined;
-  convert?: { ccsid: number; encoding: number } | undefined;
-  header: boolean;
-  messageIndex: boolean;
-  descriptor: boolean;
-  asciiColumn: boolean;
-  asciiFile: boolean;
-  /** Write the IDs, which are text in this EBCDIC CCSID, as ASCII (DMP-050). */
-  idCcsid?: number | undefined;
-}
-
-/** Options of the Load Dump dialog (spec 06 §3). */
-export interface LoadOptions {
-  context: LoadContext;
-  transactionSize?: number | undefined;
-  /** The IDs in the file are ASCII text: load them in this EBCDIC CCSID (DMP-050). */
-  idCcsid?: number | undefined;
-}
-
 export type DumpRequest =
   | { type: 'unload'; queue: string; fileId: string; keys?: MessageKey[] | undefined; filter?: UnloadFilter | undefined; options: UnloadOptions }
   | { type: 'load'; queue: string; fileId: string; options: LoadOptions }
   | { type: 'check'; fileId: string };
 
-export interface DumpProgress {
-  /** Messages handled; at the end only those that stay in the file or on the queue. */
-  messages: number;
-  /** Written as they were, because the queue manager could not convert them (DMP-035). */
-  unconverted: number;
-  end: boolean;
-  error?: MqError | undefined;
-  /** What the user must know next to the error. */
-  warning?: string | undefined;
-}

@@ -6,10 +6,16 @@ export interface Option {
   /** What the value is, for the help. Without it the option is a switch. */
   value?: string;
   help: string;
+  /** Can be given several times; its variable has one value per line. */
+  multiple?: boolean;
+  /** Never read from the environment: whoever allows more to be lost says so each time (CLI-016). */
+  typedOnly?: boolean;
 }
 export type Options = Readonly<Record<string, Option>>;
 
-type Given = Readonly<Record<string, string | boolean | undefined>>;
+/** A list, for an option that can be repeated, has texts only: parseArgs just does not say so. */
+type Value = string | boolean | readonly (string | boolean)[];
+type Given = Readonly<Record<string, Value | undefined>>;
 export type Environment = Readonly<Record<string, string | undefined>>;
 
 /** Each option can also come from the environment: `--tls-cipher` from `MQX_TLS_CIPHER` (CLI-016). */
@@ -22,7 +28,7 @@ export class Values {
     private readonly environment: Given = {},
   ) {}
 
-  private value(name: string): string | boolean | undefined {
+  private value(name: string): Value | undefined {
     return this.typed[name] ?? this.environment[name];
   }
 
@@ -31,13 +37,19 @@ export class Values {
   }
 
   /** What to call it in a message: where the user finds the value. */
-  private label(name: string): string {
+  label(name: string): string {
     return this.isTyped(name) ? `--${name}` : variableOf(name);
   }
 
   text(name: string): string | undefined {
     const v = this.value(name);
     return typeof v === 'string' ? v : undefined;
+  }
+
+  /** Of an option that can be repeated. */
+  list(name: string): readonly string[] {
+    const v = this.value(name);
+    return Array.isArray(v) ? v.map(String) : [];
   }
 
   /** A value that says nothing is a mistake, for example of a variable in a script that is not set. */
@@ -85,7 +97,8 @@ export function readEnvironment(env: Environment, options: Options): Given {
     Object.entries(options).flatMap(([name, o]) => {
       const variable = variableOf(name);
       const text = env[variable];
-      return text === undefined || text === '' ? [] : [[name, o.value === undefined ? readSwitch(variable, text) : text]];
+      if (text === undefined || text === '' || o.typedOnly) return [];
+      return [[name, o.value === undefined ? readSwitch(variable, text) : o.multiple ? text.split(/\r?\n/u).filter((line) => line !== '') : text]];
     }),
   );
 }
@@ -107,7 +120,7 @@ export function readOptions(args: readonly string[], options: Options, env: Envi
       args: [...args],
       allowPositionals: true,
       strict: true,
-      options: Object.fromEntries(Object.entries(options).map(([name, o]) => [name, { type: o.value === undefined ? ('boolean' as const) : ('string' as const) }])),
+      options: Object.fromEntries(Object.entries(options).map(([name, o]) => [name, { type: o.value === undefined ? ('boolean' as const) : ('string' as const), multiple: o.multiple === true }])),
     });
     return { values: new Values(values, withoutExcluded(readEnvironment(env, options), values, exclusive)), names: positionals };
   } catch (e) {

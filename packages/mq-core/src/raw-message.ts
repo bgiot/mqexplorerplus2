@@ -1,4 +1,5 @@
 /** Whole messages as they are, for dumps (spec 06), and the sessions that read and write them. */
+import type { MqError } from './errors.ts';
 import type { MessageKey } from './messages.ts';
 
 /**
@@ -87,3 +88,42 @@ export interface LoadSession {
   /** Ends the connection; messages put without a commit are undone. */
   close(): void;
 }
+
+/** How a dump is made (spec 06 §2). */
+export interface UnloadOptions {
+  /** Take the messages off the queue. */
+  remove: boolean;
+  /** Messages per unit of work; absent: no transactions. Only when removing. */
+  transactionSize?: number | undefined;
+  convert?: { ccsid: number; encoding: number } | undefined;
+  header: boolean;
+  messageIndex: boolean;
+  descriptor: boolean;
+  asciiColumn: boolean;
+  asciiFile: boolean;
+  /** Write the IDs, which are text in this EBCDIC CCSID, as ASCII (DMP-050). */
+  idCcsid?: number | undefined;
+}
+
+/** How a dump is loaded (spec 06 §3). */
+export interface LoadOptions {
+  context: LoadContext;
+  transactionSize?: number | undefined;
+  /** The IDs in the file are ASCII text: load them in this EBCDIC CCSID (DMP-050). */
+  idCcsid?: number | undefined;
+}
+
+/** How far a dump job is. */
+export interface DumpProgress {
+  /** Messages handled; at the end only those that stay in the file or on the queue. */
+  messages: number;
+  /** Written as they were, because the queue manager could not convert them (DMP-035). */
+  unconverted: number;
+  end: boolean;
+  error?: MqError | undefined;
+  /** What the user must know next to the error. */
+  warning?: string | undefined;
+}
+
+export const MAX_TRANSACTION_SIZE = 999_999_999;
+export const MAX_CCSID = 65_535;

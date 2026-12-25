@@ -212,6 +212,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@mqx/codepages':
+        specifier: workspace:*
+        version: link:../../packages/codepages
       '@mqx/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -258,9 +261,6 @@ importers:
       '@mqx/codepages':
         specifier: workspace:*
         version: link:../../packages/codepages
-      '@mqx/dump':
-        specifier: workspace:*
-        version: link:../../packages/dump
       '@mqx/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -330,6 +330,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@mqx/dump':
+        specifier: workspace:*
+        version: link:../dump
       '@mqx/mq-core':
         specifier: workspace:*
         version: link:../mq-core

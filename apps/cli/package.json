@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@mqx/codepages": "workspace:*",
     "@mqx/engine": "workspace:*",
     "@mqx/mq-core": "workspace:*",
     "@mqx/mq-ibm": "workspace:*",

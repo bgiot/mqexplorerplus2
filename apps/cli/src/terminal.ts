@@ -21,12 +21,26 @@ export function askHidden(question: string): Promise<string> {
   const lines = createInterface({ input: process.stdin, output: silent, terminal: true }); // from here on the terminal shows nothing
   return new Promise((resolve, reject) => {
     lines.on('SIGINT', () => process.exit(130));
+    lines.on('close', () => resolve('')); // Ctrl+D
     lines.on('error', reject);
     process.stderr.write(question);
     lines.question('', (answer) => {
+      resolve(answer);
       lines.close();
       process.stderr.write('\n');
-      resolve(answer);
+    });
+  });
+}
+
+/** Ctrl+C and Ctrl+D are a no. */
+export function askYes(question: string): Promise<boolean> {
+  const lines = createInterface({ input: process.stdin, output: process.stderr });
+  return new Promise((resolve) => {
+    lines.on('SIGINT', () => lines.close());
+    lines.on('close', () => resolve(false));
+    lines.question(`${question} [y/N] `, (answer) => {
+      resolve(/^\s*y(?:es)?\s*$/iu.test(answer));
+      lines.close();
     });
   });
 }

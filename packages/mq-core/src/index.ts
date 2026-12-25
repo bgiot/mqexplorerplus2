@@ -102,13 +102,18 @@ export {
   type QueueChange,
 } from './admin.ts';
 export type { QueueManagerConnection } from './queue-manager.ts';
-export type {
-  LoadContext,
-  LoadRequest,
-  LoadSession,
-  MessageDescriptor,
-  RawMessage,
-  UnloadFilter,
-  UnloadRequest,
-  UnloadSession,
+export {
+  MAX_CCSID,
+  MAX_TRANSACTION_SIZE,
+  type DumpProgress,
+  type LoadContext,
+  type LoadOptions,
+  type LoadRequest,
+  type LoadSession,
+  type MessageDescriptor,
+  type RawMessage,
+  type UnloadFilter,
+  type UnloadOptions,
+  type UnloadRequest,
+  type UnloadSession,
 } from './raw-message.ts';

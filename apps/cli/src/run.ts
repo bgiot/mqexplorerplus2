@@ -3,15 +3,15 @@ import { setImmediate } from 'node:timers/promises';
 import type { QueueManagerConnection } from '@mqx/mq-core';
 import type * as MqIbmModule from '@mqx/mq-ibm';
 import { readCommandLine } from './command-line.ts';
-import { readPasswordFile, withPasswords } from './connection.ts';
+import { readPasswordFile, withPasswords, type Connection } from './connection.ts';
 import { EXIT, failure, toCommandError, UsageError } from './errors.ts';
 import { Output } from './output.ts';
-import { askHidden, sinkOf } from './terminal.ts';
+import { askHidden, askYes, sinkOf } from './terminal.ts';
 import { version } from './version.ts';
 
 const tell = (message: string): Promise<void> => new Promise((resolve) => (process.send ? process.send(message, () => resolve()) : resolve()));
 
-const request = readCommandLine(process.argv.slice(2), version, process.env);
+const request = readCommandLine(process.argv.slice(2), version, process.env, process.stdin.isTTY);
 if (request.kind !== 'command') process.exit(EXIT.usage);
 const { connection, values, run } = request;
 const out = new Output(request.json, sinkOf(process.stdout), sinkOf(process.stderr));
@@ -19,8 +19,8 @@ const out = new Output(request.json, sinkOf(process.stdout), sinkOf(process.stde
 let stopped = false;
 let qm: QueueManagerConnection | undefined;
 
-async function connect(): Promise<QueueManagerConnection> {
-  const params = await withPasswords(connection.params, values, { read: readPasswordFile, ask: process.stdin.isTTY ? askHidden : undefined });
+async function connect({ params: given, avoidPcf }: Connection): Promise<QueueManagerConnection> {
+  const params = await withPasswords(given, values, { read: readPasswordFile, ask: process.stdin.isTTY ? askHidden : undefined });
   await tell('connecting');
   let library: typeof MqIbmModule;
   try {
@@ -28,7 +28,7 @@ async function connect(): Promise<QueueManagerConnection> {
   } catch (e) {
     throw failure(`IBM MQ client libraries could not be loaded: ${e instanceof Error ? e.message : String(e)}`, EXIT.noConnection);
   }
-  const connected = await library.IbmQueueManagerConnection.connect(params, { avoidPcf: connection.avoidPcf, applicationName: 'mqx' });
+  const connected = await library.IbmQueueManagerConnection.connect(params, { avoidPcf, applicationName: 'mqx' });
   const stop = () => (stopped = true);
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, stop);
   process.on('disconnect', stop); // the first process is gone
@@ -38,17 +38,21 @@ async function connect(): Promise<QueueManagerConnection> {
 }
 
 try {
-  qm = await connect();
+  if (connection) qm = await connect(connection);
   await run({
-    qm,
+    get qm() {
+      if (!qm) throw new Error('This command has no connection');
+      return qm;
+    },
     out,
+    ask: askYes,
     pause: async () => {
       await setImmediate(); // signals arrive only when nothing else runs
       if (stopped) throw failure('Stopped', EXIT.interrupted);
     },
   });
 } catch (e) {
-  const error = toCommandError(e, qm === undefined);
+  const error = toCommandError(e, connection !== undefined && qm === undefined);
   await out.error(error.error);
   process.exitCode = e instanceof UsageError ? EXIT.usage : error.exitCode;
 } finally {

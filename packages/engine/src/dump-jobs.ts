@@ -4,8 +4,7 @@
  */
 import { closeSync, fsyncSync, ftruncateSync, openSync, readSync, renameSync, rmSync, writeSync } from 'node:fs';
 import { DEFAULT_DATA_WIDTH, asciiIdToEbcdic, dumpHeader, DumpFormatError, DumpReader, ebcdicIdToAscii, writeDumpMessage } from '@mqx/dump';
-import { isReconnectReason, type LoadSession, type MqError, type RawMessage, type UnloadSession } from '@mqx/mq-core';
-import type { DumpProgress, LoadOptions, UnloadOptions } from '../shared/types.ts';
+import { isReconnectReason, type DumpProgress, type LoadOptions, type LoadSession, type MqError, type RawMessage, type UnloadOptions, type UnloadSession } from '@mqx/mq-core';
 
 const STEP_MS = 250;
 const READ_BYTES = 64 * 1024;
