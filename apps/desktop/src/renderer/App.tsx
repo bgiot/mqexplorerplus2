@@ -120,6 +120,12 @@ export function App() {
     openChecked(qm, queue);
     return 'opened';
   };
+  /** The form shows the error, also when the user went to another tab meanwhile. A recent connection fills the form in itself. */
+  const connectFromForm = async (request: ConnectRequest, queue: string): Promise<ConnectOutcome> => {
+    const outcome = await connect(request, queue);
+    if (typeof outcome === 'object') setActive('start');
+    return outcome;
+  };
   /** CON-010 */
   const cancelConnecting = () => {
     attempt.current?.abort();
@@ -296,33 +302,32 @@ export function App() {
             </TabId>
           );
         })}
-        {!shown && (
-          <>
-            {notice && (
-              <div className="banner warn" role="alert">
-                {notice}
-              </div>
-            )}
-            <Lock on={waiting}>
-              {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
-              {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
-            </Lock>
-            <StartPage
-              savedPasswords={state.savedPasswords}
-              cannotSavePasswords={state.cannotSavePasswords}
-              status={status}
-              settings={settings}
-              recentConnections={recentConnections}
-              start={formStart}
-              opening={opening}
-              connecting={connecting}
-              onConnecting={setConnecting}
-              onOpenRecent={(r) => void openRecent(r)}
-              onConnect={connect}
-              onCancel={cancelConnecting}
-            />
-          </>
-        )}
+        {/* Mounted while hidden too: it keeps what was typed, and hears how connecting ends. */}
+        <div hidden={shown !== undefined}>
+          {notice && (
+            <div className="banner warn" role="alert">
+              {notice}
+            </div>
+          )}
+          <Lock on={waiting}>
+            {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
+            {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
+          </Lock>
+          <StartPage
+            savedPasswords={state.savedPasswords}
+            cannotSavePasswords={state.cannotSavePasswords}
+            status={status}
+            settings={settings}
+            recentConnections={recentConnections}
+            start={formStart}
+            opening={opening}
+            connecting={connecting}
+            onConnecting={setConnecting}
+            onOpenRecent={(r) => void openRecent(r)}
+            onConnect={connectFromForm}
+            onCancel={cancelConnecting}
+          />
+        </div>
       </main>
 
       {/* A document has its own status bar in this place. */}

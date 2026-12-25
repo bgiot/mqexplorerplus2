@@ -19,7 +19,7 @@ export function ConnectForm(props: {
   savedPasswords: readonly string[];
   cannotSavePasswords: string | undefined;
   start: FormStart;
-  /** This form is connecting. The page keeps this, because the form goes away while another tab is in front. */
+  /** This form is connecting. */
   busy: boolean;
   onBusy: (busy: boolean) => void;
   /** This form or a recent connection is connecting. */
