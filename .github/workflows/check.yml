@@ -41,3 +41,4 @@ jobs:
         with:
           name: test-results-${{ inputs.os }}
           path: apps/desktop/test-results
+          retention-days: 7

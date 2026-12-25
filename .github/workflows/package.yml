@@ -110,5 +110,5 @@ jobs:
             apps/desktop/release/*/dist/*.rpm
             apps/desktop/release/*/dist/*.AppImage
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3 # those of a release stay in the release
           compression-level: 0

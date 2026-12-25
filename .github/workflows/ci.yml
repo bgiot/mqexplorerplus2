@@ -53,6 +53,7 @@ jobs:
         with:
           name: e2e-results
           path: apps/desktop/test-results
+          retention-days: 7
 
   # Installers take about half the time of a full run, so they are made only for a pull request that prepares a release
   # (branch release/<version>) or when asked for by hand. Those of a platform wait for its own checks and the tests
