@@ -49,7 +49,7 @@ jobs:
         run: |
           mkdir files && find installers -type f -exec mv {} files/ \;
           (cd files && sha256sum -- * > SHA256SUMS.txt)
-          # A version such as 1.0.0-beta.1 is a pre-release: GitHub does not offer it as the latest version.
+          # A version such as 1.0.0-rc.1 is a pre-release: GitHub does not offer it as the latest version.
           case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; *) prerelease=false ;; esac
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --prerelease="$prerelease" \
             --title "MQ Explorer Plus 2, version ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/${GITHUB_REF_NAME#v}.md"
