@@ -28,9 +28,7 @@ function environment({ params, client }: Connection): Record<string, string> {
   const probe = systemProbe(bundledRoot());
   const location = params.kind === 'local' ? resolveLocalInstallation(probe) : resolveRemoteClient(client, probe);
   if (!location) throw failure(params.kind === 'local' ? 'No IBM MQ installation with queue managers was found on this computer' : 'IBM MQ client not found. Install one, or give its folder with --mq-client', EXIT.noConnection);
-  // The client takes its CCSID from the locale, which a scheduled job often does not have. Texts are UTF-8 here.
-  const base = process.platform === 'win32' ? process.env : { MQCCSID: '1208', ...process.env };
-  return workerEnvironment(location, process.platform, base);
+  return workerEnvironment(location, process.platform, process.env);
 }
 
 /** Returns the exit code. */

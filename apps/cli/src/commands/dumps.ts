@@ -83,7 +83,7 @@ const create: Command = {
     remove: { help: 'Take the messages off the queue: the file is then the only copy', typedOnly: true },
     'convert-to': { value: 'ccsid', help: "Translate the data to this CCSID, such as 1208; 0 for the queue manager's" },
     encoding: { value: 'number', help: `Encoding for --convert-to (${NATIVE_ENCODING})` },
-    'no-header': { help: 'No header at the start of the file' },
+    'no-header': { help: 'No header at the start of the file: dmpmqmsg refuses such a file' },
     'no-descriptor': { help: 'Without the message descriptors (MQMD)' },
     index: { help: 'Write the number of each message' },
     'as-text': { help: 'Write data as ASCII where it can, not in hexadecimal' },

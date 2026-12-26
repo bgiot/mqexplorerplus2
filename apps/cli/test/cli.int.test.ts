@@ -280,6 +280,19 @@ describe.runIf(host)('mqx (spec 13)', () => {
       expect(await json('dumps', 'create', TARGET, join(dir, 'one.qdump'), message?.msgId ?? '', '--no-header', '--as-text', '--index')).toMatchObject({ written: 1 });
       expect(readFileSync(join(dir, 'one.qdump'), 'latin1')).toContain('order 1');
 
+      // Texts of the descriptor are UTF-8, whatever character set the computer or another program asks for (ARC-025).
+      const accents = join(dir, 'accents.qdump');
+      writeFileSync(accents, '* QLOAD test\n\nA VER 2\nA FMT MQSTR\nA CCS 1208\nA PAT 6\nA PAN prog-é€\nT <accents>\n');
+      for (const [load, create] of [['819', '1208'], ['1208', '819']] as const) {
+        await clear(TARGET);
+        expect(await mqx(['dumps', 'load', TARGET, accents, ...CONNECTION], { env: { MQCCSID: load } })).toMatchObject({ code: 0 });
+        const copy = join(dir, `accents-${create}.qdump`);
+        expect(await mqx(['dumps', 'create', TARGET, copy, ...CONNECTION], { env: { MQCCSID: create } })).toMatchObject({ code: 0 });
+        expect(readFileSync(copy, 'utf8')).toMatch(/^A PAN prog-é€ *$/mu);
+      }
+      await clear(TARGET);
+      expect(await json('dumps', 'load', TARGET, file)).toMatchObject({ loaded: 3 });
+
       const broken = join(dir, 'broken.qdump');
       writeFileSync(broken, `${readFileSync(file, 'latin1')}\nZZZ nonsense\n`);
       expect(await mqx(['dumps', 'check', broken])).toMatchObject({ code: 1, out: '' });
