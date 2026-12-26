@@ -25,7 +25,8 @@ async function start(env: Record<string, string> = {}) {
     // The window may be behind others, or invisible: keep it running at full speed.
     args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--use-mock-keychain'],
     colorScheme: null,
-    env: { ...process.env, ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '', ...env },
+    // MQCCSID: the app must not follow a character set meant for other programs (ARC-025); with this one, EBCDIC, no name would be right.
+    env: { ...process.env, MQCCSID: '500', ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '', ...env },
   });
   page = await app.firstWindow();
   // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
@@ -1895,6 +1896,11 @@ test.describe('against the developer queue manager', () => {
       await expect(create.getByLabel('Only selected messages (1)')).toBeChecked();
       await create.getByLabel('Write text as ASCII, not hex').check();
       await page.screenshot({ path: 'test-results/create-dump.png' });
+      await create.getByLabel('Write file header').uncheck();
+      await expect(create).toContainText("IBM's dmpmqmsg refuses files without a header.");
+      await page.screenshot({ path: 'test-results/create-dump-no-header.png' });
+      await create.getByLabel('Write file header').check();
+      await expect(create).not.toContainText('dmpmqmsg');
       await create.getByRole('button', { name: 'OK' }).click();
       await expect(result).toContainText("File 'one.qdump' generated. It contains 1 message(s).");
       expect(readFileSync(one, 'utf8')).toMatch(new RegExp(`^S "${marker} two"$`, 'mu'));

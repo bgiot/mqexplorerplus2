@@ -166,6 +166,7 @@ export function CreateDumpDialog(props: {
         {descriptor && convertIds && (
           <p className="warn-text wide">Only for IDs that are {settings.ebcdicCodePage} text. Other IDs are damaged, such as those the queue manager generates.</p>
         )}
+        {!header && <p className="warn-text wide">IBM's dmpmqmsg refuses files without a header.</p>}
       </fieldset>
       <ErrorText error={error} />
       <Buttons disabled={!valid} danger={!leave} onClose={props.onClose} />

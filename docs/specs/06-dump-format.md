@@ -24,7 +24,7 @@ The file is line oriented text. v1 writes it as UTF-8 without BOM and reads it a
 
 ```
 
-- **DMP-005 [P]** The header is made of comments. The keyword `QLOAD` MUST stay in the first line (v1 comment: needed for compatibility). v2 writes `* QLOAD (MQ Explorer Plus 2) Created:<ISO date time>`.
+- **DMP-005 [P]** The header is made of comments. The keyword `QLOAD` MUST stay in the first line (v1 comment: needed for compatibility): `dmpmqmsg` refuses a file without it, so the dialog and `mqx` say so when the header is left out **[N]**. v2 writes `* QLOAD (MQ Explorer Plus 2) Created:<ISO date time>`.
 - **DMP-006 [P]** With "write message index" on, `* Index <n>` is written before each message.
 
 ### 1.3 Attribute lines (MQMD)

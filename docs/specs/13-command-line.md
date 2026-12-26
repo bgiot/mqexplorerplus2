@@ -11,7 +11,7 @@ mqx queues list --qm QM1 --host mq.example --channel DEV.ADMIN.SVRCONN --user ad
 - **CLI-001 [N]** `mqx` runs on Node.js without Electron, so it needs no display. It MUST NOT import Electron or React. MQ calls go through `mq-core` and `mq-ibm`, like those of the app.
 - **CLI-002 [N]** A command is an object and an action, followed by names and options: `mqx <object> <action> [name…] [options]`. `mqx --help`, `mqx <object> --help` and `mqx <object> <action> --help` explain them without connecting. `mqx --version` prints the version.
 - **CLI-003 [N]** Everything about a command line is checked before connecting: unknown options, missing names, impossible values.
-- **CLI-004 [N]** The first process checks the command and chooses the MQ client (ARC-021, ARC-024); a second one, started with the environment for that client (ARC-025), makes the connection. Ending the first ends the second. On Linux and macOS the MQ client uses UTF-8 (`MQCCSID` 1208, unless it is set), so a scheduled job without a locale works like a terminal.
+- **CLI-004 [N]** The first process checks the command and chooses the MQ client (ARC-021, ARC-024); a second one, started with the environment for that client (ARC-025), makes the connection. Ending the first ends the second. The MQ client uses UTF-8 (ARC-025), so a scheduled job without a locale works like a terminal.
 
 ## 2. Connection
 

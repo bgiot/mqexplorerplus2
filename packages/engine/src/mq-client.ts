@@ -140,6 +140,9 @@ export function workerEnvironment(
   // and this makes it search the system library path, which we point at the chosen client.
   env['MQIJS_PREFER_INSTALLED_LIBRARY'] = '1';
   if (location.source === 'installed') env['MQ_INSTALLATION_PATH'] = location.root;
+  // ibmmq reads and writes the texts of MQ structures as UTF-8. By default the client uses the character set
+  // of the computer, and a value set for another program would damage them just the same.
+  env['MQCCSID'] = '1208';
 
   const prepend = (name: string, separator: string): void => {
     const current = env[name];

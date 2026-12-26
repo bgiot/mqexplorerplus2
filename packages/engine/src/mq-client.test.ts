@@ -112,6 +112,12 @@ describe('workerEnvironment (ARC-025)', () => {
     expect(env['PATH']).toBe('C:\\MQ\\bin64;C:\\Windows');
     expect(env['MQ_INSTALLATION_PATH']).toBe('C:\\MQ');
   });
+
+  it.each(['win32', 'linux', 'darwin'] as const)('makes the client use UTF-8 on %s, whatever the computer uses', (platform) => {
+    const location = { source: 'bundled', root: '/b', libDir: '/b/lib' } as const;
+    expect(workerEnvironment(location, platform, {})['MQCCSID']).toBe('1208');
+    expect(workerEnvironment(location, platform, { MQCCSID: '850' })['MQCCSID']).toBe('1208');
+  });
 });
 
 describe('bundledClientFolder (ARC-041, ARC-044)', () => {
