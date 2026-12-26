@@ -113,6 +113,14 @@ describe('workerEnvironment (ARC-025)', () => {
     expect(env['MQ_INSTALLATION_PATH']).toBe('C:\\MQ');
   });
 
+  it('names the folder for the data of the client only when there is one', () => {
+    const location = { source: 'bundled', root: '/b', libDir: '/b/lib' } as const;
+    expect(workerEnvironment(location, 'linux', {})).not.toHaveProperty('MQ_OVERRIDE_DATA_PATH');
+    expect(workerEnvironment(location, 'win32', { HOME: 'C:\\u' }, 'C:\\own')).toMatchObject({ MQ_OVERRIDE_DATA_PATH: 'C:\\own', HOME: 'C:\\u' });
+    expect(workerEnvironment(location, 'linux', { HOME: '/h' }, '/own')['HOME']).toBe('/own');
+    expect(workerEnvironment(location, 'linux', { HOME: '/h' })['HOME']).toBe('/h');
+  });
+
   it.each(['win32', 'linux', 'darwin'] as const)('makes the client use UTF-8 on %s, whatever the computer uses', (platform) => {
     const location = { source: 'bundled', root: '/b', libDir: '/b/lib' } as const;
     expect(workerEnvironment(location, platform, {})['MQCCSID']).toBe('1208');

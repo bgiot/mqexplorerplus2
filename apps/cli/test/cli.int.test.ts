@@ -1,6 +1,6 @@
 /** The built program against a queue manager: what a script sees. */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,6 +67,16 @@ describe.runIf(host)('mqx (spec 13)', () => {
     await empty();
     await qm.disconnect();
     rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('connects without a home folder it can use, and cleans up (ARC-025)', async () => {
+    const temporary = join(dir, 'temporary');
+    mkdirSync(temporary);
+    const missing = join(dir, 'missing');
+    const env = { HOME: missing, HOMEDRIVE: missing.slice(0, 2), HOMEPATH: missing.slice(2), TMPDIR: temporary, TEMP: temporary, TMP: temporary };
+    expect(await mqx(['queues', 'show', QUEUE, ...CONNECTION], { env })).toMatchObject({ code: 0, err: '' });
+    expect(readdirSync(temporary)).toEqual([]);
+    expect(existsSync(missing)).toBe(false);
   });
 
   it('takes the password from an option, a file, the standard input or the environment', async () => {

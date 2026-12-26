@@ -132,6 +132,7 @@ export function workerEnvironment(
   location: ClientLocation,
   platform: NodeJS.Platform,
   base: Readonly<Record<string, string | undefined>>,
+  dataFolder?: string,
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v;
@@ -143,6 +144,8 @@ export function workerEnvironment(
   // ibmmq reads and writes the texts of MQ structures as UTF-8. By default the client uses the character set
   // of the computer, and a value set for another program would damage them just the same.
   env['MQCCSID'] = '1208';
+  // Elsewhere MQ_OVERRIDE_DATA_PATH is not enough: with a path of more than 16 characters the client also needs ~/.mqm.
+  if (dataFolder !== undefined) env[platform === 'win32' ? 'MQ_OVERRIDE_DATA_PATH' : 'HOME'] = dataFolder;
 
   const prepend = (name: string, separator: string): void => {
     const current = env[name];
