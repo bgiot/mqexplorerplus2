@@ -105,6 +105,23 @@ describe.runIf(host)('unload and load', () => {
     expect(await qm.deleteMessages(source, keys)).toBe(2);
   });
 
+  it('keeps descriptor texts that are not plain ASCII, and shows them (MQO-005, DMP-010)', async () => {
+    const correlId = newId();
+    const binary = Uint8Array.from({ length: 32 }, (_, i) => 0x80 + i);
+    const original = special(correlId);
+    Object.assign(original.md, { putApplName: new Uint8Array(Buffer.from('prog-é€'.padEnd(25))), applIdentityData: binary, applOriginData: new Uint8Array([32, 0xff, 0xa0, 32]) });
+    await load(source, [original]);
+    const keys = await mine(source, correlId);
+    expect(keys.map((m) => m.putApplName)).toEqual(['prog-é€']);
+    const properties = await qm.readProperties(source, keys[0] as MessageKey);
+    expect(properties?.descriptor.find((f) => f.name === 'Put application')?.value).toBe('prog-é€');
+    const [copy] = await unload(source, keys);
+    expect(hex(copy?.md.putApplName)).toBe(hex(original.md.putApplName));
+    expect(hex(copy?.md.applIdentityData)).toBe(hex(binary));
+    expect(hex(copy?.md.applOriginData)).toBe('20ffa020');
+    expect(await qm.deleteMessages(source, keys)).toBe(1);
+  });
+
   it('takes only what the context allows from the message', async () => {
     const correlId = newId();
     for (const context of ['identity', 'default', 'none'] as const) await load(source, [special(correlId)], context);

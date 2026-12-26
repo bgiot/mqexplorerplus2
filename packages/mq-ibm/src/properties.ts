@@ -1,6 +1,7 @@
 /** Message descriptor and message properties of one message (MSG-036). */
 import type { DescriptorField, MessageKey, MessageProperties } from '@mqx/mq-core';
 import { browse, formatOf, openForBrowse } from './browse.ts';
+import { descriptorText } from './descriptor-text.ts';
 import { flagNames, REPORT_GROUPS } from './flags.ts';
 import { close, MQC, mq, type HConn } from './mqi.ts';
 import { readHeaders } from './rfh2.ts';
@@ -14,11 +15,12 @@ const ENCODINGS = new Map([
   [785, 'big-endian, z/OS'],
 ]);
 
-function describe(md: mq.MQMD): DescriptorField[] {
+function describe(md: mq.MQMD, ccsid: number): DescriptorField[] {
   const field = (name: string, value: unknown, meaning?: string | null): DescriptorField => {
     const text = Buffer.isBuffer(value) ? value.toString('hex').toUpperCase() : String(value ?? '').trimEnd();
     return { name, value: text, ...(meaning ? { meaning } : {}) };
   };
+  const text = (name: string, raw: unknown, meaning?: string) => field(name, descriptorText(raw, ccsid), meaning);
   const named = (name: string, prefix: string, value: number) => field(name, value, mq.Lookup(prefix, value));
   return [
     { ...field('Message ID', md.MsgId), isId: true },
@@ -30,19 +32,19 @@ function describe(md: mq.MQMD): DescriptorField[] {
     field('Priority', md.Priority),
     named('Persistence', 'MQPER', md.Persistence),
     field('Expiry', md.Expiry, md.Expiry === MQC.MQEI_UNLIMITED ? 'never' : `${md.Expiry / 10} seconds left`),
-    field('Reply-to queue', md.ReplyToQ),
-    field('Reply-to queue manager', md.ReplyToQMgr),
+    text('Reply-to queue', md.ReplyToQ),
+    text('Reply-to queue manager', md.ReplyToQMgr),
     field('Report', md.Report, flagNames(md.Report, (v) => mq.Lookup('MQRO', v), REPORT_GROUPS)),
     field('Feedback', md.Feedback, mq.Lookup('MQFB', md.Feedback) || mq.Lookup('MQRC', md.Feedback)),
     field('Backout count', md.BackoutCount),
-    field('Put date', md.PutDate, 'UTC'),
-    field('Put time', md.PutTime, 'UTC'),
+    text('Put date', md.PutDate, 'UTC'),
+    text('Put time', md.PutTime, 'UTC'),
     named('Put application type', 'MQAT', md.PutApplType),
-    field('Put application', md.PutApplName),
-    field('User', md.UserIdentifier),
+    text('Put application', md.PutApplName),
+    text('User', md.UserIdentifier),
     field('Accounting token', md.AccountingToken),
-    field('Application identity', md.ApplIdentityData),
-    field('Application origin', md.ApplOriginData),
+    text('Application identity', md.ApplIdentityData),
+    text('Application origin', md.ApplOriginData),
     { ...field('Group ID', md.GroupId), isId: true },
     field('Sequence number', md.MsgSeqNumber),
     field('Offset', md.Offset),
@@ -65,7 +67,7 @@ export function readProperties(hConn: HConn, defaultCcsid: number, queue: string
       const { md, length } = read;
       const ccsid = md.CodedCharSetId > 0 ? md.CodedCharSetId : defaultCcsid;
       const { properties, needed } = readHeaders(buffer.subarray(0, Math.min(length, size)), { format: formatOf(md), ccsid, encoding: md.Encoding });
-      if (needed === undefined || size >= length) return { descriptor: describe(message.md), properties };
+      if (needed === undefined || size >= length) return { descriptor: describe(message.md, defaultCcsid), properties };
       size = Math.min(length, Math.max(needed, size * 2));
     }
   } finally {

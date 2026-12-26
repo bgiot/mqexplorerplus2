@@ -152,6 +152,8 @@ A dump (`.qdump`) holds messages with their descriptors, as MQ Explorer Plus 1 a
   changes that. *Correlation ID* and *Group ID* take only the messages with that ID. It leaves them in the queue unless you turn off *Leave messages in the queue*.
 - **Load** checks the file, then puts its messages in a queue. *Set all* keeps the original user and time, and needs that
   authority on the queue.
+- Accents in a program name or user ID may change when a dump made over a local connection is loaded over a remote one, or the
+  other way round. Message contents do not.
 
 Between Windows or Linux and z/OS:
 

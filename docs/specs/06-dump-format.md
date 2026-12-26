@@ -64,7 +64,7 @@ Format: `A <CODE> <value>` (code at columns 3–5, value from column 7). A line 
 | MSF | MsgFlags | int | |
 | ORL | OriginalLength | int | |
 
-- **DMP-010 [P]** Text values are written trimmed of trailing NULs (v1 `ToString(encoding).TrimEnd('\0')`) and, on read, NUL-padded to the field length. v1 encodes text fields as UTF-8; v2 MUST do the same so round trips are identical. Known limit: the `ibmmq` binding hands these fields over as UTF-8 text, so bytes that are not UTF-8 in ApplIdentityData, ApplOriginData and the names are already changed when v2 reads a message from a queue. Loading a file is not affected.
+- **DMP-010 [P]** Text values are written trimmed of trailing NULs (v1 `ToString(encoding).TrimEnd('\0')`) and, on read, NUL-padded to the field length. v2 writes the bytes MQ gives, unchanged, as `dmpmqmsg` does **[C]** (v1: UTF-8). Over a client connection that is UTF-8 (ARC-025); over a local one it is the CCSID of the queue manager. Loading puts the bytes of the file, so a dump with accents in these fields must be loaded over the same kind of connection.
 - **DMP-011 [P]** Integers are decimal, invariant culture. A value that does not parse is an error ("Invalid message attribute value on line n").
 - **DMP-012 [P]** "Write message descriptor" off → no `A` lines are written; messages load with a default MQMD.
 - **DMP-013 [N]** `dmpmqmsg` can also write message property lines. v2 MUST at least skip unknown property records it can detect and SHOULD support them when properties are implemented (MSG-036). `dmpmqmsg` 10.0.1 was seen to write no such lines: properties come as an MQRFH2 header in the body, and v2 does the same (DMP-037). So an unknown record type stays an error.
