@@ -155,7 +155,10 @@ function safeDisconnect(hConn: HConn): void {
 
 /** Opening a queue manager does not wait long for its CCSID. */
 const CCSID_WAIT_MS = 5000;
-/** For text without a CCSID of its own, when that of the queue manager is not known. */
+/**
+ * For message text without a CCSID of its own, and for the texts of descriptors (MQO-005). Only a local connection knows
+ * the CCSID of the queue manager here; over a client connection MQ translates descriptors to UTF-8.
+ */
 const textCcsid = ({ info }: Session): number => info.ccsid ?? UTF8_CCSID;
 
 /** PCF reasons that mean "no such objects" for a generic inquiry: an empty list, not an error. */

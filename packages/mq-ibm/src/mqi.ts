@@ -5,7 +5,15 @@
  * every MQ call on a connection serialised (MQO-055). `ibmmq` calls the optional callback synchronously
  * for its *Sync variants; capturing it lets us read MQ warnings (CC=1) instead of losing them in a throw.
  */
+import { createRequire } from 'node:module';
 import * as mq from 'ibmmq';
+
+/**
+ * `ibmmq` reads the texts of message descriptors as UTF-8 and trims them, which loses other bytes, and writes them one
+ * byte per character. Reading them the same way keeps every byte but the padding: see `descriptor-text.ts`.
+ */
+const structures = createRequire(import.meta.url)('ibmmq/lib/mqibufs.js') as { bufReadString: (buffer: Buffer, length: number, offset: number) => string };
+structures.bufReadString = (buffer, length, offset) => buffer.toString('latin1', offset, offset + length).replace(/ +$/u, '');
 
 export { mq };
 export const MQC = mq.MQC;

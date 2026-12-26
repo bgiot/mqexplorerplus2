@@ -14,6 +14,7 @@ import {
   type MessagePosition,
   type MessageSummary,
 } from '@mqx/mq-core';
+import { descriptorText } from './descriptor-text.ts';
 import { flagNames, REPORT_GROUPS } from './flags.ts';
 import { close, get, isIbmMqError, MQC, mq, open, type HConn, type HObj } from './mqi.ts';
 
@@ -84,8 +85,8 @@ function nameOf(prefixes: readonly string[], value: number): string {
   return name;
 }
 
-function extrasOf(md: mq.MQMD): Partial<MessageExtras> {
-  const text = (value: unknown) => String(value ?? '').trim();
+function extrasOf(md: mq.MQMD, ccsid: number): Partial<MessageExtras> {
+  const text = (value: unknown) => descriptorText(value, ccsid);
   return {
     persistent: md.Persistence === MQC.MQPER_PERSISTENT,
     expiry: md.Expiry,
@@ -172,7 +173,7 @@ export class BrowseCursor {
       ccsid: md.CodedCharSetId,
       encoding: md.Encoding,
       sequence: md.MsgSeqNumber,
-      ...extrasOf(md),
+      ...extrasOf(md, defaultCcsid),
       ...(isText(md) ? { preview: previewText(textOf(md, this.buffer.subarray(0, Math.min(length, SUMMARY_BYTES)), defaultCcsid)) } : {}),
     };
   }

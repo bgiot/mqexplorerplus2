@@ -12,6 +12,7 @@ This spec pins down the exact MQI/PCF behaviour of v1 so that `packages/mq-ibm` 
 
 - **MQO-001 [P]** After connect, read: queue manager name (trim trailing spaces), `MQIA_CODED_CHAR_SET_ID` (default CCSID), `MQIA_PLATFORM`, `MQCA_COMMAND_INPUT_Q_NAME` via `MQINQ` on the queue manager object. Over a client connection `MQINQ` answers with the CCSID of the client's computer, so there the app reads the CCSID with `MQCMD_INQUIRE_Q_MGR` and waits at most 5 s **[N]**. Without an answer, or with "Avoid PCF" (MQO-021), the CCSID is unknown.
 - **MQO-002 [P]** Retry rule CON-060 wraps every operation below.
+- **MQO-005 [N]** Texts in message descriptors (queue names, user, put application, identity and origin data) are shown in the CCSID of the queue manager over a local connection, where MQ does not translate them, and as UTF-8 over a client connection (ARC-025). Dumps keep their bytes (DMP-010).
 
 ## 2. Open options
 

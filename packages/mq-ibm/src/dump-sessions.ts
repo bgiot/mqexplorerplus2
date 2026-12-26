@@ -1,5 +1,6 @@
 /** Reading and writing whole messages for dumps (spec 06 §2, §3). The caller connects; closing disconnects. */
 import type { LoadContext, LoadRequest, LoadSession, MessageDescriptor, MessageKey, UnloadFilter, UnloadRequest, UnloadSession } from '@mqx/mq-core';
+import { descriptorBytes } from './descriptor-text.ts';
 import { isGone, openQueue } from './message-actions.ts';
 import { back, close, commit, disconnect, get, getGrowing, isIbmMqError, MQC, mq, put, type HConn, type HObj } from './mqi.ts';
 
@@ -22,13 +23,6 @@ function end(hConn: HConn, hObj: HObj): void {
   }
 }
 
-/** `ibmmq` gives these fields as text without the spaces around it; the queue manager pads them with spaces. */
-function padded(text: unknown, length: number): Uint8Array {
-  const bytes = Buffer.alloc(length, ' ');
-  Buffer.from(typeof text === 'string' ? text : '', 'utf8').copy(bytes);
-  return bytes;
-}
-
 function toDescriptor(md: mq.MQMD): MessageDescriptor {
   return {
     report: Number(md.Report),
@@ -37,22 +31,22 @@ function toDescriptor(md: mq.MQMD): MessageDescriptor {
     feedback: md.Feedback,
     encoding: md.Encoding,
     ccsid: md.CodedCharSetId,
-    format: padded(md.Format, 8),
+    format: descriptorBytes(md.Format, 8),
     priority: md.Priority,
     persistence: md.Persistence,
     msgId: md.MsgId,
     correlId: md.CorrelId,
     backoutCount: md.BackoutCount,
-    replyToQ: padded(md.ReplyToQ, 48),
-    replyToQMgr: padded(md.ReplyToQMgr, 48),
-    userId: padded(md.UserIdentifier, 12),
+    replyToQ: descriptorBytes(md.ReplyToQ, 48),
+    replyToQMgr: descriptorBytes(md.ReplyToQMgr, 48),
+    userId: descriptorBytes(md.UserIdentifier, 12),
     accountingToken: md.AccountingToken,
-    applIdentityData: padded(md.ApplIdentityData, 32),
+    applIdentityData: descriptorBytes(md.ApplIdentityData, 32),
     putApplType: md.PutApplType,
-    putApplName: padded(md.PutApplName, 28),
-    putDate: padded(md.PutDate, 8),
-    putTime: padded(md.PutTime, 8),
-    applOriginData: padded(md.ApplOriginData, 4),
+    putApplName: descriptorBytes(md.PutApplName, 28),
+    putDate: descriptorBytes(md.PutDate, 8),
+    putTime: descriptorBytes(md.PutTime, 8),
+    applOriginData: descriptorBytes(md.ApplOriginData, 4),
     groupId: md.GroupId,
     msgSeqNumber: md.MsgSeqNumber,
     offset: md.Offset,
