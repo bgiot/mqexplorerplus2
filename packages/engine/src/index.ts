@@ -15,4 +15,5 @@ export {
   type ClientLocation,
   type ClientSource,
 } from './mq-client.ts';
+export { mqDataFolder } from './mq-data-folder.ts';
 export { decodeTextFile, isSurelyText, splitLines } from './text-file.ts';

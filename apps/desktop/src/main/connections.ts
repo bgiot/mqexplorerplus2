@@ -1,7 +1,9 @@
 /** Open connections: each has its own worker (ARC-010). */
-import { dialog } from 'electron';
+import { app, dialog } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { workerEnvironment } from '@mqx/engine';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { mqDataFolder, workerEnvironment } from '@mqx/engine';
 import { describeConnection, documentTitle, filterId, NO_FILTER } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
 import type { WorkerValues } from '../shared/ipc-contract.ts';
@@ -29,6 +31,13 @@ const CONNECTION_FILES: Record<ConnectionFile, { title: string; filters: Electro
   ccdt: { title: 'Client channel definition table', filters: [{ name: 'CCDT', extensions: ['json', 'tab'] }] },
   securityExit: { title: 'Security exit library', filters: [] },
 };
+
+/** In the settings folder, which only the user can write. */
+function ownDataFolder(): string {
+  const folder = join(app.getPath('userData'), 'mq-client');
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return folder;
+}
 
 export type Connections = ReturnType<typeof createConnections>;
 
@@ -91,7 +100,9 @@ export function createConnections(needs: {
     }
 
     const connectionId = randomUUID();
-    const env = workerEnvironment(location, process.platform, process.env);
+    const dataFolder = mqDataFolder(location, process.platform, process.env, ownDataFolder);
+    if (dataFolder !== undefined) console.info(`The MQ client cannot use the home folder; its data goes to ${dataFolder}`);
+    const env = workerEnvironment(location, process.platform, process.env, dataFolder);
     const worker = new MqWorker(workerEntry, env, params.queueManager || 'default', () => {
       documents.delete(connectionId);
       appWindow.send(Channels.connectionLost, connectionId);

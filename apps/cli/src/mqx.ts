@@ -3,9 +3,10 @@
  * which must be right before a process starts (CLI-004, ARC-025).
  */
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bundledClientFolder, resolveLocalInstallation, resolveRemoteClient, systemProbe, workerEnvironment } from '@mqx/engine';
+import { bundledClientFolder, mqDataFolder, resolveLocalInstallation, resolveRemoteClient, systemProbe, workerEnvironment } from '@mqx/engine';
 import { readCommandLine, wantsJson } from './command-line.ts';
 import type { Connection } from './connection.ts';
 import { CommandError, EXIT, failure, UsageError } from './errors.ts';
@@ -24,11 +25,24 @@ function bundledRoot(): string | undefined {
   return [join(import.meta.dirname, '../mq-client', folder), join(import.meta.dirname, '../../desktop/resources/mq-client', folder)].find((root) => existsSync(root));
 }
 
+let ownDataFolder: string | undefined;
+
 function environment({ params, client }: Connection): Record<string, string> {
   const probe = systemProbe(bundledRoot());
   const location = params.kind === 'local' ? resolveLocalInstallation(probe) : resolveRemoteClient(client, probe);
   if (!location) throw failure(params.kind === 'local' ? 'No IBM MQ installation with queue managers was found on this computer' : 'IBM MQ client not found. Install one, or give its folder with --mq-client', EXIT.noConnection);
-  return workerEnvironment(location, process.platform, process.env);
+  ownDataFolder = mqDataFolder(location, process.platform, process.env, () => mkdtempSync(join(tmpdir(), 'mqx-')));
+  return workerEnvironment(location, process.platform, process.env, ownDataFolder);
+}
+
+/** On Windows a file may stay in use for a moment. What cannot be removed is no reason to fail. */
+function removeOwnDataFolder(): void {
+  if (ownDataFolder === undefined) return;
+  try {
+    rmSync(ownDataFolder, { recursive: true, force: true, maxRetries: 5 });
+  } catch {
+    // It is in the folder for temporary files.
+  }
 }
 
 /** Returns the exit code. */
@@ -81,4 +95,6 @@ try {
     await out.error(error.error);
     process.exitCode = error.exitCode;
   }
+} finally {
+  removeOwnDataFolder();
 }
