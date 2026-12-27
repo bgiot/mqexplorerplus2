@@ -94,14 +94,14 @@ function toMqmd(descriptor: MessageDescriptor): mq.MQMD {
   return Object.assign(new mq.MQMD(), Object.fromEntries(values));
 }
 
-/** What to read, in order. Messages with the same IDs are found one after the other. */
+/** What to read, in order. Messages with the same IDs are found one after the other when no token tells them apart. */
 function* positions(keys: readonly MessageKey[] | undefined): Generator<{ key?: MessageKey; from: number }> {
   if (!keys) {
     for (;;) yield { from: MQC.MQGMO_BROWSE_NEXT };
   }
   const counts = new Map<string, { key: MessageKey; count: number }>();
   for (const key of keys) {
-    const id = `${key.msgId}/${key.correlId}`;
+    const id = `${key.msgId}/${key.correlId}/${key.token ?? ''}`;
     const known = counts.get(id);
     if (known) known.count++;
     else counts.set(id, { key, count: 1 });
@@ -138,6 +138,10 @@ export function openUnload(hConn: HConn, request: UnloadRequest): UnloadSession 
         gmo.Options = MQC.MQGMO_NO_WAIT | MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_PROPERTIES_FORCE_MQRFH2 | from;
         if (convert) gmo.Options |= MQC.MQGMO_CONVERT;
         gmo.MatchOptions = wantedIds.reduce((options, { id }) => options | MATCH[id], MQC.MQMO_NONE);
+        if (ids.token !== undefined) {
+          gmo.MsgToken = Buffer.from(ids.token, 'hex');
+          gmo.MatchOptions |= MQC.MQMO_MATCH_MSG_TOKEN;
+        }
         return gmo;
       },
       size,

@@ -48,6 +48,12 @@ describe('ObjectJob (EXP-005)', () => {
     await job.runChunks('Moving…', 'Q', items, () => Promise.resolve(calls++ === 0 ? { ok: true, value: 100 } : { ok: false, error: error(2053) }), summary, () => 'done');
     expect(calls).toBe(2);
     expect(job.getState()).toEqual({ running: undefined, errors: [{ name: 'Q', error: error(2053) }], notice: '100 moved' });
+
+    // Messages are deleted one by one, so part of the chunk that failed is gone as well.
+    calls = 0;
+    const halfway = { ...error(2016), details: { Deleted: '60' } };
+    await job.runChunks('Deleting…', 'Q', items, () => Promise.resolve(calls++ === 0 ? { ok: true, value: 100 } : { ok: false, error: halfway }), summary);
+    expect(job.getState()).toMatchObject({ errors: [{ error: halfway }], notice: '160 moved' });
   });
 
   it('stops after the current object, and refuses a second job meanwhile', async () => {

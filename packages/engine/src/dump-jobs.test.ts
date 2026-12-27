@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -103,6 +103,63 @@ describe('unload', () => {
     expect(readdirSync(folder)).toEqual(['q.qdump']);
   });
 
+  it.each([
+    ['the first read fails', 'read', undefined],
+    ['the first read fails, with transactions', 'read', 2],
+    ['the first removal is refused', 'remove', undefined],
+    ['the first removal is refused, with transactions', 'remove', 2],
+    ['the first commit is backed out', 'commit', 2],
+  ])('keeps an existing file when messages are to be removed and %s', (_, call, transactionSize) => {
+    writeFileSync(path, 'older file');
+    const queue = new FakeQueue(['a', 'b', 'c'], transactionSize !== undefined, (name) => {
+      if (name === call) throw mqError(2016);
+    });
+    expect(run(unload(queue, { remove: true, transactionSize }))).toEqual({ messages: 0, unconverted: 0, end: true, error: mqError(2016) });
+    expect(queue.removed).toEqual([]);
+    expect(readFileSync(path, 'latin1')).toBe('older file');
+    expect(readdirSync(folder)).toEqual(['q.qdump']);
+  });
+
+  it('keeps an existing file when it is stopped before anything was removed', () => {
+    writeFileSync(path, 'older file');
+    expect(unload(new FakeQueue(['a'], true), { remove: true, transactionSize: 2 }).stop()).toMatchObject({ messages: 0, end: true });
+    expect(readFileSync(path, 'latin1')).toBe('older file');
+  });
+
+  it.each([undefined, 2])('replaces an existing file once messages are removed, by %s', (transactionSize) => {
+    writeFileSync(path, 'older file');
+    const onRemoval: string[][] = [];
+    const queue: FakeQueue = new FakeQueue(['a', 'b', 'c'], transactionSize !== undefined, (call) => {
+      // From here on the file is the only copy, so it must have its name.
+      if (call === (transactionSize ? 'commit' : 'remove')) onRemoval.push(inFile() as string[]);
+    });
+    expect(run(unload(queue, { remove: true, transactionSize }))).toEqual({ messages: 3, unconverted: 0, end: true });
+    expect(onRemoval).toEqual(transactionSize ? [['a', 'b'], ['a', 'b', 'c']] : [['a'], ['a', 'b'], ['a', 'b', 'c']]);
+    expect(inFile()).toEqual(['a', 'b', 'c']);
+    expect(readdirSync(folder)).toEqual(['q.qdump']);
+  });
+
+  it.each([
+    ['stay on the queue', {}],
+    ['are to be removed', { remove: true }],
+    ['are to be removed in transactions', { remove: true, transactionSize: 10 }],
+  ])('leaves no file and removes nothing when it cannot be saved, for messages that %s', (_, options) => {
+    const queue = new FakeQueue(['a', 'b'], 'transactionSize' in options, (call, n) => {
+      if (call === 'read' && n === 1) mkdirSync(path); // nothing can be put in its place
+    });
+    expect(run(unload(queue, options))).toMatchObject({ messages: 0, end: true, error: { message: expect.stringContaining('could not be saved') as string } });
+    expect(queue.removed).toEqual([]);
+    expect(readdirSync(folder)).toEqual(['q.qdump']); // the folder
+  });
+
+  it('does not touch the queue when a folder has the name of the file', () => {
+    mkdirSync(path);
+    const queue = new FakeQueue(['a'], false);
+    expect(run(unload(queue, { remove: true }))).toMatchObject({ messages: 0, error: { message: 'The dump file could not be created' } });
+    expect(queue.removed).toEqual([]);
+    expect(readdirSync(folder)).toEqual(['q.qdump']);
+  });
+
   it('writes a file without messages for an empty queue', () => {
     expect(run(unload(new FakeQueue([], true), { remove: true, transactionSize: 10 }))).toMatchObject({ messages: 0, end: true });
     expect(check()).toEqual({ messages: 0, unconverted: 0, end: true });
@@ -159,7 +216,7 @@ describe('unload', () => {
       if (call === 'remove') throw mqError(2016);
     });
     expect(run(unload(refused, { remove: true }))).toEqual({ messages: 0, unconverted: 0, end: true, error: mqError(2016) });
-    expect(existsSync(path)).toBe(false);
+    expect(inFile()).toEqual(['a', 'b']); // the file from before
   });
 
   it('says why the file cannot be created, and does not touch the queue', () => {

@@ -77,7 +77,7 @@ export const DescribeObjectsRequestSchema = z.object({
 // Messages (spec 05)
 const messageId = z.string().regex(/^[\da-f]{48}$/u);
 const queueName = mqName.min(1);
-const messageKey = { msgId: messageId, correlId: messageId };
+const messageKey = { msgId: messageId, correlId: messageId, token: z.string().regex(/^[\da-f]{32}$/u).optional() };
 const browseId = z.number().int().positive();
 const chunkSize = z.number().int().min(1).max(1000);
 /** The longest message IBM MQ allows. */
@@ -115,7 +115,6 @@ const messageKeys = z.array(z.object(messageKey)).min(1);
 const someKeys = messageKeys.max(MAX_KEYS);
 const expression = z.string().min(1).max(1000).refine(validExpression, 'Invalid regular expression');
 const bodyCriterion = z.union([z.strictObject({ text: expression }), z.strictObject({ hex: hexBytes })]);
-const copyKeys = z.array(z.object({ ...messageKey, nth: z.number().int().nonnegative().optional() })).min(1).max(MAX_KEYS);
 const putOptions = {
   queue: queueName,
   priority: z.number().int().min(0).max(9),
@@ -140,7 +139,7 @@ export const MatchBodiesSchema = z.object({ ...onConnection, queue: queueName, k
 export const PutMessagesSchema = z.object({ ...onConnection, request: PutRequestSchema });
 export const PutFileSchema = z.object({ ...onConnection, fileId: z.uuid(), request: PutFileRequestSchema });
 export const DeleteMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys });
-export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: copyKeys, destination: queueName, copy: z.boolean() });
+export const ForwardMessagesSchema = z.object({ ...onConnection, queue: queueName, keys: someKeys, destination: queueName, copy: z.boolean() });
 
 // Admin actions (spec 04 §2.3, §3.3, §4.2), one object per call
 const objectName = mqName.min(1);
@@ -302,7 +301,7 @@ export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('putMessages'), request: PutRequestSchema }),
   z.object({ id: z.number(), type: z.literal('putFile'), path: z.string().min(1), request: PutFileRequestSchema }),
   z.object({ id: z.number(), type: z.literal('deleteMessages'), queue: queueName, keys: someKeys }),
-  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: copyKeys, destination: queueName, copy: z.boolean() }),
+  z.object({ id: z.number(), type: z.literal('forwardMessages'), queue: queueName, keys: someKeys, destination: queueName, copy: z.boolean() }),
   z.object({ id: z.number(), type: z.literal('changeQueue'), name: objectName, change: QueueChangeSchema }),
   z.object({ id: z.number(), type: z.literal('emptyQueue'), name: objectName }),
   z.object({ id: z.number(), type: z.literal('changeChannel'), name: objectName, change: ChannelChangeSchema }),

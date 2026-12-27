@@ -1,10 +1,11 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import electronPath from 'electron';
 
 const appDir = join(__dirname, '..');
 const host = process.env['MQX_E2E_HOST'];
@@ -89,6 +90,8 @@ interface TestMessage {
   format?: string;
   ccsid?: number;
   priority?: number;
+  /** Message ID, 48 hexadecimal digits */
+  id?: string;
   count?: number;
 }
 
@@ -459,6 +462,28 @@ test('moves tabs, and keeps Start first (UI-023)', async () => {
   await expectOrder([false, true, false]);
 });
 
+test('runs once per data folder, and shows its window when it is started again (UI-007)', async () => {
+  const startAgain = () =>
+    new Promise<void>((resolve, reject) => {
+      const args = [appDir, `--user-data-dir=${userData}`, '--use-mock-keychain'];
+      // As Playwright does: the sandbox needs a set-up that a Linux computer for tests does not have.
+      if (process.platform === 'linux') args.push('--no-sandbox');
+      execFile(electronPath, args, { env: { ...process.env, ELECTRON_RENDERER_URL: '', MQX_BACKGROUND: '1' }, timeout: 30_000 }, (error) => (error ? reject(error) : resolve()));
+    });
+  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  const starts = () => readdirSync(join(userData, 'logs')).flatMap((f) => readFileSync(join(userData, 'logs', f), 'utf8').match(/::MQ Explorer Plus 2 /gu) ?? []);
+  expect(starts()).toHaveLength(1);
+  await startAgain();
+  expect(await windows()).toBe(1);
+  expect(starts()).toHaveLength(1); // it ended before it did anything
+  if (process.platform !== 'darwin') return;
+  // On macOS the app goes on without a window.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  await expect.poll(windows).toBe(0);
+  await startAgain();
+  await expect.poll(windows).toBe(1);
+});
+
 test('has a tab menu, asks before leaving, and keeps a log (UI-021, CON-062, NFR-030)', async () => {
   const tabs = page.getByRole('tab', { name: 'Parser Editor' });
   for (let i = 1; i <= 3; i++) {
@@ -722,7 +747,9 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
 
 /** Sends a signal to every MQ worker. Electron reports the serviceName option of a utilityProcess as the metric's `name`. */
 const signalWorkers = (signal: NodeJS.Signals): Promise<number> =>
-  app.evaluate(({ app: electronApp }, sent) => {
+  app.evaluate(async ({ app: electronApp }, sent) => {
+    // Playwright can run this in the middle of the timer of slowWorkers, which would then still stop the workers.
+    await new Promise((resolve) => setTimeout(resolve));
     const { slowed } = globalThis as { slowed?: NodeJS.Timeout };
     clearInterval(slowed);
     const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
@@ -1724,6 +1751,82 @@ test.describe('against the developer queue manager', () => {
       await page.keyboard.press('Space');
       await expect(list.getByLabel('Text', { exact: true })).toHaveValue(' ');
       await expect(count).toContainText('0 of 60 selected');
+    });
+
+    test('takes the chosen one of messages with the same IDs (MSG-012)', async () => {
+      const id = randomUUID().replaceAll('-', '').padEnd(48, '0');
+      putMessages('MQX.E2E.A', [{ text: 'FIRST', id }, { text: 'SECOND', id }, { text: 'THIRD', id }]);
+      await connect(adminPassword);
+      await rowOf('Queues', 'MQX.E2E.A').getByText('MQX.E2E.A').dblclick();
+      const list = page.locator('section.messages');
+      const grid = list.getByRole('table', { name: 'Messages' });
+      await expect(grid.getByRole('row')).toHaveCount(4);
+
+      // Copied from a list without the first message.
+      await list.getByLabel('Text', { exact: true }).fill('SECOND');
+      await list.getByLabel('Text', { exact: true }).press('Enter');
+      await expect(grid.getByRole('row')).toHaveCount(2);
+      await grid.getByText('SECOND', { exact: true }).click();
+      await expect(list.locator('section.details')).toContainText('SECOND');
+      await list.getByLabel('Select all shown').check();
+      await list.getByRole('button', { name: 'Forward…' }).click();
+      const forward = page.getByRole('dialog', { name: 'Forward messages' });
+      await forward.getByLabel('Copy').check();
+      await forward.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
+      await forward.getByRole('button', { name: 'Copy' }).click();
+      await expect(list.locator('.job-result')).toContainText('1 message was copied to MQX.E2E.B.');
+
+      await list.getByRole('button', { name: 'Delete…' }).click();
+      await page.getByRole('dialog', { name: 'Delete messages' }).getByRole('button', { name: 'Yes' }).click();
+      await expect(grid.getByRole('row')).toHaveCount(1);
+      await list.getByLabel('Text', { exact: true }).fill('');
+      await list.getByLabel('Text', { exact: true }).press('Enter');
+      await expect(grid.getByRole('row')).toHaveCount(3);
+      await expect(grid).toContainText('FIRST');
+      await expect(grid).toContainText('THIRD');
+
+      await page.getByRole('tab', { name: 'QM1', exact: true }).click();
+      await rowOf('Queues', 'MQX.E2E.B').getByText('MQX.E2E.B').dblclick();
+      const copied = page.locator('section.messages').locator('visible=true').getByRole('table', { name: 'Messages' });
+      await expect(copied).toContainText('SECOND');
+      await expect(copied.getByRole('row')).toHaveCount(2);
+    });
+
+    test('lets a dump end properly when the window is closed (CON-062, DMP-038)', async () => {
+      const file = join(userData, 'q.qdump');
+      writeFileSync(file, 'older file');
+      putMessages('MQX.E2E.A', [{ text: 'x'.repeat(500), count: 4000 }]);
+      await connect(adminPassword);
+      await rowOf('Queues', 'MQX.E2E.A').getByText('MQX.E2E.A').dblclick();
+      const list = page.locator('section.messages');
+      await expect(list.getByLabel('Select message 1', { exact: true })).toBeVisible();
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+      }, file);
+      await list.getByRole('button', { name: 'Unload…', exact: true }).click();
+      const create = page.getByRole('dialog', { name: 'Create Dump' });
+      await create.getByRole('button', { name: 'Choose file…' }).click();
+      await create.getByLabel('Leave messages in the queue').uncheck();
+      await create.getByLabel('Use transactions').check();
+      await create.getByLabel('Messages per transaction').fill('9999');
+      await slowWorkers();
+      await create.getByRole('button', { name: 'OK' }).click();
+      const unfinished = () => readdirSync(userData).filter((f) => f.startsWith('q.qdump.'));
+      await expect.poll(unfinished).toHaveLength(1);
+
+      const ended = app.waitForEvent('close');
+      await signalWorkers('SIGCONT');
+      await app.evaluate(({ app: electronApp, BrowserWindow }) => {
+        electronApp.on('window-all-closed', () => electronApp.quit()); // as on Windows and Linux
+        setTimeout(() => BrowserWindow.getAllWindows()[0]?.close());
+      });
+      await ended;
+      expect(unfinished()).toEqual([]);
+      expect(readFileSync(file, 'utf8')).toBe('older file');
+
+      await start();
+      await connect(adminPassword);
+      await expect(rowOf('Queues', 'MQX.E2E.A').getByRole('cell').nth(3)).toHaveText(/^4.?000$/u);
     });
 
     test('changes the queue of a message list (spec 05 §5)', async () => {

@@ -1,10 +1,18 @@
 /** Messages of a queue (spec 05). Lists carry summaries only; bodies are read on demand (ARC-033). */
 
-/** Finds a message again on its queue. Hexadecimal, 48 digits each. */
+/** Finds a message again on its queue. In hexadecimal: 48 digits for each ID, 32 for the token. */
 export interface MessageKey {
   msgId: string;
   correlId: string;
+  /**
+   * Given by the queue manager, so it also tells messages with the same IDs apart (MSG-012). It ends when the queue
+   * manager restarts. Without it, the first message with these IDs is found.
+   */
+  token?: string | undefined;
 }
+
+/** Only the key of a message. */
+export const keyOf = ({ msgId, correlId, token }: MessageKey): MessageKey => ({ msgId, correlId, ...(token === undefined ? {} : { token }) });
 
 /** A place in the browse order: the message and its 1-based index. */
 export interface MessagePosition extends MessageKey {
@@ -117,11 +125,6 @@ export interface PropertyValue {
 export interface MessageProperties {
   descriptor: DescriptorField[];
   properties: PropertyValue[];
-}
-
-/** A message to copy. Several messages can have the same IDs: `nth` tells them apart, counted from 0 (MSG-041). */
-export interface CopyKey extends MessageKey {
-  nth?: number | undefined;
 }
 
 export const PERSISTENCES = ['queue', 'persistent', 'notPersistent'] as const;

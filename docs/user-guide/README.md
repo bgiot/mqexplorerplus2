@@ -123,7 +123,9 @@ Browsing never removes messages.
 - **Columns…** chooses the columns of all message lists, for example persistence, expiry, user ID or reply-to queue.
 - The limit counts every message read, matching or not.
 - Below the list, the message shows as Raw, Hex, XML, Json or Parser. *Properties* shows its message properties and all fields of its message descriptor (MQMD). In the footer, choose Windows or EBCDIC for hex data and IDs.
-- Delete messages, forward them to another queue of the same queue manager, or export them to CSV.
+- Delete messages, forward them to another queue of the same queue manager, or export them to CSV. In the CSV file, a text that
+  a spreadsheet would run as a formula, such as one that starts with `=`, has an apostrophe before it.
+- After a restart of the queue manager, refresh the list: the app no longer finds the messages that were listed before.
 - **Queue** menu: put, clear, allow or inhibit, unload and load.
 - **Put…:** one message, a text file with one message per line, or a whole file as one message.
 

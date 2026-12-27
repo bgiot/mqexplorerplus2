@@ -1,7 +1,7 @@
 import type { ChannelChange, EmptyProgress, ListenerChange, QueueChange } from './admin.ts';
 import type { ObjectNameFilter } from './filter.ts';
 import type { QueueManagerInfo } from './connection.ts';
-import type { BodyCriterion, BrowseChunk, BrowseRequest, CopyKey, MessageBody, MessageKey, MessageProperties, PutRequest } from './messages.ts';
+import type { BodyCriterion, BrowseChunk, BrowseRequest, MessageBody, MessageKey, MessageProperties, PutRequest } from './messages.ts';
 import type { ChannelRow, ListenerRow, QueueRow } from './objects.ts';
 import type { LoadRequest, LoadSession, UnloadRequest, UnloadSession } from './raw-message.ts';
 
@@ -47,7 +47,7 @@ export interface QueueManagerConnection {
   /** Removes messages and returns how many; those already gone are skipped. */
   deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number>;
   /** Moves messages, or copies them (MSG-041), in one unit of work: all or none. Returns how many; those already gone are skipped. */
-  forwardMessages(queue: string, keys: readonly CopyKey[], destination: string, copy?: boolean): Promise<number>;
+  forwardMessages(queue: string, keys: readonly MessageKey[], destination: string, copy?: boolean): Promise<number>;
   changeQueue(queue: string, change: QueueChange): Promise<void>;
   /** Deletes messages one by one for a short while. Call it again until the queue is empty. */
   emptyQueue(queue: string): Promise<EmptyProgress>;

@@ -2,6 +2,7 @@
 import { decodeMessageText } from '@mqx/codepages';
 import {
   compileTextCriterion,
+  keyOf,
   matchesMqmd,
   MQFMT_STRING,
   parsePutTime,
@@ -37,11 +38,23 @@ const NO_MESSAGE = new Set<number>([MQC.MQRC_NO_MSG_AVAILABLE, MQC.MQRC_NO_MSG_U
 
 interface Read {
   md: mq.MQMD;
+  /** Hexadecimal; undefined when the queue manager gave none. */
+  token: string | undefined;
   /** Full length of the message; the buffer may hold less. */
   length: number;
 }
 
 const HOW_PROPERTIES = MQC.MQGMO_NO_PROPERTIES | MQC.MQGMO_PROPERTIES_FORCE_MQRFH2;
+
+/** Makes a read find this message, and no other one with the same IDs (MSG-012). */
+export function matchKey(md: mq.MQMD, gmo: mq.MQGMO, { msgId, correlId, token }: MessageKey): void {
+  md.MsgId = Buffer.from(msgId, 'hex');
+  md.CorrelId = Buffer.from(correlId, 'hex');
+  gmo.MatchOptions = MQC.MQMO_MATCH_MSG_ID | MQC.MQMO_MATCH_CORREL_ID;
+  if (token === undefined) return;
+  gmo.MsgToken = Buffer.from(token, 'hex');
+  gmo.MatchOptions |= MQC.MQMO_MATCH_MSG_TOKEN;
+}
 
 /**
  * One browse call; undefined when there is no such message. Unless `options` asks for the properties they are left
@@ -52,13 +65,10 @@ export function browse(hObj: HObj, options: number, buffer: Buffer, key?: Messag
   const gmo = new mq.MQGMO();
   gmo.Options = BASE_OPTIONS | options | (options & HOW_PROPERTIES ? 0 : MQC.MQGMO_NO_PROPERTIES);
   gmo.MatchOptions = MQC.MQMO_NONE;
-  if (key) {
-    md.MsgId = Buffer.from(key.msgId, 'hex');
-    md.CorrelId = Buffer.from(key.correlId, 'hex');
-    gmo.MatchOptions = MQC.MQMO_MATCH_MSG_ID | MQC.MQMO_MATCH_CORREL_ID;
-  }
+  if (key) matchKey(md, gmo, key);
   try {
-    return { md, length: get(hObj, md, gmo, buffer).length };
+    const { length } = get(hObj, md, gmo, buffer);
+    return { md, token: gmo.MsgToken.some((byte) => byte !== 0) ? gmo.MsgToken.toString('hex') : undefined, length };
   } catch (e) {
     if (isIbmMqError(e) && NO_MESSAGE.has(e.mqrc)) return undefined;
     throw e;
@@ -151,7 +161,7 @@ export class BrowseCursor {
       this.fromTop = false;
       chunk.browsed++;
       const summary = this.summarise(read, defaultCcsid);
-      this.last = { index: summary.index, msgId: summary.msgId, correlId: summary.correlId };
+      this.last = { index: summary.index, ...keyOf(summary) };
       if (matchesMqmd(summary, this.request.criteria) && this.matchesBody(hObj, read, defaultCcsid)) chunk.messages.push(summary);
     }
     this.restarted = false;
@@ -159,12 +169,13 @@ export class BrowseCursor {
     return chunk;
   }
 
-  private summarise({ md, length }: Read, defaultCcsid: number): MessageSummary {
+  private summarise({ md, token, length }: Read, defaultCcsid: number): MessageSummary {
     const putTime = parsePutTime(md.PutDate, md.PutTime);
     return {
       index: (this.last?.index ?? 0) + 1,
       msgId: md.MsgId.toString('hex'),
       correlId: md.CorrelId.toString('hex'),
+      ...(token === undefined ? {} : { token }),
       groupId: md.GroupId.toString('hex'),
       ...(putTime === undefined ? {} : { putTime }),
       length,

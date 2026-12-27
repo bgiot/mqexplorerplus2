@@ -110,6 +110,10 @@ describe('workerEnvironment (ARC-025)', () => {
   it('extends PATH on Windows and names the installation', () => {
     const env = workerEnvironment({ source: 'installed', root: 'C:\\MQ', libDir: 'C:\\MQ\\bin64' }, 'win32', { PATH: 'C:\\Windows' });
     expect(env['PATH']).toBe('C:\\MQ\\bin64;C:\\Windows');
+    // The usual name on Windows. With two names, a program would get only one of them.
+    const usual = workerEnvironment({ source: 'installed', root: 'C:\\MQ', libDir: 'C:\\MQ\\bin64' }, 'win32', { Path: 'C:\\Windows', mqccsid: '500' });
+    expect(Object.entries(usual).filter(([k]) => /^(?:path|mqccsid)$/iu.test(k))).toEqual([['MQCCSID', '1208'], ['PATH', 'C:\\MQ\\bin64;C:\\Windows']]);
+    expect(workerEnvironment({ source: 'installed', root: '/m', libDir: '/m/lib64' }, 'linux', { ld_library_path: '/x' })).toMatchObject({ ld_library_path: '/x', LD_LIBRARY_PATH: '/m/lib64' });
     expect(env['MQ_INSTALLATION_PATH']).toBe('C:\\MQ');
   });
 

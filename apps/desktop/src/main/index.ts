@@ -18,7 +18,12 @@ if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(ap
 if (process.platform === 'win32') app.setAppUserModelId('be.dotconsulting.mqexplorerplus2');
 if (inBackground && process.platform === 'darwin') app.setActivationPolicy('accessory'); // no Dock icon
 
+// UI-007: a second copy would overwrite the settings and passwords of the first. The lock belongs to the data folder.
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
+
 app.whenReady().then(() => {
+  if (!first) return;
   const userData = app.getPath('userData');
   const logs = new LogFiles(join(userData, 'logs'), userInfo().username);
   logConsole(logs);
@@ -34,9 +39,8 @@ app.whenReady().then(() => {
     preload: join(__dirname, '../preload/index.cjs'),
     connections: () => connections,
     // On macOS the app outlives its window; the documents went with the page, so their connections go too.
-    onClosed: () => {
-      void connections.closeAll();
-      files.forget();
+    closeAll: async () => {
+      await Promise.all([connections.closeAll(), files.forget()]);
     },
   });
   const settings = createAppSettings({ store, secrets, trust, appWindow, logFolder: logs.folder });
@@ -46,6 +50,7 @@ app.whenReady().then(() => {
   settings.start();
   registerHandlers(appOrigin(rendererDir), { settings, connections, files, appWindow });
   appWindow.open();
+  app.on('second-instance', appWindow.show);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) appWindow.open();
   });

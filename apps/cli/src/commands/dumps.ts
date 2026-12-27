@@ -120,7 +120,7 @@ const create: Command = {
     };
     return async (context) => {
       const { qm, out } = context;
-      const chosen = selection && (await choose(context, queue, selection, false));
+      const chosen = selection && (await choose(context, queue, selection));
       if (chosen?.leftOut) await out.warn(leftOutNote(chosen.leftOut));
       const amount = chosen ? `${chosen.messages.length} message(s)` : filter ? 'the messages with these IDs' : 'all messages';
       const plan = {
@@ -137,6 +137,7 @@ const create: Command = {
       const { end } = result;
       const problem = incomplete(result, { File: end.messages > 0 ? file : 'none', [remove ? 'Moved to the file' : 'Written']: String(end.messages) });
       if (problem) throw problem;
+      if (end.warning) await out.warn(end.warning);
       if (end.unconverted > 0) await out.warn(`${end.unconverted} message(s) could not be converted and were written as they are`);
       await out.object({ queue, file, written: end.messages, removed: remove ? end.messages : 0, unconverted: end.unconverted }, () => `${end.messages} message(s) ${remove ? 'moved' : 'written'} to ${plain(file)}`);
     };

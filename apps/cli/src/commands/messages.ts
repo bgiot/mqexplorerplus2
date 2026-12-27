@@ -15,7 +15,8 @@ import { messageOptions, readCriteria, readIdOption, readLimit, readMessageId, s
 const MAX_BYTES = 100 * 1024 * 1024;
 
 const isoTime = (time: number | undefined): string | undefined => (time === undefined ? undefined : new Date(time).toISOString());
-const forJson = ({ putTime, ...m }: MessageSummary) => ({ ...m, putTime: isoTime(putTime) });
+/** The token is only good until the queue manager restarts, and no command takes one. */
+const forJson = ({ putTime, token: _, ...m }: MessageSummary) => ({ ...m, putTime: isoTime(putTime) });
 
 /** In local time, like the app shows it. */
 function localTime(iso: string | undefined): string | undefined {

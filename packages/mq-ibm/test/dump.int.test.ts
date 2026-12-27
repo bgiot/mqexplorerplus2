@@ -169,7 +169,7 @@ describe.runIf(host)('unload and load', () => {
     const keys = await mine(target, correlId);
     const gone: MessageKey = { msgId: newId(), correlId };
     const found = await unload(target, ([...keys].reverse() as MessageKey[]).toSpliced(1, 0, gone));
-    expect(found.map((m) => m.body.length)).toEqual([4, 200_000, 6]);
+    expect(found.map((m) => m.body.length)).toEqual([4, 6, 200_000]);
 
     const session = await qm.openUnload({ queue: target, remove: false, transaction: false });
     expect(readAll(session).filter((m) => hex(m.md.correlId) === correlId).map((m) => m.body.length)).toEqual([200_000, 6, 4]);

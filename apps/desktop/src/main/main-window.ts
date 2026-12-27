@@ -61,7 +61,6 @@ function followWindow(win: BrowserWindow, file: WindowStateFile): void {
 interface OpenConnections {
   any(): boolean;
   busy(): boolean;
-  closeAll(): Promise<void>;
 }
 
 export type AppWindow = ReturnType<typeof createAppWindow>;
@@ -71,10 +70,10 @@ export function createAppWindow(needs: {
   preload: string;
   /** Asked for when needed: connections need the window as well. */
   connections: () => OpenConnections;
-  /** The page is gone, and all it had open with it. */
-  onClosed: () => void;
+  /** Ends all that the page has open. Done when it is safe to end the app: nothing is half written or connected (CON-062). */
+  closeAll: () => Promise<void>;
 }) {
-  const { rendererDir, preload, connections, onClosed } = needs;
+  const { rendererDir, preload, connections, closeAll } = needs;
   let mainWindow: BrowserWindow | undefined;
 
   /** A parser definition has changes that are not in a file. */
@@ -82,6 +81,8 @@ export function createAppWindow(needs: {
   /** The user agreed to leave, or there was nothing to ask. */
   let leaving = false;
   let asking = false;
+  /** Runs while the app waits for all to be closed, after the user agreed. */
+  let closing: Promise<void> | undefined;
 
   const wouldLose = (): boolean => connections().any() || unsaved;
 
@@ -104,6 +105,11 @@ export function createAppWindow(needs: {
     });
     asking = false;
     return response === 0;
+  }
+
+  function finishAll(): Promise<void> {
+    closing ??= closeAll().finally(() => (closing = undefined));
+    return closing;
   }
 
   function createMainWindow(): BrowserWindow {
@@ -140,19 +146,23 @@ export function createAppWindow(needs: {
       else win.show();
     });
     win.on('close', (event) => {
-      if (leaving || !wouldLose()) return;
+      if (leaving || (!closing && !wouldLose())) return;
       event.preventDefault();
-      void mayLeave().then((yes) => {
+      if (closing) return; // it goes by itself
+      void mayLeave().then(async (yes) => {
         if (!yes || win.isDestroyed()) return;
+        // Without a window the app ends on Windows and Linux, and the MQ workers with it: first let them finish.
+        await finishAll();
+        if (win.isDestroyed()) return;
         showProgress(win, null); // on macOS the icon stays
-        win.destroy(); // 'closed' disconnects
+        win.destroy();
       });
     });
     win.webContents.on('render-process-gone', () => showProgress(win, null));
     win.on('closed', () => {
       unsaved = false;
       mainWindow = undefined;
-      onClosed();
+      void closeAll(); // the page can also be gone without a question
     });
     const devUrl = process.env['ELECTRON_RENDERER_URL'];
     if (!app.isPackaged && devUrl) void win.loadURL(devUrl);
@@ -166,6 +176,11 @@ export function createAppWindow(needs: {
 
   function beforeQuit(event: Electron.Event): void {
     if (leaving) return;
+    if (closing) {
+      event.preventDefault();
+      void closing.then(() => app.quit());
+      return;
+    }
     if (!wouldLose()) {
       leaving = true;
       return;
@@ -173,14 +188,24 @@ export function createAppWindow(needs: {
     event.preventDefault();
     void mayLeave().then(async (yes) => {
       if (!yes) return;
+      await finishAll();
       leaving = true;
-      await connections().closeAll(); // CON-062: disconnect everything before leaving
       app.quit();
     });
   }
 
+  /** The app was started once more (UI-007): shows the window that is there, or a new one on macOS. */
+  function show(): void {
+    if (!mainWindow) return open();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (inBackground) return;
+    mainWindow.show();
+    mainWindow.focus();
+  }
+
   return {
     open,
+    show,
     beforeQuit,
     current: () => mainWindow,
     /** Sends an event to the page, when there is one. */

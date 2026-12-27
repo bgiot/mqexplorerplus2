@@ -91,7 +91,7 @@ Some options are not read from the environment, because a forgotten variable cou
 | `messages show <queue> <message ID>` | The text of a message; `--output` writes its bytes to a file |
 | `messages properties <queue> <message ID>` | Its descriptor (MQMD) and properties |
 | `messages parse <queue> <message ID>` | Its fields, with a [parser definition](README.md#message-parser) |
-| `messages export <queue> <file>` | A CSV file |
+| `messages export <queue> <file>` | A CSV file; a text that a spreadsheet would run as a formula gets an apostrophe before it |
 | `messages put <queue>` | Puts messages |
 | `messages copy`, `messages move <queue> <destination>` | To another queue of the same queue manager |
 | `messages delete <queue>` | Deletes messages |
@@ -137,8 +137,8 @@ such as `--priority`, `--persistence`, `--expiry` and `--property name=value` ar
 **Messages without text**, such as binary ones, are shown by `messages list --text …`, as in the app. They are never
 copied, moved, deleted or dumped by such a search: `mqx` tells how many it left out.
 
-**Messages with the same IDs:** MQ finds a message by its message ID and correlation ID, and takes the first one. If that is
-not the one your search found, `mqx` stops and changes nothing.
+**Messages with the same IDs:** a search changes only the messages it found, also when others have the same IDs. If you give a
+message ID, the first message with that ID is taken.
 
 ## Commands that change something
 
@@ -258,5 +258,5 @@ mqx channels start TO.PARTNER
 | `MQRC_NOT_AUTHORIZED (2035)` | The user ID or password is wrong, or this user may not do it. The error log of the queue manager says why |
 | `No password for …` | The script has no password: see [Password](#password) |
 | `This command asks before it goes on` | Add `--yes`, after trying it with `--dry-run` |
-| `cannot tell them apart` | Several messages have the same IDs: see [Choose messages](#choose-messages) |
+| `The result is not complete` | The connection was lost while reading. Run the command again |
 | Nothing for a queue you know | `SYSTEM.*` queues are in the list only with `--system` |

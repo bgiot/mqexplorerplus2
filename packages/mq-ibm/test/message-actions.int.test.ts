@@ -1,7 +1,8 @@
 /** Putting, deleting and forwarding against the developer container. Works on its own messages only and removes them. */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MessageSummary } from '@mqx/mq-core';
+import type { MessageKey, MessageSummary } from '@mqx/mq-core';
+import { setInhibitWithMqi } from '../src/admin-actions.ts';
 import { IbmQueueManagerConnection } from '../src/index.ts';
 import { close, connect, disconnect, getGrowing, MQC, mq, open, put, type HConn } from '../src/mqi.ts';
 
@@ -152,9 +153,9 @@ describe.runIf(host)('message actions', () => {
     const before = await mine(source, correlId);
     expect(before).toHaveLength(4);
 
-    const twins = before.filter((m) => m.msgId === msgId).map((m, nth) => ({ ...m, nth }));
+    const twins = before.filter((m) => m.msgId === msgId);
     const other = before.filter((m) => m.msgId !== msgId);
-    expect(await qm.forwardMessages(source, [...twins, { msgId: newId(), correlId }, ...other, ...other.map((m) => ({ ...m, nth: 1 }))], target, true)).toBe(4);
+    expect(await qm.forwardMessages(source, [...twins, { msgId: newId(), correlId }, ...other, ...other.map((m) => ({ ...m, token: 'ab'.repeat(16) }))], target, true)).toBe(4);
     expect(await mine(source, correlId)).toEqual(before);
     const after = await mine(target, correlId);
     const same = (m: MessageSummary) => [m.msgId, m.length, m.format, m.priority, m.ccsid, m.preview];
@@ -167,6 +168,86 @@ describe.runIf(host)('message actions', () => {
     expect(await mine('SYSTEM.DEFAULT.INITIATION.QUEUE', correlId)).toEqual([]);
     expect(await qm.deleteMessages(source, before)).toBe(4);
     expect(await qm.deleteMessages(target, after)).toBe(4);
+  });
+
+  /** Messages with the same IDs. */
+  function putTwins(texts: readonly string[], correlId: string): void {
+    const out = openRaw(source, MQC.MQOO_OUTPUT);
+    const msgId = newId();
+    for (const text of texts) {
+      const md = Object.assign(new mq.MQMD(), { Format: MQC.MQFMT_STRING, CodedCharSetId: 1208, Priority: 4, MsgId: Buffer.from(msgId, 'hex'), CorrelId: Buffer.from(correlId, 'hex') });
+      md.Expiry = 10_000 * text.length; // to know it in the descriptor
+      put(out, md, Object.assign(new mq.MQPMO(), { Options: MQC.MQPMO_NO_SYNCPOINT }), Buffer.from(text));
+    }
+    close(out);
+  }
+
+  it('reads, deletes, moves, copies and unloads the chosen one of messages with the same IDs (MSG-012)', async () => {
+    const correlId = newId();
+    putTwins(['1', '22', '333', '4444', '55555'], correlId);
+    const all = await mine(source, correlId);
+    const texts = async (queue: string) => (await mine(queue, correlId)).map((m) => m.preview);
+    const [one, two, three, four, five] = all as [MessageSummary, MessageSummary, MessageSummary, MessageSummary, MessageSummary];
+    expect(new Set(all.map((m) => m.msgId)).size).toBe(1);
+    expect(new Set(all.map((m) => m.token)).size).toBe(5);
+
+    expect((await qm.readMessage(source, two, 100))?.text).toBe('22');
+    expect((await qm.readBodies(source, [five, one, three])).map((b) => b?.text)).toEqual(['55555', '1', '333']);
+    expect(await qm.matchBodies(source, all, { text: '3' })).toEqual([false, false, true, false, false]);
+    const properties = await qm.readProperties(source, four);
+    expect(Math.ceil(Number(properties?.descriptor.find((f) => f.name === 'Expiry')?.value) / 10_000)).toBe(4);
+
+    expect(await qm.deleteMessages(source, [two])).toBe(1);
+    expect(await texts(source)).toEqual(['1', '333', '4444', '55555']);
+    expect(await qm.deleteMessages(source, [two])).toBe(0); // it is gone, and the others are not taken for it
+    expect(await qm.readMessage(source, two, 100)).toBeNull();
+
+    expect(await qm.forwardMessages(source, [four], target, true)).toBe(1);
+    expect(await qm.forwardMessages(source, [five, two], target)).toBe(1);
+    expect(await texts(source)).toEqual(['1', '333', '4444']);
+    expect(await texts(target)).toEqual(['4444', '55555']);
+
+    const session = await qm.openUnload({ queue: source, keys: [three, two], remove: true, transaction: false });
+    expect(Buffer.from(session.read()?.body ?? []).toString()).toBe('333');
+    expect(session.remove()).toBe(true);
+    expect(session.read()).toBeUndefined();
+    session.close();
+    expect(await texts(source)).toEqual(['1', '4444']);
+    // Without a token the first one is found.
+    expect(await qm.deleteMessages(source, [{ msgId: one.msgId, correlId }])).toBe(1);
+    expect(await texts(source)).toEqual(['4444']);
+    expect(await qm.deleteMessages(source, all)).toBe(1);
+    expect(await qm.deleteMessages(target, await mine(target, correlId))).toBe(2);
+  });
+
+  /** Runs `op` when the key is used. */
+  const trap = (key: MessageKey, op: () => void): MessageKey => ({
+    get msgId() {
+      op();
+      return key.msgId;
+    },
+    correlId: key.correlId,
+    token: key.token,
+  });
+
+  it('tells how many messages were deleted before an error, also when it had to reconnect', async () => {
+    const correlId = newId();
+    await qm.putMessages({ queue: source, texts: ['a', 'b', 'c', 'd', 'e'], priority: 4, ccsid: 819, correlId });
+    const [a, b, c, d, e] = (await mine(source, correlId)) as [MessageSummary, MessageSummary, MessageSummary, MessageSummary, MessageSummary];
+    let broken = 0;
+    const breaks = trap(c, () => {
+      if (broken++ === 0) disconnect((qm as unknown as { session: { hConn: HConn } }).session.hConn);
+    });
+    expect(await qm.deleteMessages(source, [a, b, breaks])).toBe(3);
+    expect(broken).toBe(2); // tried again after the reconnect
+    try {
+      const refused = trap(e, () => setInhibitWithMqi(raw, source, { type: 'get', inhibited: true }));
+      await expect(qm.deleteMessages(source, [d, refused])).rejects.toMatchObject({ error: { reasonCode: 2016, details: { Queue: source, Deleted: '1' } } });
+    } finally {
+      setInhibitWithMqi(raw, source, { type: 'get', inhibited: false });
+    }
+    expect((await mine(source, correlId)).map((m) => m.preview)).toEqual(['e']);
+    expect(await qm.deleteMessages(source, [e])).toBe(1);
   });
 
   it('puts with the chosen options and properties (MSG-068, MSG-069)', async () => {

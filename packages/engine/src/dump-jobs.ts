@@ -2,7 +2,8 @@
  * Creating, checking and loading dump files (spec 06). A job works in short steps, so the page can show progress and
  * stop, and other requests of the connection get their turn. File access is synchronous like the MQ calls here.
  */
-import { closeSync, fsyncSync, ftruncateSync, openSync, readSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, ftruncateSync, openSync, readSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { basename } from 'node:path';
 import { DEFAULT_DATA_WIDTH, asciiIdToEbcdic, dumpHeader, DumpFormatError, DumpReader, ebcdicIdToAscii, writeDumpMessage } from '@mqx/dump';
 import { isReconnectReason, type DumpProgress, type LoadOptions, type LoadSession, type MqError, type RawMessage, type UnloadOptions, type UnloadSession } from '@mqx/mq-core';
 
@@ -49,8 +50,12 @@ export function createUnload(params: {
 }): DumpJob {
   const { session, path, options, toError } = params;
   const transactional = options.remove && options.transactionSize !== undefined;
-  // Once messages leave the queue the file is the only copy: it must have its final name whatever happens.
-  const target = options.remove ? path : `${path}.${params.id.slice(0, 8)}.part`;
+  const besides = (kind: string): string => `${path}.${params.id.slice(0, 8)}.${kind}`;
+  const part = besides('part');
+  /** The file this one replaces, kept until the first message has left the queue for good. */
+  let previous: string | undefined;
+  /** The file has its final name. */
+  let inPlace = false;
   const writeOptions = {
     messageIndex: options.messageIndex,
     descriptor: options.descriptor,
@@ -61,6 +66,7 @@ export function createUnload(params: {
   };
 
   let file: number | undefined;
+  let created = false;
   /** End of what has been written, and of the part that stays if the unit of work is undone. */
   let size = 0;
   let safeSize = 0;
@@ -76,12 +82,35 @@ export function createUnload(params: {
     });
     size += bytes.length;
   };
+  /** Whether there is a file to replace. A folder, for example, must stay as it is. */
+  const hasPrevious = (): boolean => {
+    const found = statSync(path, { throwIfNoEntry: false });
+    if (found && !found.isFile()) throw new Error('not a file');
+    return found !== undefined;
+  };
+  /** Before the first message leaves the queue: from then on the file is the only copy, so it must have its final name. */
+  const putInPlace = (): void => {
+    if (inPlace) return;
+    onFile('The dump file could not be saved', () => {
+      // Closed for a moment: Windows may refuse to rename an open file.
+      closeSync(file ?? -1);
+      file = undefined;
+      if (hasPrevious()) {
+        renameSync(path, besides('old'));
+        previous = besides('old');
+      }
+      renameSync(part, path);
+      inPlace = true;
+      file = openSync(path, 'r+');
+    });
+  };
   const markSafe = (): void => {
     safeSize = size;
     safe = { messages: progress.messages, unconverted: progress.unconverted };
   };
   const commit = (): void => {
     if (progress.messages === safe.messages) return;
+    putInPlace();
     onFile(WRITE_FAILED, () => fsyncSync(file ?? -1)); // the messages must be on disk before they leave the queue
     removing = true;
     session.commit();
@@ -97,25 +126,38 @@ export function createUnload(params: {
     if (keepAll && pending > 0) warning = `The last ${pending} message(s) in the file may still be on the queue.`;
     else if (!complete) Object.assign(progress, safe);
     session.close();
-    const keep = complete || (options.remove && progress.messages > 0);
-    if (!keep) Object.assign(progress, { messages: 0, unconverted: 0 });
+    /** Of the messages in the file, some or all are no longer on the queue. */
+    const onlyCopy = options.remove && progress.messages > 0;
+    let keep = complete || onlyCopy;
+    const attempt = (what: string, op: () => void): void => {
+      try {
+        op();
+      } catch (e) {
+        failure ??= fileProblem(what, e);
+        if (!onlyCopy) keep = false; // the messages are still on the queue
+      }
+    };
     if (file !== undefined) {
       const open = file;
       file = undefined;
-      try {
+      attempt(WRITE_FAILED, () => {
         if (keep && !complete && !keepAll) ftruncateSync(open, safeSize);
         if (keep) fsyncSync(open);
-      } catch (e) {
-        failure ??= fileProblem(WRITE_FAILED, e);
-      }
+      });
+      attempt(WRITE_FAILED, () => closeSync(open));
+    }
+    if (keep && !inPlace) attempt('The dump file could not be saved', () => renameSync(part, path));
+    // A part that stays holds message bodies, and nobody would know of it.
+    if (created && !keep) attempt(`The unfinished file '${basename(inPlace ? path : part)}' could not be removed`, () => rmSync(inPlace ? path : part, { force: true }));
+    if (previous !== undefined) {
       try {
-        closeSync(open);
-        if (!keep) rmSync(target, { force: true });
-        else if (target !== path && !failure) renameSync(target, path);
-      } catch (e) {
-        failure ??= fileProblem('The dump file could not be saved', e);
+        if (keep) rmSync(previous, { force: true });
+        else renameSync(previous, path);
+      } catch {
+        warning = [warning, `The previous dump file is now called '${basename(previous)}'.`].filter(Boolean).join(' ');
       }
     }
+    if (!keep) Object.assign(progress, { messages: 0, unconverted: 0 });
     Object.assign(progress, { end: true, ...(failure ? { error: failure } : {}), ...(warning ? { warning } : {}) });
     return { ...progress };
   }
@@ -127,6 +169,7 @@ export function createUnload(params: {
     writeDumpMessage(message, progress.messages + 1, writeOptions, write);
     progress.messages++;
     if (!message.converted) progress.unconverted++;
+    if (options.remove && !transactional) putInPlace();
     removing = options.remove && !transactional;
     const gone = options.remove && !session.remove();
     removing = false;
@@ -147,7 +190,8 @@ export function createUnload(params: {
       if (progress.end) return { ...progress };
       try {
         if (file === undefined) {
-          file = onFile('The dump file could not be created', () => openSync(target, options.remove ? 'w' : 'wx'));
+          file = onFile('The dump file could not be created', () => (hasPrevious(), openSync(part, 'wx')));
+          created = true;
           if (options.header) write(dumpHeader(params.queueManager, params.queue, new Date()));
           safeSize = size;
         }
