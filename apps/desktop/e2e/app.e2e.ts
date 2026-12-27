@@ -466,6 +466,8 @@ test('runs once per data folder, and shows its window when it is started again (
   const startAgain = () =>
     new Promise<void>((resolve, reject) => {
       const args = [appDir, `--user-data-dir=${userData}`, '--use-mock-keychain'];
+      // As Playwright does: the sandbox needs a set-up that a Linux computer for tests does not have.
+      if (process.platform === 'linux') args.push('--no-sandbox');
       execFile(electronPath, args, { env: { ...process.env, ELECTRON_RENDERER_URL: '', MQX_BACKGROUND: '1' }, timeout: 30_000 }, (error) => (error ? reject(error) : resolve()));
     });
   const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
@@ -745,7 +747,9 @@ test('edits, tries, saves and loads a parser definition (spec 07 §4)', async ()
 
 /** Sends a signal to every MQ worker. Electron reports the serviceName option of a utilityProcess as the metric's `name`. */
 const signalWorkers = (signal: NodeJS.Signals): Promise<number> =>
-  app.evaluate(({ app: electronApp }, sent) => {
+  app.evaluate(async ({ app: electronApp }, sent) => {
+    // Playwright can run this in the middle of the timer of slowWorkers, which would then still stop the workers.
+    await new Promise((resolve) => setTimeout(resolve));
     const { slowed } = globalThis as { slowed?: NodeJS.Timeout };
     clearInterval(slowed);
     const workers = electronApp.getAppMetrics().filter((m) => m.type === 'Utility' && m.name?.startsWith('MQ worker'));
