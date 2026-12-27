@@ -44,11 +44,11 @@ export type { Viewer };
 export function MessageDetails({ connectionId, queue, message, viewer, onViewer, displayCcsid, find, parser }: DetailsProps) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
   const [maxBytes, setMaxBytes] = useState(FIRST_BYTES);
-  const { msgId, correlId } = message;
+  const { msgId, correlId, token } = message;
 
   useEffect(() => {
     let current = true;
-    void window.mqx.readMessage(connectionId, queue, { msgId, correlId }, maxBytes).then((r) => {
+    void window.mqx.readMessage(connectionId, queue, { msgId, correlId, token }, maxBytes).then((r) => {
       if (!current) return;
       if (!r.ok) setLoaded({ status: 'error', error: r.error });
       else setLoaded(r.value ? { status: 'done', body: r.value } : { status: 'gone' });
@@ -56,7 +56,7 @@ export function MessageDetails({ connectionId, queue, message, viewer, onViewer,
     return () => {
       current = false;
     };
-  }, [connectionId, queue, msgId, correlId, maxBytes]);
+  }, [connectionId, queue, msgId, correlId, token, maxBytes]);
 
   const body = loaded.status === 'done' ? loaded.body : undefined;
   const partial = body !== undefined && body.data.length < body.length;
@@ -81,7 +81,7 @@ export function MessageDetails({ connectionId, queue, message, viewer, onViewer,
           </button>
         </div>
       )}
-      {viewer === 'properties' && <PropertiesView connectionId={connectionId} queue={queue} msgId={msgId} correlId={correlId} displayCcsid={displayCcsid} />}
+      {viewer === 'properties' && <PropertiesView connectionId={connectionId} queue={queue} msgId={msgId} correlId={correlId} token={token} displayCcsid={displayCcsid} />}
       {viewer !== 'properties' && loaded.status === 'loading' && <p className="muted">Loading…</p>}
       {viewer !== 'properties' && loaded.status === 'gone' && <p className="muted">This message is no longer on the queue.</p>}
       {viewer !== 'properties' && loaded.status === 'error' && <ErrorText error={loaded.error} />}

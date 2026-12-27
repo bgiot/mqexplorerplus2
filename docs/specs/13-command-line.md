@@ -48,6 +48,7 @@ mqx queues list --qm QM1 --host mq.example --channel DEV.ADMIN.SVRCONN --user ad
 - **CLI-031 [N]** A message is found by its message ID; the first one on the queue counts. `--correl-id` tells messages with the same ID apart.
 - **CLI-032 [N]** `--limit` is a number of results. Without it the whole queue is read.
 - **CLI-033 [N]** `--from` and `--before` take a date, or a date and time, in local time unless they have a time zone.
+- **CLI-034 [N]** When the connection is lost while reading, a list or export goes on after the last message read. If that message is gone, it cannot, and the command ends with an error (code 5) instead of giving messages twice; an export then leaves no file.
 
 ## 5. Commands that change something
 
@@ -69,7 +70,7 @@ mqx queues list --qm QM1 --host mq.example --channel DEV.ADMIN.SVRCONN --user ad
 - **CLI-042 [N]** `messages copy`, `move` and `delete` need to know which messages: message IDs, search options (CLI-030), or `--all`. Nothing given is a wrong command. `dumps create` takes the whole queue by default, and also has the filters `--correl-id` and `--group-id` (DMP-033).
 - **CLI-043 [N]** The messages are looked up first, so those that arrive later are left alone. A message ID that is not on the queue ends the command before anything changes.
 - **CLI-044 [N]** For a choice of messages, a criterion must be met for certain. Unlike in a list (MSG-023), a message without text does not match `--text`, and one without a put time does not match `--from` or `--before`. How many were left out is told.
-- **CLI-045 [N]** MQ finds a message by its message ID and correlation ID, and takes the first one that has them. When a search finds messages that share their IDs with an earlier one that does not match, the command ends before anything changes, except `messages copy`, which can tell them apart.
+- **CLI-045 [N]** The messages found are the ones changed, also when others have the same message ID and correlation ID (MSG-012).
 - **CLI-046 [N]** Messages are moved and copied in groups of 100, each in one unit of work, and deleted in groups of 100. Ctrl+C stops between two groups. An error tells how many messages were done.
 - **CLI-047 [N]** Commands with several objects check all of them first: one that does not exist or that the change does not apply to ends the command before anything changes. Then each is changed in turn, and an error with one does not stop the others, except a lost connection. The result says for each what happened; the exit code is that of the first error.
 - **CLI-048 [N]** `queues empty` needs `--system` for queues whose name starts with `SYSTEM.` (EXP-027), also when an alias points to one.

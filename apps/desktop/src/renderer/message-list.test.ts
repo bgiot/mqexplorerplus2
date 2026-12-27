@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowseChunk, BrowseRequest, MessageSummary } from '@mqx/mq-core';
 import type { Result } from '../shared/types.ts';
-import { copyKeys, MessageList, type MessageSource } from './message-list.ts';
+import { MessageList, type MessageSource } from './message-list.ts';
 
 const id = (n: number) => String(n).padStart(48, '0');
+const token = (n: number) => String(n).padStart(32, '0');
 const message = (index: number): MessageSummary => ({
-  index, msgId: id(index), correlId: id(0), groupId: id(0), length: 1, format: 'MQSTR', priority: 0, ccsid: 819, encoding: 273, sequence: 1,
+  index, msgId: id(index), correlId: id(0), token: token(index), groupId: id(0), length: 1, format: 'MQSTR', priority: 0, ccsid: 819, encoding: 273, sequence: 1,
 });
 
 /** A queue of `size` messages, of which every second one matches when a text is searched. */
@@ -18,8 +19,10 @@ function fakeQueue(size: number) {
     gone: false,
     onNext: undefined as (() => void) | undefined,
     matched: [] as number[],
+    tokens: [] as (string | undefined)[],
     source: {
-      matchBodies: (_c: string, _q: string, keys: { msgId: string }[]) => {
+      matchBodies: (_c: string, _q: string, keys: { msgId: string; token?: string }[]) => {
+        fake.tokens.push(...keys.map((k) => k.token));
         // Answers for two messages at a time, as the worker may do; message 6 is gone.
         const answers = keys.slice(0, 2).map((k) => Number(k.msgId));
         fake.matched.push(...answers);
@@ -74,7 +77,7 @@ describe('MessageList', () => {
     await list.search({ text: 'x' }, 11);
     expect(list.getState().rows.map((r) => r.index)).toEqual([2, 4, 6, 8, 10]);
     await list.continue({ text: 'x' }, 2);
-    expect(requests[1]?.after?.index).toBe(11); // after the last message read, not the last match
+    expect(requests[1]?.after).toMatchObject({ index: 11, token: token(11) }); // after the last message read, not the last match
   });
 
   it('empties the list when browsing restarted from the top', async () => {
@@ -126,6 +129,7 @@ describe('MessageList', () => {
     await list.search({}, 8);
     await list.searchLoaded({ hex: { in: 'data', digits: 'ff' } });
     expect(list.getState().rows.map((r) => r.index)).toEqual([4, 8]);
+    expect(fake.tokens.slice(0, 2)).toEqual([token(1), token(2)]); // MSG-012
     fake.matched = [];
     await list.searchLoaded({ hex: { in: 'msgId', digits: '07' } });
     expect(list.getState().rows.map((r) => r.index)).toEqual([7]);
@@ -138,17 +142,5 @@ describe('MessageList', () => {
     await list.search({ priority: 0 }, 10);
     await list.refresh();
     expect(requests.map((r) => r.criteria)).toEqual([{ priority: 0 }, { priority: 0 }]);
-  });
-});
-
-describe('copyKeys (MSG-041)', () => {
-  it('tells messages with the same IDs apart, in queue order', () => {
-    const twin = (index: number) => ({ ...message(index), msgId: id(7) });
-    const all = [twin(3), message(2), twin(1), twin(4)]; // sorted another way in the list
-    expect(copyKeys([twin(4), message(2), twin(3)], all)).toEqual([
-      { msgId: id(2), correlId: id(0), nth: 0 },
-      { msgId: id(7), correlId: id(0), nth: 1 },
-      { msgId: id(7), correlId: id(0), nth: 2 },
-    ]);
   });
 });

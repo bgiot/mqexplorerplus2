@@ -103,5 +103,5 @@ sends no user ID, whatever the exit sets. The numbers CON-075 to CON-078 and CON
 
 - **CON-060 [P]** Every operation retries once after reconnecting when it fails with `MQRC_HCONN_ERROR` (2018) or `MQRC_CONNECTION_BROKEN` (2009). The second failure is reported to the user.
 - **CON-061 [P]** Closing a document disconnects its connection (`MQDISC`) and any extra job connection it opened, after asking for confirmation if a job is running.
-- **CON-062 [C]** Exiting the app, or closing its window, asks "You are exiting the application. Are you sure?" and disconnects everything. v2 asks only when something would be lost: an open connection or unsaved changes in the parser editor; it names them.
+- **CON-062 [C]** Exiting the app, or closing its window, asks "You are exiting the application. Are you sure?" and disconnects everything. The app ends only when that is done, so a running dump first undoes what is not certain (DMP-038). v2 asks only when something would be lost: an open connection or unsaved changes in the parser editor; it names them.
 - **CON-063 [N]** A disconnected document shows a banner with "Reconnect" instead of failing every action silently.

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { csvHeader, CsvExports, csvRow, decodeTextFile, isSurelyText, splitLines } from '@mqx/engine';
-import type { MessageSummary } from '@mqx/mq-core';
+import { keyOf, type MessageSummary } from '@mqx/mq-core';
 import { formatDefinition, readDefinition } from '@mqx/parser';
 import { MAX_MESSAGE_BYTES, MAX_PARSER_CHARS } from '../shared/schemas.ts';
 import type { DumpFile, DumpRequest, ExportProgress, ParserFile, PutFile, PutFileRequest, Result, TextFile } from '../shared/types.ts';
@@ -194,7 +194,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     let gone = 0;
     while (done < messages.length) {
       // The worker answers with as many bodies as fit in one answer.
-      const keys = messages.slice(done).map(({ msgId, correlId }) => ({ msgId, correlId }));
+      const keys = messages.slice(done).map(keyOf);
       const read = await connections.ask(connectionId, { type: 'readBodies', queue, keys });
       if (!read.ok) return read;
       try {
@@ -242,12 +242,12 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     return path === undefined ? Promise.resolve(fail('Choose the file first')) : connections.ask(connectionId, { type: 'putFile', path, request });
   }
 
-  /** The page that chose the files is gone. */
-  function forget(): void {
+  /** The page that chose the files is gone. Done when no part of an unfinished export is left. */
+  async function forget(): Promise<void> {
     putFiles.clear();
     dumpFiles.clear();
     exportedFiles.clear();
-    void csvExports.abandonAll();
+    await csvExports.abandonAll();
   }
 
   return {

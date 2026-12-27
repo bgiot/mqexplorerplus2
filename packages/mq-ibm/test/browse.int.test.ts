@@ -1,5 +1,5 @@
 /** Browsing against the developer container. Test messages expire after a minute, so nothing needs cleaning up. */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BrowseChunk, BrowseRequest, MessageSummary } from '@mqx/mq-core';
 import { IbmQueueManagerConnection } from '../src/index.ts';
@@ -13,13 +13,13 @@ describe.runIf(host)('browsing', () => {
   let qm: IbmQueueManagerConnection;
   let raw: HConn;
 
-  function send(body: Buffer, set: Partial<mq.MQMD> = {}): Buffer {
+  function send(body: Buffer, set: Partial<mq.MQMD> = {}, newId = true): Buffer {
     const od = new mq.MQOD();
     od.ObjectName = queue;
     const hObj = open(raw, od, MQC.MQOO_OUTPUT);
     const md = Object.assign(new mq.MQMD(), { Format: MQC.MQFMT_STRING, CodedCharSetId: 1208, Priority: 4, Expiry: 600 }, set);
     const pmo = new mq.MQPMO();
-    pmo.Options = MQC.MQPMO_NEW_MSG_ID | MQC.MQPMO_NO_SYNCPOINT;
+    pmo.Options = MQC.MQPMO_NO_SYNCPOINT | (newId ? MQC.MQPMO_NEW_MSG_ID : 0);
     put(hObj, md, pmo, body);
     close(hObj);
     return Buffer.from(md.MsgId);
@@ -139,6 +139,28 @@ describe.runIf(host)('browsing', () => {
     expect(again.chunks[0]?.restarted).toBe(true);
     expect(again.messages[0]?.index).toBe(1);
     expect(await qm.readMessage(queue, second ?? { msgId: '', correlId: '' }, 100)).toBeNull();
+  });
+
+  it('continues after the last one read of messages with the same IDs, also after a reconnect (MSG-022)', async () => {
+    const MsgId = randomBytes(24);
+    const texts = ['1', '2', '3', '4'].map((n) => `twin ${n} ${marker}`);
+    for (const text of texts) send(Buffer.from(text), { MsgId }, false);
+    const all = (await browseAll({ queue, criteria: {} })).messages;
+    const twins = all.filter((m) => m.msgId === MsgId.toString('hex'));
+    expect(twins.map((m) => m.preview)).toEqual(texts);
+    for (const after of twins) {
+      const rest = await browseAll({ queue, criteria: {}, after });
+      expect(rest.messages).toEqual(all.slice(after.index));
+      expect(rest.chunks[0]?.restarted).toBe(false);
+    }
+
+    const id = await qm.startBrowse({ queue, criteria: {} });
+    const found = (await qm.browseNext(id, (twins[1]?.index ?? 0))).messages;
+    disconnect((qm as unknown as { session: { hConn: HConn } }).session.hConn);
+    const after = await qm.browseNext(id, 1000);
+    expect(after.restarted).toBe(false);
+    expect([...found, ...after.messages]).toEqual(all);
+    await qm.stopBrowse(id);
   });
 
   it('reports a queue that cannot be browsed', async () => {

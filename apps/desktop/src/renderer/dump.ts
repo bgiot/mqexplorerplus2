@@ -31,7 +31,7 @@ const sentences = (...parts: (string | undefined)[]): string => parts.filter((p)
 /** What to tell after an unload (DMP-035, DMP-036). `removed`: the messages in the file are no longer on the queue. */
 export function unloadEnd(file: string, removed: boolean, end: DumpProgress & { stopped: boolean }): TaskEnd {
   const unconverted = end.unconverted > 0 ? `${count(end.unconverted)} could not be converted and were written as they are.` : undefined;
-  if (!end.stopped && !end.error) return { result: sentences(`File '${file}' generated. It contains ${count(end.messages)}.`, unconverted) };
+  if (!end.stopped && !end.error) return { result: sentences(`File '${file}' generated. It contains ${count(end.messages)}.`, end.warning, unconverted) };
   const kept = removed && end.messages > 0 ? `Stopped: ${count(end.messages)} were moved to the file '${file}'. The others are still on the queue.` : 'Stopped: no file was generated.';
   return { error: end.error, notice: sentences(kept, end.warning, unconverted) };
 }

@@ -4,7 +4,15 @@ import type { MessageBody, MessageSummary } from '@mqx/mq-core';
 /** Lets spreadsheet programs recognise UTF-8. */
 const BOM = '\ufeff';
 
-const line = (values: (string | number)[]): string => `${values.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(',')}\r\n`;
+/**
+ * Spreadsheet programs run a text that starts like this as a formula, and anyone who can put a message chooses its text.
+ * An apostrophe makes it plain text (MSG-048). Numbers are harmless.
+ */
+const FORMULA = /^[=+\-@\t\r\n]/u;
+const NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/u;
+const harmless = (text: string): string => (FORMULA.test(text) && !NUMBER.test(text) ? `'${text}` : text);
+
+const line = (values: (string | number)[]): string => `${values.map((v) => `"${(typeof v === 'string' ? harmless(v) : String(v)).replaceAll('"', '""')}"`).join(',')}\r\n`;
 
 const pad = (n: number, length = 2): string => String(n).padStart(length, '0');
 

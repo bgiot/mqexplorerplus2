@@ -134,27 +134,30 @@ export function workerEnvironment(
   base: Readonly<Record<string, string | undefined>>,
   dataFolder?: string,
 ): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v;
+  const env = new Map(Object.entries(base).flatMap(([k, v]) => (v === undefined ? [] : [[k, v] as const])));
+  /** Windows does not look at capitals, and `Path` is the usual name there. Of two names, a program would get only one. */
+  const set = (name: string, change: (current: string | undefined) => string): void => {
+    const names = platform === 'win32' ? [...env.keys()].filter((k) => k.toUpperCase() === name) : [name];
+    const current = names.map((k) => env.get(k)).find((v) => v);
+    for (const k of names) env.delete(k);
+    env.set(name, change(current));
+  };
 
   // ibmmq first tries its own node_modules/ibmmq/redist folder; we never install one (MQIJS_NOREDIST),
   // and this makes it search the system library path, which we point at the chosen client.
-  env['MQIJS_PREFER_INSTALLED_LIBRARY'] = '1';
-  if (location.source === 'installed') env['MQ_INSTALLATION_PATH'] = location.root;
+  set('MQIJS_PREFER_INSTALLED_LIBRARY', () => '1');
+  if (location.source === 'installed') set('MQ_INSTALLATION_PATH', () => location.root);
   // ibmmq reads and writes the texts of MQ structures as UTF-8. By default the client uses the character set
   // of the computer, and a value set for another program would damage them just the same.
-  env['MQCCSID'] = '1208';
+  set('MQCCSID', () => '1208');
   // Elsewhere MQ_OVERRIDE_DATA_PATH is not enough: with a path of more than 16 characters the client also needs ~/.mqm.
-  if (dataFolder !== undefined) env[platform === 'win32' ? 'MQ_OVERRIDE_DATA_PATH' : 'HOME'] = dataFolder;
+  if (dataFolder !== undefined) set(platform === 'win32' ? 'MQ_OVERRIDE_DATA_PATH' : 'HOME', () => dataFolder);
 
-  const prepend = (name: string, separator: string): void => {
-    const current = env[name];
-    env[name] = current ? `${location.libDir}${separator}${current}` : location.libDir;
-  };
+  const prepend = (name: string, separator: string): void => set(name, (current) => (current ? `${location.libDir}${separator}${current}` : location.libDir));
   if (platform === 'win32') prepend('PATH', ';');
   else if (platform === 'darwin') prepend('DYLD_LIBRARY_PATH', ':');
   else prepend('LD_LIBRARY_PATH', ':');
-  return env;
+  return Object.fromEntries(env);
 }
 
 /** Folder name of the bundled client for a platform, or undefined where none is shipped (ARC-041, ARC-044). */

@@ -103,6 +103,7 @@ export class ObjectJob {
       this.set({ running: { title, done, total: items.length } });
       const answer = await step(items.slice(done, done + CHUNK_SIZE));
       if (!answer.ok) {
+        handled += Number(answer.error.details['Deleted'] ?? 0); // deleted one by one, so part of this chunk may be gone
         this.set({ errors: [{ name, error: answer.error }], notice: summary(handled) });
         complete = false;
         break;

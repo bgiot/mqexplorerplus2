@@ -28,12 +28,13 @@ A **message list document** shows messages of one queue. It is opened from the q
 
 - **MSG-010 [P]** Columns are sortable. Selection: All, None, Invert, just before Delete, Forward and Export.
 - **MSG-011 [N]** **Columns…** chooses the columns of all message lists; the choice is kept in the settings. Next to those above, which show by default, there are Message type, Persistent, Expiry (seconds left), Backout count, Reply-to queue, Reply-to queue manager, User ID, Put application, Put application type, Feedback and Report, the last three with the names of the MQ constants. `#` always shows. *Default* selects the columns above again. A list sorted by a column that is hidden goes back to queue order.
+- **MSG-012 [C]** Several messages can have the same message ID and correlation ID. So each action on a message of a list finds it by these IDs and by the message token that the queue manager gave it: showing it, its properties, searching the loaded messages, Continue, export, delete, forward and unload. A token ends when the queue manager restarts: a message that was listed before then counts as no longer on the queue, until the list is refreshed. v1 takes the first message with the ID.
 
 ## 3. Browse and search
 
 - **MSG-020 [P]** "Browse limit" field, default from settings (500); it is joined to the two buttons it counts for, with a tooltip instead of a label. Browsing opens the queue with `MQOO_BROWSE` and reads with `MQGMO_BROWSE_FIRST` then `MQGMO_BROWSE_NEXT` (no destructive get), stopping at the limit, at the end of the queue (`MQRC_NO_MSG_AVAILABLE`), or on cancel.
 - **MSG-021 [P]** **Search queue from top (F5)**: clears the grid and browses from the first message. When search criteria are set, only matching messages are shown, but the limit counts *every browsed message*, matched or not.
-- **MSG-022 [P]** **Continue search from last found**: positions the browse cursor on the last message in the grid (browse with `MQMO_MATCH_MSG_ID` on its MsgId), then continues with `BROWSE_NEXT`, appending to the grid. v2 continues after the last message *read*, matching or not, and matches on MsgId and CorrelId **[C]**. If that message no longer exists, browsing restarts from the top and the grid is emptied first.
+- **MSG-022 [P]** **Continue search from last found**: positions the browse cursor on the last message in the grid (browse with `MQMO_MATCH_MSG_ID` on its MsgId), then continues with `BROWSE_NEXT`, appending to the grid. v2 continues after the last message *read*, matching or not, and finds it by its IDs and token (MSG-012) **[C]**. If that message no longer exists, browsing restarts from the top and the grid is emptied first.
 - **MSG-023 [P]** **Search in cache (last resultset)**: applies the criteria to the messages already loaded, without reading the queue. The first in-cache search keeps a copy of the full result set; later in-cache searches filter that copy; a new browse discards it. The UI shows that results come from the cache, with "Show all loaded" to go back. v2 keeps summaries only (ARC-033), so for a text criterion the worker reads just the loaded messages again; one that is no longer on the queue is judged by its preview **[C]**.
 - **MSG-024 [P]** Search criteria (AND):
   - **Text**: regular expression, case-insensitive, matched against the message text. Messages without text (non-`MQSTR` format) are **not** excluded by the text criterion. [P — keep, but the UI must state it]
@@ -73,13 +74,14 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 | Unload… / Load… | Queue | Dump (spec 06) **[P]** |
 
 - **MSG-040 [P]** Forward to a queue on another queue manager: v1 supports committing both connections (not atomic across queue managers). The v1 screens never offered it, and v2 does not either: only queues of the same queue manager can be chosen, which includes remote queue definitions.
-- **MSG-041 [N]** The Forward dialog has the choice **Move** (default) or **Copy**. A copy reads the messages with browse, so the originals stay and no authority to get them is needed; the rest is as for a move: groups of 100 per unit of work, the same IDs and properties, the same queue is not allowed. Messages with the same message ID and correlation ID are each copied; they are told apart by their order in the list, so this needs a list that is not filtered. The document tells how many were copied, also when all went well, because the list does not change.
+- **MSG-041 [N]** The Forward dialog has the choice **Move** (default) or **Copy**. A copy reads the messages with browse, so the originals stay and no authority to get them is needed; the rest is as for a move: groups of 100 per unit of work, the same IDs and properties, the same queue is not allowed. The document tells how many were copied, also when all went well, because the list does not change.
 
 ### 5.1 CSV export
 
 - **MSG-045 [P]** Dialog: destination file (`.csv`), "include hex data". Exports the selected messages, or all shown if none is selected; the dialog says which and how many. The file is written under a temporary name and put in place when complete, so a cancelled export never damages an existing file **[C]**. Messages no longer on the queue are left out and counted.
 - **MSG-046 [P]** Format: UTF-8 with BOM, comma separated, every value in double quotes, quotes doubled, lines ending in CR LF. Header row, quoted as well: `PutTimestamp,Format,Priority,Length,Data` plus `CCSID,Encoding,Hex` when hex is included. `PutTimestamp` format `yyyy-MM-dd-HH.mm.ss.ffffff` (local time). `Data` is the message text (empty for non-text). `Hex` is the full body in upper-case hex.
 - **MSG-047 [P]** On success: message "File '<name>' generated."
+- **MSG-048 [C]** Spreadsheet programs run a text that starts with `=`, `+`, `-`, `@`, a tab or a line break as a formula. Such a text gets an apostrophe before it, unless it is a number such as `-12.50`. `Hex` always has the bytes of the message.
 
 ## 6. Character sets
 

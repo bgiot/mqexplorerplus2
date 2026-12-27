@@ -1,7 +1,7 @@
 /** Putting, deleting and forwarding messages (spec 05 §5, §7), and reading many bodies for the export. */
 import { encode } from '@mqx/codepages';
-import { MQFMT_STRING, type CopyKey, type MessageBody, type MessageKey, type Persistence, type PutRequest, type PutType } from '@mqx/mq-core';
-import { openForBrowse, readBody } from './browse.ts';
+import { MQFMT_STRING, type MessageBody, type MessageKey, type Persistence, type PutRequest, type PutType } from '@mqx/mq-core';
+import { matchKey, openForBrowse, readBody } from './browse.ts';
 import { back, close, commit, get, getGrowing, isIbmMqError, MQC, mq, open, put, type HConn, type HObj } from './mqi.ts';
 import { HEADER_CCSID, propertiesHeader } from './rfh2.ts';
 
@@ -26,13 +26,6 @@ function withQueue<T>(hObj: HObj, op: (hObj: HObj) => T): T {
   }
   close(hObj);
   return result;
-}
-
-function matching(key: MessageKey): mq.MQMD {
-  const md = new mq.MQMD();
-  md.MsgId = Buffer.from(key.msgId, 'hex');
-  md.CorrelId = Buffer.from(key.correlId, 'hex');
-  return md;
 }
 
 export const isGone = (e: unknown): boolean => isIbmMqError(e) && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE;
@@ -83,54 +76,52 @@ export function putMessages(hConn: HConn, request: PutRequest, bodies: readonly 
   });
 }
 
-/** Number of messages removed. Those already gone are skipped. */
-export function deleteMessages(hConn: HConn, queue: string, keys: readonly MessageKey[]): number {
-  return withQueue(openQueue(hConn, queue, MQC.MQOO_INPUT_SHARED), (hObj) => {
-    let count = 0;
+/** Those already gone are skipped. `onDelete` runs after each message: it is gone for good, also when a later one fails. */
+export function deleteMessages(hConn: HConn, queue: string, keys: readonly MessageKey[], onDelete: () => void): void {
+  withQueue(openQueue(hConn, queue, MQC.MQOO_INPUT_SHARED), (hObj) => {
     for (const key of keys) {
       const gmo = new mq.MQGMO();
       // The body is not needed: accepting a truncated message removes it without transferring it.
       gmo.Options = MQC.MQGMO_NO_WAIT | MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_ACCEPT_TRUNCATED_MSG | MQC.MQGMO_NO_PROPERTIES;
-      gmo.MatchOptions = MQC.MQMO_MATCH_MSG_ID | MQC.MQMO_MATCH_CORREL_ID;
+      const md = new mq.MQMD();
+      matchKey(md, gmo, key);
       try {
-        get(hObj, matching(key), gmo, Buffer.alloc(0));
-        count++;
+        get(hObj, md, gmo, Buffer.alloc(0));
       } catch (e) {
         if (!isGone(e)) throw e;
+        continue;
       }
+      onDelete();
     }
-    return count;
   });
 }
 
 const FORWARD_BYTES = 64 * 1024;
 
 /** Reads a message to forward: takes it from the queue in the unit of work, or browses it for a copy. */
-function readToForward(source: HObj, key: CopyKey, copy: boolean): ReturnType<typeof getGrowing> {
-  const read = (how: number) =>
-    getGrowing(
-      source,
-      () => matching(key),
-      () => {
-        const gmo = new mq.MQGMO();
-        // Properties travel in an MQRFH2 header, which the queue manager turns back into properties.
-        gmo.Options = MQC.MQGMO_NO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_PROPERTIES_FORCE_MQRFH2 | how;
-        gmo.MatchOptions = MQC.MQMO_MATCH_MSG_ID | MQC.MQMO_MATCH_CORREL_ID;
-        return gmo;
-      },
-      FORWARD_BYTES,
-    );
-  if (!copy) return read(MQC.MQGMO_SYNCPOINT);
-  let message = read(MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_BROWSE_FIRST);
-  for (let i = 0; i < (key.nth ?? 0); i++) message = read(MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_BROWSE_NEXT);
-  return message;
+function readToForward(source: HObj, key: MessageKey, copy: boolean): ReturnType<typeof getGrowing> {
+  const request = () => {
+    const md = new mq.MQMD();
+    const gmo = new mq.MQGMO();
+    // Properties travel in an MQRFH2 header, which the queue manager turns back into properties.
+    gmo.Options = MQC.MQGMO_NO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_PROPERTIES_FORCE_MQRFH2;
+    gmo.Options |= copy ? MQC.MQGMO_NO_SYNCPOINT | MQC.MQGMO_BROWSE_FIRST : MQC.MQGMO_SYNCPOINT;
+    matchKey(md, gmo, key);
+    return { md, gmo };
+  };
+  return getGrowing(
+    source,
+    () => request().md,
+    () => request().gmo,
+    FORWARD_BYTES,
+  );
 }
 
 /**
  * Moves or copies messages to another queue in one unit of work: all of them, or none. Returns how many; those
  * already gone are skipped. `onStep` tells how far it got: a commit cut off by a lost connection may have worked.
  */
-export function forwardMessages(hConn: HConn, queue: string, keys: readonly CopyKey[], destination: string, copy: boolean, onStep: (step: 'started' | 'committing') => void): number {
+export function forwardMessages(hConn: HConn, queue: string, keys: readonly MessageKey[], destination: string, copy: boolean, onStep: (step: 'started' | 'committing') => void): number {
   return withQueue(openQueue(hConn, queue, copy ? MQC.MQOO_BROWSE : MQC.MQOO_INPUT_SHARED), (source) =>
     withQueue(openQueue(hConn, destination, MQC.MQOO_OUTPUT), (target) => {
       onStep('started');

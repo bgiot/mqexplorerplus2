@@ -25,7 +25,6 @@ import {
   type MessageProperties,
   type MqError,
   type ObjectNameFilter,
-  type CopyKey,
   type PutRequest,
   type QueueChange,
   type QueueManagerConnection,
@@ -469,11 +468,19 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     return count;
   }
 
-  deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number> {
-    return this.run('Cannot delete the messages', { Queue: queue }, (s) => deleteMessages(s.hConn, queue, keys));
+  async deleteMessages(queue: string, keys: readonly MessageKey[]): Promise<number> {
+    // Counted here: after a reconnect the messages deleted before are gone, and must not be forgotten.
+    let count = 0;
+    try {
+      await this.run('Cannot delete the messages', { Queue: queue }, (s) => deleteMessages(s.hConn, queue, keys, () => count++));
+    } catch (e) {
+      if (e instanceof MqOperationError) e.error.details['Deleted'] = String(count);
+      throw e;
+    }
+    return count;
   }
 
-  async forwardMessages(queue: string, keys: readonly CopyKey[], destination: string, copy = false): Promise<number> {
+  async forwardMessages(queue: string, keys: readonly MessageKey[], destination: string, copy = false): Promise<number> {
     let step: 'opening' | 'started' | 'committing' = 'opening';
     try {
       return await this.run(

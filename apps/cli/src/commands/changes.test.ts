@@ -1,5 +1,8 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { ChannelRow, MessageSummary, QueueManagerConnection, QueueRow } from '@mqx/mq-core';
+import type { ChannelRow, MessageKey, MessageSummary, QueueManagerConnection, QueueRow } from '@mqx/mq-core';
 import { readCommandLine } from '../command-line.ts';
 import { CommandError, EXIT, failure, toCommandError } from '../errors.ts';
 import { readOptions, type Environment } from '../options.ts';
@@ -11,12 +14,17 @@ const id = (n: number): string => n.toString(16).padStart(2, '0').repeat(24);
 interface Message {
   id: string;
   text?: string;
+  token?: string;
 }
 
 /** A queue manager with queues of messages, that keeps a list of the changes. */
 class FakeManager {
   readonly calls: string[] = [];
   readonly info = { name: 'QM1', channel: 'OWN' };
+  /** Deletes this many messages, then the queue refuses. */
+  deletes = Infinity;
+  /** The connection breaks after this many messages, and the last one read is gone: browsing starts again. */
+  breaksAt = 0;
   private readonly browses = new Map<number, { queue: string; text: RegExp | undefined; hex: string | undefined; at: number }>();
   constructor(
     readonly queues: Record<string, Message[]>,
@@ -31,24 +39,30 @@ class FakeManager {
     const b = this.browses.get(browse);
     if (!b) throw new Error('No browse');
     const all = this.queues[b.queue] ?? [];
-    const part = all.slice(b.at, b.at + max).map((m, i) => ({ index: b.at + i + 1, msgId: m.id, correlId: id(0), ...(m.text === undefined ? {} : { preview: m.text }) }) as MessageSummary);
+    const restarted = this.breaksAt > 0 && b.at >= this.breaksAt;
+    if (restarted) [b.at, this.breaksAt] = [0, 0];
+    const part = all.slice(b.at, b.at + max).map((m, i) => ({ index: b.at + i + 1, msgId: m.id, correlId: id(0), ...(m.token === undefined ? {} : { token: m.token }), ...(m.text === undefined ? {} : { preview: m.text }) }) as MessageSummary);
     b.at += part.length;
     const messages = part.filter((m) => (!b.text || m.preview === undefined || b.text.test(m.preview)) && (!b.hex || m.msgId.includes(b.hex)));
-    return Promise.resolve({ messages, browsed: part.length, end: b.at >= all.length, restarted: false });
+    return Promise.resolve({ messages, browsed: part.length, end: b.at >= all.length, restarted });
   };
   stopBrowse = () => Promise.resolve();
-  private take(queue: string, wanted: string): Message[] {
+  readBodies: QueueManagerConnection['readBodies'] = (_queue, keys) => Promise.resolve(keys.map(() => ({ data: new Uint8Array(), length: 0, text: 'x' })));
+  private take(queue: string, wanted: MessageKey): Message[] {
     const all = this.queues[queue] ?? [];
-    const at = all.findIndex((m) => m.id === wanted);
+    const at = all.findIndex((m) => m.id === wanted.msgId && m.token === wanted.token);
     return at === -1 ? [] : all.splice(at, 1);
   }
   deleteMessages: QueueManagerConnection['deleteMessages'] = (queue, keys) => {
     this.calls.push(`delete ${keys.length}`);
-    return Promise.resolve(keys.flatMap((k) => this.take(queue, k.msgId)).length);
+    const done = keys.slice(0, this.deletes).flatMap((k) => this.take(queue, k)).length;
+    this.deletes -= done;
+    if (done < keys.length && this.deletes === 0) return Promise.reject(Object.assign(new Error(), { error: { message: 'Cannot delete', reasonCode: 2016, details: { Deleted: String(done) } } }));
+    return Promise.resolve(done);
   };
   forwardMessages: QueueManagerConnection['forwardMessages'] = (queue, keys, destination, copy) => {
-    this.calls.push(`${copy ? 'copy' : 'move'} ${keys.map((k) => k.nth).join()}`);
-    const found = copy ? keys.flatMap((k) => (this.queues[queue] ?? []).filter((m) => m.id === k.msgId).slice(k.nth, (k.nth ?? 0) + 1)) : keys.flatMap((k) => this.take(queue, k.msgId));
+    this.calls.push(`${copy ? 'copy' : 'move'} ${keys.length}`);
+    const found = copy ? keys.flatMap((k) => (this.queues[queue] ?? []).filter((m) => m.id === k.msgId && m.token === k.token)) : keys.flatMap((k) => this.take(queue, k));
     (this.queues[destination] ??= []).push(...found);
     return Promise.resolve(found.length);
   };
@@ -144,20 +158,25 @@ describe('messages delete, move and copy (CLI-040 to CLI-046)', () => {
     expect(await run(new FakeManager({ Q: [] }), ['messages', 'delete', 'Q', '--all'], { answer: false })).toMatchObject({ code: 0, asked: [], out: '0 message(s) deleted\n' });
   });
 
-  it('refuses to guess between messages with the same IDs, except for a copy', async () => {
-    const same = () => new FakeManager({ Q: [{ id: id(1), text: 'keep' }, { id: id(1), text: 'order' }, { id: id(1), text: 'keep' }] });
-    for (const command of [['delete', 'Q'], ['move', 'Q', 'D']]) {
+  it('takes the messages it found, also when others have the same IDs (CLI-045)', async () => {
+    const same = () => new FakeManager({ Q: ['keep 1', 'order', 'keep 2'].map((text, i) => ({ id: id(1), token: `t${i}`, text })) });
+    for (const [command, stays] of [
+      [['delete', 'Q', '--yes'], ['keep 1', 'keep 2']],
+      [['move', 'Q', 'D', '--yes'], ['keep 1', 'keep 2']],
+      [['copy', 'Q', 'D'], ['keep 1', 'order', 'keep 2']],
+    ] as const) {
       const qm = same();
-      expect(await run(qm, ['messages', ...command, '--text', 'order', '--yes'])).toMatchObject({ code: 1, err: expect.stringContaining('cannot tell them apart') as string });
-      expect(qm.calls).toEqual([]);
+      expect(await run(qm, ['messages', ...command, '--text', 'order'])).toMatchObject({ code: 0 });
+      expect([left(qm), left(qm, 'D')]).toEqual([stays, command[0] === 'delete' ? [] : ['order']]);
     }
-    const qm = same();
-    expect(await run(qm, ['messages', 'copy', 'Q', 'D', '--text', 'order'])).toMatchObject({ code: 0 });
-    expect(left(qm, 'D')).toEqual(['order']);
-    // The first ones are the ones MQ takes.
-    const first = same();
-    expect(await run(first, ['messages', 'delete', 'Q', '--limit', '1', '--yes'])).toMatchObject({ code: 0 });
-    expect(left(first)).toEqual(['order', 'keep']);
+  });
+
+  it('counts the messages deleted before an error in the middle of a group', async () => {
+    const qm = new FakeManager({ Q: Array.from({ length: 250 }, (_, i) => ({ id: i.toString(16).padStart(48, '0'), text: 'x' })) });
+    qm.deletes = 160;
+    const { code, err } = await run(qm, ['messages', 'delete', 'Q', '--all', '--yes', '--json']);
+    expect([code, left(qm).length]).toEqual([1, 90]);
+    expect(JSON.parse(err)).toMatchObject({ error: { reasonCode: 2016, details: { Deleted: '160' } } });
   });
 
   it('works in groups of 100, and tells how many were done when it is stopped', async () => {
@@ -167,6 +186,36 @@ describe('messages delete, move and copy (CLI-040 to CLI-046)', () => {
     expect(qm.calls).toEqual(['delete 100', 'delete 100']);
     expect(stopped.code).toBe(130);
     expect(JSON.parse(stopped.err)).toEqual({ error: { message: 'Stopped', details: { Deleted: '200' } } });
+  });
+});
+
+describe('a connection lost while browsing (CLI-034)', () => {
+  const many = () => {
+    const qm = new FakeManager({ Q: Array.from({ length: 250 }, (_, i) => ({ id: i.toString(16).padStart(48, '0'), text: i < 100 ? 'first' : 'later' })) });
+    qm.breaksAt = 100;
+    return qm;
+  };
+
+  it('ends with an error instead of giving messages twice', async () => {
+    const { code, out, err } = await run(many(), ['messages', 'list', 'Q', '--json']);
+    expect(code).toBe(5);
+    expect(err).toContain('The result is not complete');
+    expect(out.match(/"msgId"/gu)).toHaveLength(100);
+  });
+
+  it('leaves no export file', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'mqx-export-'));
+    try {
+      expect(await run(many(), ['messages', 'export', 'Q', join(folder, 'q.csv')])).toMatchObject({ code: 5, out: '' });
+      expect(readdirSync(folder)).toEqual([]);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  it('goes on when no message was given yet', async () => {
+    const { code, out } = await run(many(), ['messages', 'list', 'Q', '--text', 'later', '--json']);
+    expect([code, (JSON.parse(out) as unknown[]).length]).toEqual([0, 150]);
   });
 });
 

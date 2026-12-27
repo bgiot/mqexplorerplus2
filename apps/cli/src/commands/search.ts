@@ -1,5 +1,5 @@
 /** Finding messages (MSG-020, MSG-024), and choosing those to change (CLI-042 to CLI-045). */
-import { compileTextCriterion, readHexCriterion, readId, type HexCriterion, type MessageCriteria, type MessageKey, type MessageSummary } from '@mqx/mq-core';
+import { compileTextCriterion, keyOf, readHexCriterion, readId, type HexCriterion, type MessageCriteria, type MessageKey, type MessageSummary } from '@mqx/mq-core';
 import { EXIT, failure, UsageError } from '../errors.ts';
 import type { Exclusive, Options, Values } from '../options.ts';
 import type { Context } from './command.ts';
@@ -54,6 +54,7 @@ export const readLimit = (values: Values): number => values.number('limit', 1, N
 
 /** The messages that match, in the order of the queue. */
 export async function* search({ qm, pause }: Context, queue: string, criteria: MessageCriteria, limit: number): AsyncIterable<MessageSummary[]> {
+  let given = 0;
   const id = await qm.startBrowse({ queue, criteria });
   let left = limit;
   let ended = false;
@@ -62,7 +63,9 @@ export async function* search({ qm, pause }: Context, queue: string, criteria: M
       await pause();
       const chunk = await qm.browseNext(id, CHUNK);
       ended = chunk.end;
+      if (chunk.restarted && given > 0) throw failure('The connection was lost, and the last message read is no longer there to go on after it. The result is not complete', EXIT.noConnection);
       const messages = chunk.messages.slice(0, left);
+      given += messages.length;
       left -= messages.length;
       yield messages;
     }
@@ -116,11 +119,7 @@ export function readSelection(values: Values, ids: readonly string[]): Selection
 export interface Chosen extends MessageKey {
   /** Place on the queue, from 1. */
   index: number;
-  /** Which of the messages with the same IDs, from 0. */
-  nth: number;
 }
-
-const idsOf = (m: MessageKey): string => `${m.msgId}/${m.correlId}`;
 
 /** Every message of the queue. A place on the queue means nothing any more when the browse had to start again. */
 async function* browseAll({ qm, pause }: Context, queue: string, criteria: MessageCriteria): AsyncIterable<MessageSummary> {
@@ -139,20 +138,10 @@ async function* browseAll({ qm, pause }: Context, queue: string, criteria: Messa
   }
 }
 
-const SAME_IDS = 'have the same message ID and correlation ID as others that do not match, so MQ cannot tell them apart. Nothing was changed';
-
-/**
- * The messages to change, in the order of the queue. `apart`: the change can tell messages with the same IDs apart by
- * `nth`; otherwise it takes the first ones, which must then be the chosen ones (CLI-045).
- */
-export async function choose(context: Context, queue: string, selection: Selection, apart: boolean): Promise<{ messages: Chosen[]; leftOut: number }> {
-  const seen = new Map<string, number>();
+/** The messages to change, in the order of the queue. */
+export async function choose(context: Context, queue: string, selection: Selection): Promise<{ messages: Chosen[]; leftOut: number }> {
   const messages: Chosen[] = [];
-  const add = (m: MessageSummary): void => {
-    const nth = seen.get(idsOf(m)) ?? 0;
-    seen.set(idsOf(m), nth + 1);
-    messages.push({ index: m.index, msgId: m.msgId, correlId: m.correlId, nth });
-  };
+  const add = (m: MessageSummary): void => void messages.push({ index: m.index, ...keyOf(m) });
 
   if (selection.kind === 'all') {
     for await (const m of browseAll(context, queue, {})) add(m);
@@ -184,24 +173,5 @@ export async function choose(context: Context, queue: string, selection: Selecti
     add(m);
     if (messages.length >= limit) break;
   }
-  if (messages.length > 0 && Object.values(criteria).some((c) => c !== undefined)) await countOthers(context, queue, messages, apart);
   return { messages, leftOut };
-}
-
-/** Finds out about messages that do not match but have the same IDs, and corrects `nth` for them. */
-async function countOthers(context: Context, queue: string, messages: readonly Chosen[], apart: boolean): Promise<void> {
-  const places = new Map<string, number[]>(messages.map((m) => [idsOf(m), []]));
-  for await (const m of browseAll(context, queue, {})) places.get(idsOf(m))?.push(m.index);
-  const chosen = new Map<string, number>();
-  let unclear = 0;
-  for (const m of messages) {
-    const all = places.get(idsOf(m)) ?? [];
-    if (all.length < 2) continue; // the only one, or gone meanwhile
-    const before = chosen.get(idsOf(m)) ?? 0;
-    chosen.set(idsOf(m), before + 1);
-    m.nth = all.indexOf(m.index);
-    // -1: other messages left the queue meanwhile, so the places moved.
-    if (m.nth === -1 || (!apart && m.nth !== before)) unclear++;
-  }
-  if (unclear > 0) throw failure(`${unclear} of the messages ${SAME_IDS}`);
 }

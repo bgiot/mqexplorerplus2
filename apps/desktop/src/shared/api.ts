@@ -6,7 +6,6 @@ import type {
   BrowseChunk,
   BrowseRequest,
   ConnectRequest,
-  CopyKey,
   DumpFile,
   DumpProgress,
   DumpRequest,
@@ -64,7 +63,7 @@ export interface MqxApi {
   putFile(connectionId: string, fileId: string, request: PutFileRequest): Promise<Result<number>>;
   deleteMessages(connectionId: string, queue: string, keys: MessageKey[]): Promise<Result<number>>;
   /** Moves or copies the messages of this call in one unit of work: all of them, or none. */
-  forwardMessages(connectionId: string, queue: string, keys: CopyKey[], destination: string, copy: boolean): Promise<Result<number>>;
+  forwardMessages(connectionId: string, queue: string, keys: MessageKey[], destination: string, copy: boolean): Promise<Result<number>>;
 
   // One object per call, so the page can show progress, collect errors and stop (EXP-005).
   changeQueue(connectionId: string, name: string, change: QueueChange): Promise<Result<null>>;

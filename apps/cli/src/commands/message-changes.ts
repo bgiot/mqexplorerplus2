@@ -148,7 +148,7 @@ const put: Command = {
         else {
           for (let at = 0; at < content.texts.length; at += CHUNK) {
             await context.pause();
-            add(await putSome(context, { ...options, queue, texts: content.texts.slice(at, at + CHUNK) }, add));
+            add(await doSome('Put', context.qm.putMessages({ ...options, queue, texts: content.texts.slice(at, at + CHUNK) }), add));
           }
         }
       });
@@ -157,13 +157,13 @@ const put: Command = {
   },
 };
 
-/** An error of the queue manager says how many of this group are on the queue already. */
-async function putSome({ qm }: Context, request: Parameters<Context['qm']['putMessages']>[0], add: (n: number) => void): Promise<number> {
+/** Messages that are put or deleted one by one: an error of the queue manager says how many of this group were done. */
+async function doSome(label: 'Put' | 'Deleted', work: Promise<number>, add: (n: number) => void): Promise<number> {
   try {
-    return await qm.putMessages(request);
+    return await work;
   } catch (e) {
     const inner = typeof e === 'object' && e !== null && 'error' in e ? (e.error as { details?: Record<string, string> }) : undefined;
-    add(Number(inner?.details?.['Put'] ?? 0));
+    add(Number(inner?.details?.[label] ?? 0));
     throw e;
   }
 }
@@ -191,19 +191,17 @@ interface Work {
   selection: Selection;
   values: Values;
   asks: boolean;
-  /** Tells messages with the same IDs apart. */
-  apart: boolean;
   what: (n: number) => string;
   /** Name of the count in the results. */
   done: 'copied' | 'moved' | 'deleted';
   json: object;
   /** One group. Returns how many. */
-  act: (context: Context, messages: Chosen[]) => Promise<number>;
+  act: (context: Context, messages: Chosen[], add: (n: number) => void) => Promise<number>;
 }
 
 async function changeMessages(context: Context, work: Work): Promise<void> {
   const { queue, done } = work;
-  const { messages, leftOut } = await choose(context, queue, work.selection, work.apart);
+  const { messages, leftOut } = await choose(context, queue, work.selection);
   if (leftOut > 0) await context.out.warn(leftOutNote(leftOut));
   const plan = {
     what: work.what(messages.length),
@@ -215,7 +213,7 @@ async function changeMessages(context: Context, work: Work): Promise<void> {
   const count = await counting(done.charAt(0).toUpperCase() + done.slice(1), async (add) => {
     for (let at = 0; at < messages.length; at += CHUNK) {
       await context.pause();
-      add(await work.act(context, messages.slice(at, at + CHUNK)));
+      add(await work.act(context, messages.slice(at, at + CHUNK), add));
     }
   });
   const missed = messages.length - count;
@@ -243,7 +241,6 @@ function forward(copy: boolean): Command {
           selection,
           values,
           asks: !copy,
-          apart: copy,
           what: (n) => `${copy ? 'copy' : 'move'} ${n} message(s) from ${queue} to ${destination}`,
           done: copy ? 'copied' : 'moved',
           json: { queue, destination },
@@ -269,11 +266,10 @@ const remove: Command = {
         selection,
         values,
         asks: true,
-        apart: false,
         what: (n) => `delete ${n} message(s) from ${queue}`,
         done: 'deleted',
         json: { queue },
-        act: ({ qm }, messages) => qm.deleteMessages(queue, messages),
+        act: ({ qm }, messages, add) => doSome('Deleted', qm.deleteMessages(queue, messages), add),
       });
   },
 };

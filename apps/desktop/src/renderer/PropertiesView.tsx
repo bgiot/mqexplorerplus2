@@ -20,17 +20,17 @@ const TYPES: Record<string, string> = {
 const shownValue = (type: string, value: string): string => (type === 'boolean' ? (value === '1' ? 'true' : value === '0' ? 'false' : value) : value);
 
 /** Message properties and MQMD (MSG-036). They are read when the tab opens. */
-export function PropertiesView({ connectionId, queue, msgId, correlId, displayCcsid }: MessageKey & { connectionId: string; queue: string; displayCcsid: number }) {
+export function PropertiesView({ connectionId, queue, msgId, correlId, token, displayCcsid }: MessageKey & { connectionId: string; queue: string; displayCcsid: number }) {
   const [answer, setAnswer] = useState<Result<MessageProperties | null> | undefined>();
   useEffect(() => {
     let current = true;
-    void window.mqx.readProperties(connectionId, queue, { msgId, correlId }).then((r) => {
+    void window.mqx.readProperties(connectionId, queue, { msgId, correlId, token }).then((r) => {
       if (current) setAnswer(r);
     });
     return () => {
       current = false;
     };
-  }, [connectionId, queue, msgId, correlId]);
+  }, [connectionId, queue, msgId, correlId, token]);
 
   if (!answer) return <p className="muted">Loading…</p>;
   if (!answer.ok) return <ErrorText error={answer.error} />;

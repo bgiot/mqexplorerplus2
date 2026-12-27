@@ -1,4 +1,4 @@
-import { compileTextCriterion, readHexCriterion, sortRows, type HexCriterion, type MessageCriteria, type MessageKey, type MessageSummary, type MqError, type UnloadFilter } from '@mqx/mq-core';
+import { compileTextCriterion, keyOf, readHexCriterion, sortRows, type HexCriterion, type MessageCriteria, type MessageKey, type MessageSummary, type MqError, type UnloadFilter } from '@mqx/mq-core';
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ebcdicCcsid, MAX_BROWSE_LIMIT } from '../shared/settings.ts';
 import type { DumpFile, LoadOptions, QueueManagerDocument, Result, Settings, UnloadOptions } from '../shared/types.ts';
@@ -16,7 +16,7 @@ import { useQueueActions } from './object-actions.tsx';
 import { menuItems } from './row-actions.ts';
 import { DeleteDialog, ExportDialog, ForwardDialog } from './message-dialogs.tsx';
 import { MessageDetails, type Viewer } from './MessageDetails.tsx';
-import { copyKeys, MessageList } from './message-list.ts';
+import { MessageList } from './message-list.ts';
 import { Choice } from './ObjectTab.tsx';
 import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 import { useQueueParser } from './ParserTab.tsx';
@@ -225,6 +225,7 @@ export function MessageListView(props: {
     else void list.searchLoaded(wanted.criteria);
   };
 
+  const inQueueOrder = (messages: readonly MessageSummary[]): MessageKey[] => [...messages].sort((a, b) => a.index - b.index).map(keyOf);
   // MSG-045: without a selection, all messages in the list are exported.
   const chosen = rows.filter((m) => selected.has(rowKey(m)));
   const canAct = !busy && !lost;
@@ -236,7 +237,7 @@ export function MessageListView(props: {
   /** Runs in the document, so the rest of the app stays usable (UI-030). */
   function runOnChosen(title: string, done: string, step: (keys: MessageKey[]) => Promise<Result<number>>) {
     setDialog(undefined);
-    const keys = chosen.map(({ msgId, correlId }) => ({ msgId, correlId }));
+    const keys = chosen.map(keyOf);
     void job.job.runChunks(title, queue, keys, step, (n) => `Stopped: ${n} of ${keys.length} messages were ${done}.`).then((ran) => {
       if (ran) void list.refresh();
     });
@@ -247,7 +248,7 @@ export function MessageListView(props: {
   /** The list stays as it is, so the document says that it worked (MSG-041). */
   function copyChosen(destination: string) {
     setDialog(undefined);
-    const keys = copyKeys(chosen, state.rows);
+    const keys = inQueueOrder(chosen);
     const copied = (n: number) => `${n} of ${keys.length} messages were copied to ${destination}.`;
     void job.job.runChunks('Copying messages…', queue, keys, (chunk) => window.mqx.forwardMessages(connectionId, queue, chunk, destination, true), (n) => `Stopped: ${copied(n)}`, (n) =>
       n === keys.length ? `${n} message${n === 1 ? ' was' : 's were'} copied to ${destination}.` : `${copied(n)} The others are no longer on ${queue}.`,
@@ -265,8 +266,7 @@ export function MessageListView(props: {
 
   function unload(file: DumpFile, options: UnloadOptions, { onlySelected, filter }: { onlySelected: boolean; filter?: UnloadFilter | undefined }) {
     setDialog(undefined);
-    const inQueueOrder = [...chosen].sort((a, b) => a.index - b.index);
-    const keys = onlySelected ? inQueueOrder.map(({ msgId, correlId }) => ({ msgId, correlId })) : undefined;
+    const keys = onlySelected ? inQueueOrder(chosen) : undefined;
     const total = keys?.length ?? (filter ? undefined : state.queue?.depth);
     void job.job
       .runTask('Generating queue dump…', queue, async ({ progress, stopped }) => {
