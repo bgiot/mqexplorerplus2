@@ -53,17 +53,33 @@ CI does nothing for macOS: it is a preview, and GitHub often has no Mac runner a
 
 Without certificates the packages are not signed, and Windows and macOS warn about them. To sign, add these secrets to the
 GitHub repository (Settings > Secrets and variables > Actions). Nothing else has to change. Pull requests never get them.
-For macOS, set the variables on the Mac that makes the package.
+For macOS, see below.
 
 | Secret or variable | For |
 |---|---|
 | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | Windows, certificate in a file: the `.pfx` in base64, and its password |
 | `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`, `AZURE_SIGN_PUBLISHER`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Windows, with Azure's signing service instead of a file |
-| `CSC_LINK`, `CSC_KEY_PASSWORD` | macOS, on the Mac: the "Developer ID Application" certificate as `.p12` in base64, and its password |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarisation, on the Mac |
 
 New code signing certificates for Windows are usually kept in hardware, so they cannot be exported to a `.pfx`: check that
 before buying one, or use a signing service. IBM's programs in the package are left as IBM signed them.
+
+### macOS
+
+The Mac that makes the package has the "Developer ID Application" certificate in its keychain, and the access to Apple's
+notary service, which this command asks for and saves in the keychain too (an app-specific password of the Apple ID):
+
+```bash
+xcrun notarytool store-credentials mqx-notary
+```
+
+Give both by name when you make the package. `CSC_NAME` is the name of the certificate without "Developer ID Application:":
+
+```bash
+CSC_NAME="<name> (<team ID>)" APPLE_KEYCHAIN_PROFILE=mqx-notary pnpm --filter @mqx/desktop package
+```
+
+Apple checks the app before the `.dmg` is made, which usually takes some minutes. Making the package fails when the signed app is
+not notarised. Without `CSC_NAME` the package is not signed, which is enough to try it on the same Mac.
 
 ## Release
 
@@ -84,9 +100,9 @@ before buying one, or use a signing service. IBM's programs in the package are l
    ```
 5. The *Release* workflow runs all tests again. Only if they pass on Windows and Linux, it makes a **draft** release with
    their installers and `SHA256SUMS.txt`.
-6. On a Mac, on that tag, make the macOS installer and add it to the draft:
+6. On a Mac, on that tag, make the macOS installer, signed and notarised (see *Sign*), and add it to the draft:
    ```bash
-   pnpm run check && pnpm --filter @mqx/desktop package
+   pnpm run check && CSC_NAME="<name> (<team ID>)" APPLE_KEYCHAIN_PROFILE=mqx-notary pnpm --filter @mqx/desktop package
    ```
    ```bash
    gh release download v<version> --pattern SHA256SUMS.txt --dir apps/desktop/release/darwin/dist --clobber

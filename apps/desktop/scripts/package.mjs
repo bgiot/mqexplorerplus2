@@ -5,7 +5,7 @@
  *
  * --dir makes the unpacked app without an installer, --only one of the kinds of installer.
  *
- * The result is in apps/desktop/release/<platform>/dist. Signing needs certificates in the environment; see docs/releasing.md.
+ * The result is in apps/desktop/release/<platform>/dist. Signing needs a certificate; see docs/releasing.md.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -160,3 +160,8 @@ await build({
     },
   },
 });
+
+// electron-builder only warns when it did not notarise the app, and macOS would then refuse it on other computers.
+if (platform === 'darwin' && signsMac) {
+  execFileSync('xcrun', ['stapler', 'validate', join(release, 'dist', `mac-${target.arch}`, `${productName}.app`)], { stdio: 'inherit' });
+}
