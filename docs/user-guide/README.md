@@ -30,11 +30,11 @@ The package also has a CLI, [`mqx`](command-line.md), to do the same work in scr
 
 ### If your system warns about the file
 
-Files of a release that is not signed (its release notes say so) give a warning. Go on only if you downloaded the file
-from the releases page above; `SHA256SUMS.txt` there lets you check it.
+Windows warns about files that are not signed, and macOS did up to 1.0.0-rc.3. The release notes say which files are signed.
+Go on only if you downloaded the file from the releases page above; `SHA256SUMS.txt` there lets you check it.
 
 - **Windows:** in "Windows protected your PC", choose *More info*, then *Run anyway*.
-- **macOS:** open the app once, then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
+- **macOS, up to 1.0.0-rc.3:** open the app once, then go to *System Settings > Privacy & Security* and choose *Open Anyway*.
 
 ### macOS
 

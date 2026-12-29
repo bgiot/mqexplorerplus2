@@ -128,7 +128,7 @@ Exact MQI options and PCF commands per call are in spec 08.
 
 ## 6. Packaging & distribution
 
-- **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS. The build signs as soon as the certificates are in the secrets of the repository (`docs/releasing.md`); until then the packages are not signed and the release notes say so. Packages: NSIS for Windows x64; deb, rpm and AppImage for Linux x64; dmg for macOS arm64. On Linux the app is in `/opt/mq-explorer-plus-2`: Chromium's sandbox helper cannot start an app from a path with spaces.
+- **ARC-040 [N]** Signed installers per platform; code signing for Windows and notarisation for macOS. The build signs as soon as the certificates are in the secrets of the repository, or for macOS in the keychain of the Mac that makes the package (`docs/releasing.md`); a package that is not signed is named in the release notes. A signed macOS package must be notarised too, or the build fails. Packages: NSIS for Windows x64; deb, rpm and AppImage for Linux x64; dmg for macOS arm64. On Linux the app is in `/opt/mq-explorer-plus-2`: Chromium's sandbox helper cannot start an app from a path with spaces.
 - **ARC-041 [N]** The Windows x64 and Linux x64 installers MUST bundle the **IBM MQ C redistributable client**, so users need no separate MQ install for remote connections:
   - complete and unmodified: IBM's `genmqpkg` script can make a smaller set, but says itself that IBM supports only the unmodified one. Our signing leaves IBM's programs alone;
   - shipped outside the asar (`extraResources`) so the native libraries can be loaded;
