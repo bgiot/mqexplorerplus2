@@ -74,7 +74,7 @@ export class SettingsStore {
       const kept = `settings.corrupt-${new Date().toISOString().replace(/[:.]/gu, '-')}.json`;
       try {
         renameSync(this.file, join(this.dir, kept));
-        return { data: defaults, notice: `The settings file could not be read. Default settings are used; the old file was kept as ${kept}.` };
+        return { data: defaults, notice: `The settings file could not be read. Default settings are used; the old file was kept as ${kept}. Saved passwords stay until the next start, for when you repair that file and put it back.` };
       } catch {
         return { data: defaults, notice: 'The settings file could not be read. Default settings are used.' };
       }

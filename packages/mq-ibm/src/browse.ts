@@ -28,11 +28,21 @@ const CHUNK_MS = 250;
 
 const BASE_OPTIONS = MQC.MQGMO_NO_WAIT | MQC.MQGMO_FAIL_IF_QUIESCING | MQC.MQGMO_ACCEPT_TRUNCATED_MSG;
 
-export function openForBrowse(hConn: HConn, queue: string): HObj {
+/** Refuses a model queue (MQO-025): opening it creates a dynamic queue, which may go again with the messages put on it. */
+export function openQueue(hConn: HConn, name: string, options: number): HObj {
   const od = new mq.MQOD();
-  od.ObjectName = queue;
-  return open(hConn, od, MQC.MQOO_BROWSE | MQC.MQOO_FAIL_IF_QUIESCING);
+  od.ObjectName = name;
+  const hObj = open(hConn, od, options | MQC.MQOO_FAIL_IF_QUIESCING);
+  if (od.ObjectName.trim() === name.trim()) return hObj;
+  try {
+    close(hObj, MQC.MQCO_DELETE); // new, so empty: never a purge
+  } catch {
+    // What follows matters more.
+  }
+  throw new Error(`${name} is a model queue, which holds no messages`);
 }
+
+export const openForBrowse = (hConn: HConn, queue: string): HObj => openQueue(hConn, queue, MQC.MQOO_BROWSE);
 
 const NO_MESSAGE = new Set<number>([MQC.MQRC_NO_MSG_AVAILABLE, MQC.MQRC_NO_MSG_UNDER_CURSOR]);
 
@@ -122,7 +132,11 @@ export class BrowseCursor {
   private fromTop = true;
   private restarted = false;
 
-  constructor(private readonly request: BrowseRequest) {
+  /** `seen`: IDs of the messages read so far, to notice that the MQ client reconnected: it says nothing, and the cursor begins again. */
+  constructor(
+    private readonly request: BrowseRequest,
+    private readonly seen?: Set<string>,
+  ) {
     this.queue = request.queue;
     this.last = request.after;
     this.text = compileTextCriterion(request.criteria.text);
@@ -142,22 +156,46 @@ export class BrowseCursor {
       } else {
         this.last = undefined;
         this.restarted = true;
+        this.seen?.clear();
       }
     }
     return hObj;
   }
 
   next(hConn: HConn, defaultCcsid: number, max: number): BrowseChunk {
+    const { last } = this;
+    try {
+      return this.readChunk(hConn, defaultCcsid, max);
+    } catch (e) {
+      this.last = last; // what this chunk has read is lost with it: a second try (CON-060) must read it again
+      throw e;
+    }
+  }
+
+  private readChunk(hConn: HConn, defaultCcsid: number, max: number): BrowseChunk {
     // Another connection handle means the worker reconnected: the old queue handle is gone with it.
-    const hObj = this.handle?.hConn === hConn ? this.handle.hObj : this.open(hConn);
+    let hObj = this.handle?.hConn === hConn ? this.handle.hObj : this.open(hConn);
     const chunk: BrowseChunk = { messages: [], browsed: 0, end: false, restarted: this.restarted };
     const stopAt = Date.now() + CHUNK_MS;
-    while (chunk.browsed < max && Date.now() < stopAt) {
+    /** The cursor was just put on the last message, so what comes next is right. */
+    let sure = false;
+    while (sure || (chunk.browsed < max && Date.now() < stopAt)) {
       const read = browse(hObj, this.fromTop ? MQC.MQGMO_BROWSE_FIRST : MQC.MQGMO_BROWSE_NEXT, this.buffer);
       if (!read) {
         chunk.end = true;
         break;
       }
+      const ids = `${read.md.MsgId.toString('hex')}/${read.md.CorrelId.toString('hex')}`;
+      if (!sure && this.seen?.has(ids)) {
+        // The cursor began again, or this is another message with the same IDs: going back to the last message is right for both.
+        this.close();
+        hObj = this.open(hConn);
+        if (this.restarted) Object.assign(chunk, { messages: [], restarted: true });
+        sure = true;
+        continue;
+      }
+      sure = false;
+      this.seen?.add(ids);
       this.fromTop = false;
       chunk.browsed++;
       const summary = this.summarise(read, defaultCcsid);

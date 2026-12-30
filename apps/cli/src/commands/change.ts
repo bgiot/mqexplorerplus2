@@ -45,4 +45,15 @@ export async function counting(label: string, work: (add: (n: number) => void) =
   return count;
 }
 
+/** Messages that are put or deleted one by one: an error of the queue manager says how many of this group were done. */
+export async function doSome<T>(label: 'Put' | 'Deleted', work: Promise<T>, add: (n: number) => void): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    const inner = typeof e === 'object' && e !== null && 'error' in e ? (e.error as { details?: Record<string, string> }) : undefined;
+    add(Number(inner?.details?.[label] ?? 0));
+    throw e;
+  }
+}
+
 export const isLost = (e: CommandError): boolean => e.exitCode === EXIT.noConnection || e.exitCode === EXIT.interrupted;

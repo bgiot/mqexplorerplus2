@@ -26,12 +26,13 @@ export interface Command {
   prepare(values: Values, names: readonly string[]): (context: Context) => Promise<void>;
 }
 
-/** Longer names would be cut off, and could then be those of another object. */
+/** Longer names would be cut off, and could then be those of another object. MQ ignores spaces at the end. */
 export const MAX_LENGTH = { queue: 48, channel: 20, listener: 48 } as const;
 export type ObjectType = keyof typeof MAX_LENGTH;
 
-export function checkName(type: ObjectType, name: string): string {
-  if (name.trim() === '' || name.length > MAX_LENGTH[type]) throw new UsageError(`The name of a ${type} has 1 to ${MAX_LENGTH[type]} characters`);
+export function checkName(type: ObjectType, typed: string): string {
+  const name = typed.trim();
+  if (name === '' || name.length > MAX_LENGTH[type]) throw new UsageError(`The name of a ${type} has 1 to ${MAX_LENGTH[type]} characters`);
   return name;
 }
 

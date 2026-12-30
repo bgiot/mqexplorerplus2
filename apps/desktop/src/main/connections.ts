@@ -84,6 +84,16 @@ export function createConnections(needs: {
     return { ok: true, value: path };
   }
 
+  /** The timeout is for connecting only: once the queue manager has answered, only its command server can be slow or stopped. */
+  async function connectWorker(worker: MqWorker, params: ConnectRequest['params']): Promise<Result<QueueManagerInfo>> {
+    const { connectTimeout, avoidPcf } = store.settings;
+    const connected = await worker.request({ type: 'connect', params, avoidPcf }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
+    if (!connected.ok) return connected;
+    const ccsid = await worker.request({ type: 'readCcsid' });
+    if (!ccsid.ok) return ccsid;
+    return { ok: true, value: { ...connected.value, ...(ccsid.value === null ? {} : { ccsid: ccsid.value }) } };
+  }
+
   async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
     const { filter, remember } = request;
     const askedFrom = appWindow.current();
@@ -109,9 +119,8 @@ export function createConnections(needs: {
     });
 
     console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
-    const { connectTimeout, avoidPcf } = store.settings;
     connecting.add(worker);
-    const result = await worker.request({ type: 'connect', params, avoidPcf }, connectTimeout * 1000, `The queue manager did not answer within ${connectTimeout} seconds`);
+    const result = await connectWorker(worker, params);
     if (!connecting.delete(worker)) return fail('Cancelled');
     if (!result.ok) {
       worker.kill();
@@ -131,6 +140,9 @@ export function createConnections(needs: {
     for (const open of documents.values()) {
       if (open.doc.info.uniqueId === info.uniqueId && filterId(open.doc.filter) === filterId(filter)) {
         await worker.stop();
+        // For the queue that is opened next: what the user chose now counts.
+        open.origin = { ...origin, filter: NO_FILTER };
+        open.toSave = toSave;
         return { ok: true, value: open.doc };
       }
     }

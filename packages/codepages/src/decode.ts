@@ -75,12 +75,14 @@ export const EBCDIC_CCSIDS: readonly number[] = Object.keys(EBCDIC_TABLES).map(N
 const UNICODE_BY_ENCODING = new Set([1200, 13488, 17584]);
 const MQENC_INTEGER_MASK = 0xf;
 const MQENC_INTEGER_NORMAL = 1;
+/** A byte order mark is a character of the text like any other: positions count from it. */
+const KEEP_MARK = { ignoreBOM: true };
 
 /** Text of a message body (MSG-050). Never fails: an unknown CCSID is shown as Latin-1. */
 export function decodeMessageText(bytes: Uint8Array, ccsid: number, encoding: number): string {
   if (UNICODE_BY_ENCODING.has(ccsid)) {
     const bigEndian = (encoding & MQENC_INTEGER_MASK) === MQENC_INTEGER_NORMAL;
-    return new TextDecoder(bigEndian ? 'utf-16be' : 'utf-16le').decode(bytes);
+    return new TextDecoder(bigEndian ? 'utf-16be' : 'utf-16le', KEEP_MARK).decode(bytes);
   }
   return canDecode(ccsid) ? decode(bytes, ccsid) : decodeLatin1(bytes);
 }
@@ -103,7 +105,7 @@ export function decode(bytes: Uint8Array, ccsid: number): string {
   if (LATIN1_CODE_PAGES.has(cp) || ASCII_CODE_PAGES.has(cp)) return decodeLatin1(bytes);
   const label = CODE_PAGE_TO_LABEL.get(cp);
   if (label === undefined) throw new UnsupportedCcsidError(ccsid);
-  return new TextDecoder(label).decode(bytes);
+  return new TextDecoder(label, KEEP_MARK).decode(bytes);
 }
 
 /** CCSID used for everything v2 writes itself (PCF requests, MQMD of admin messages). */

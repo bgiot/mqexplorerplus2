@@ -1,5 +1,4 @@
 /** Changes to queues with MQI calls (spec 08 §3.3). */
-import type { EmptyProgress } from '@mqx/mq-core';
 import { inhibitAttribute, type Inhibit } from './admin-commands.ts';
 import { close, get, isIbmMqError, MQC, mq, open, set, type HConn } from './mqi.ts';
 
@@ -9,7 +8,7 @@ export function setInhibitWithMqi(hConn: HConn, queue: string, change: Inhibit):
   od.ObjectName = queue;
   const hObj = open(hConn, od, MQC.MQOO_SET | MQC.MQOO_FAIL_IF_QUIESCING);
   // Opening a model queue creates a dynamic queue: changing that one would do nothing useful.
-  const isModel = od.ObjectName.trim() !== queue;
+  const isModel = od.ObjectName.trim() !== queue.trim();
   try {
     if (isModel) throw new Error('A model queue can only be changed through the command server');
     set(hObj, ...inhibitAttribute(change));
@@ -20,13 +19,15 @@ export function setInhibitWithMqi(hConn: HConn, queue: string, change: Inhibit):
 
 const EMPTY_MS = 250;
 
-/** Deletes messages for a short while, so the caller can show progress and stop in between. */
-export function emptyQueue(hConn: HConn, queue: string): EmptyProgress {
+/**
+ * Deletes messages for a short while, so the caller can show progress and stop in between. True when the queue is empty.
+ * `onDelete` runs after each message: it is gone for good, also when a later one fails.
+ */
+export function emptyQueue(hConn: HConn, queue: string, onDelete: () => void): boolean {
   const od = new mq.MQOD();
   od.ObjectName = queue;
   const hObj = open(hConn, od, MQC.MQOO_INPUT_SHARED | MQC.MQOO_FAIL_IF_QUIESCING);
-  let deleted = 0;
-  const isModel = od.ObjectName.trim() !== queue;
+  const isModel = od.ObjectName.trim() !== queue.trim();
   try {
     if (isModel) throw new Error('A model queue holds no messages');
     const stopAt = Date.now() + EMPTY_MS;
@@ -38,12 +39,12 @@ export function emptyQueue(hConn: HConn, queue: string): EmptyProgress {
       try {
         get(hObj, new mq.MQMD(), gmo, Buffer.alloc(0));
       } catch (e) {
-        if (isIbmMqError(e) && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE) return { deleted, empty: true };
+        if (isIbmMqError(e) && e.mqrc === MQC.MQRC_NO_MSG_AVAILABLE) return true;
         throw e;
       }
-      deleted++;
+      onDelete();
     } while (Date.now() < stopAt);
-    return { deleted, empty: false };
+    return false;
   } finally {
     closeQuietly(() => close(hObj, isModel ? MQC.MQCO_DELETE_PURGE : MQC.MQCO_NONE));
   }

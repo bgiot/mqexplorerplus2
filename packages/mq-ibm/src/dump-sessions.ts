@@ -1,7 +1,8 @@
 /** Reading and writing whole messages for dumps (spec 06 §2, §3). The caller connects; closing disconnects. */
 import type { LoadContext, LoadRequest, LoadSession, MessageDescriptor, MessageKey, UnloadFilter, UnloadRequest, UnloadSession } from '@mqx/mq-core';
+import { openQueue } from './browse.ts';
 import { descriptorBytes } from './descriptor-text.ts';
-import { isGone, openQueue } from './message-actions.ts';
+import { isGone } from './message-actions.ts';
 import { back, close, commit, disconnect, get, getGrowing, isIbmMqError, MQC, mq, put, type HConn, type HObj } from './mqi.ts';
 
 const FIRST_BYTES = 64 * 1024;

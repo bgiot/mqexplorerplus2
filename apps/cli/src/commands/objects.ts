@@ -185,9 +185,9 @@ function showCommand<R extends Row>(kind: Kind<R>): Command {
     summary: `Shows the ${kind.type}s with these names`,
     names: `<${kind.type}>…`,
     options: {},
-    prepare(_values, names) {
-      if (names.length === 0) throw new UsageError(`The name of the ${kind.type} is missing`);
-      for (const name of names) checkName(kind.type, name);
+    prepare(_values, typed) {
+      if (typed.length === 0) throw new UsageError(`The name of the ${kind.type} is missing`);
+      const names = typed.map((name) => checkName(kind.type, name));
       return async (context) => {
         const problems: CommandError[] = [];
         const parts = describeInParts(kind, context, names, (rows) => {

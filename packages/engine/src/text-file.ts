@@ -13,10 +13,9 @@ export function decodeTextFile(bytes: Uint8Array): string {
 
 /** UTF-8 or UTF-16 without NUL characters. Anything else may be binary, and reading it as text could damage it. */
 export function isSurelyText(bytes: Uint8Array): boolean {
-  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
   try {
-    if (!utf16) new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return !(utf16 ? decodeTextFile(bytes).includes('\0') : bytes.includes(0));
+    return !new TextDecoder(encoding, { fatal: true }).decode(bytes).includes('\0');
   } catch {
     return false;
   }

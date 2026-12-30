@@ -244,9 +244,17 @@ test('saves settings, applies them at once and keeps them (SET-001, SET-010)', a
 test('reports a corrupt settings file and starts with defaults (SET-012)', async () => {
   await app.close();
   writeFileSync(join(userData, 'settings.json'), '{ broken');
+  const secrets = '{"version":1,"entries":{"00":"eA=="}}';
+  writeFileSync(join(userData, 'secrets.bin'), secrets);
   await start();
   await expect(page.getByRole('alert').filter({ hasText: 'settings.corrupt-' })).toBeVisible();
   await expect(page.getByLabel('Port')).toHaveValue('1414');
+  // The saved passwords stay for when the old file is put back, but not longer than until the next start.
+  expect(readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe(secrets);
+  await app.close();
+  await start();
+  await expect(page.getByLabel('Port')).toHaveValue('1414');
+  expect(readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe('{"version":1,"entries":{}}');
 });
 
 test('fills in the form from a recent connection, in the list and the menu (CON-032)', async () => {
@@ -1112,11 +1120,50 @@ test.describe('against the developer queue manager', () => {
     expect(readFileSync(join(userData, 'settings.json'), 'utf8')).not.toContain(adminPassword);
   });
 
+  test('remembers the password when that is chosen for a queue of an open queue manager (CON-034)', async () => {
+    const saved = await page.evaluate(
+      async ([mqHost, password]) => {
+        const params = { kind: 'remote' as const, queueManager: 'QM1', host: mqHost, port: 1414, channel: 'DEV.ADMIN.SVRCONN', userId: 'admin', password };
+        const filter = { kind: 'prefix' as const, prefix: '' };
+        const counts: number[] = [];
+        for (const [target, remember] of [['queueManager', false], ['queue', true], ['queue', false]] as const) {
+          const opened = await window.mqx.openQueueManager({ params, filter, target, remember });
+          if (!opened.ok) throw new Error(opened.error.message);
+          if (target === 'queue') await window.mqx.rememberQueue(opened.value.connectionId, 'DEV.QUEUE.1');
+          counts.push((await window.mqx.getSettings()).savedPasswords.length);
+        }
+        return { counts, cannotSave: (await window.mqx.getSettings()).cannotSavePasswords !== undefined };
+      },
+      [host ?? '', adminPassword] as const,
+    );
+    // Two, because the entry for the queue manager has the same password.
+    expect(saved.counts).toEqual(saved.cannotSave ? [0, 0, 0] : [0, 2, 0]);
+  });
+
+  test('says when the hex view does not show all of a message (MSG-031)', async () => {
+    const marker = randomUUID();
+    putMessages('DEV.QUEUE.1', [{ text: marker }]);
+    await connect(adminPassword);
+    await page.getByRole('table', { name: 'Queues' }).getByText('DEV.QUEUE.1', { exact: true }).dblclick();
+    const list = page.locator('section.messages');
+    // The queue manager does not take messages this long, so this answers instead of the worker.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('messages.read');
+      ipcMain.handle('messages.read', () => ({ ok: true, value: { data: new Uint8Array(20_000_000), length: 20_000_000 } }));
+    });
+    await list.getByRole('table', { name: 'Messages' }).getByText(marker).click();
+    const details = list.locator('section.details');
+    await details.getByRole('tab', { name: 'Hex' }).click();
+    await expect(details).toContainText(`only the first ${(16_000_000).toLocaleString()} of ${(20_000_000).toLocaleString()} bytes`);
+    await expect(details.locator('.hex-row').first()).toContainText('00000000');
+    await page.screenshot({ path: 'test-results/hex-long.png' });
+  });
+
   test('browses, searches and shows messages (spec 05 §3-4)', async () => {
     const marker = randomUUID();
     putMessages('DEV.QUEUE.1', [
       { text: `<order id="7"><!-- ${marker} --><item>Chair &amp; table</item></order>`, priority: 6 },
-      { text: JSON.stringify({ marker, lines: [1, 2, 3], ok: true }) },
+      { text: `{"marker":"${marker}","lines":[1,2,3],"ok":true,"id":12345678901234567890,"amount":10.00}` },
       { base64: Buffer.from([0xc8, 0x89, 0x40, ...Buffer.from(marker).map((b) => (b === 45 ? 0x60 : b <= 57 ? b - 48 + 0xf0 : b - 97 + 0x81))]).toString('base64'), ccsid: 500 },
     ]);
     await connect(adminPassword);
@@ -1141,6 +1188,9 @@ test.describe('against the developer queue manager', () => {
     await expect(details.locator('.structure')).toContainText('<item>Chair & table</item>');
     await details.getByRole('tab', { name: 'JSON' }).click();
     await expect(details).toContainText('not valid JSON');
+    await grid.getByText('{"marker"', { exact: false }).click();
+    await expect(details.locator('.structure')).toContainText('id: 12345678901234567890');
+    await expect(details.locator('.structure')).toContainText('amount: 10.00');
 
     // Bytes, also half of an EBCDIC message, and in the messages loaded (MSG-028).
     const count = status.locator('.count');
@@ -1368,7 +1418,13 @@ test.describe('against the developer queue manager', () => {
     expect(existsSync(csvFile)).toBe(false); // choosing writes nothing
     await csv.getByLabel('Include hex data').check();
     await page.screenshot({ path: 'test-results/export-ask.png' });
+    // Escape does not close it while it works, however often it is pressed.
+    await signalWorkers('SIGSTOP');
     await exportButton.click();
+    await expect(exportButton).toBeDisabled();
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+    await expect(csv).toContainText('Exporting messages…');
+    await signalWorkers('SIGCONT');
     // Then only the result, with nothing left to export.
     await expect(csv.getByRole('status')).toHaveText("File 'out.csv' generated. It contains 3 messages.");
     await expect(exportButton).toHaveCount(0);
@@ -1664,6 +1720,9 @@ test.describe('against the developer queue manager', () => {
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.NONE');
         await dialog.getByRole('button', { name: 'Move' }).click();
         await expect(dialog.getByRole('alert')).toContainText('does not exist');
+        await dialog.getByLabel('Queue', { exact: true }).fill('SYSTEM.DEFAULT.MODEL.QUEUE');
+        await dialog.getByRole('button', { name: 'Move' }).click();
+        await expect(dialog.getByRole('alert')).toContainText('is a model queue');
         await dialog.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
         await beforeStart?.();
         await dialog.getByRole('button', { name: 'Move' }).click();
@@ -1952,11 +2011,20 @@ test.describe('against the developer queue manager', () => {
       await expect(grid).toContainText('FIRST');
       await expect(grid).toContainText('THIRD');
 
+      // Moved in the order of the queue, however the list is sorted.
+      await grid.getByRole('button', { name: '#', exact: true }).click();
+      await expect(grid.getByRole('row').nth(1)).toContainText('THIRD');
+      await list.getByLabel('Select all shown').check();
+      await list.getByRole('button', { name: 'Forward…' }).click();
+      await forward.getByLabel('Queue', { exact: true }).fill('MQX.E2E.B');
+      await forward.getByRole('button', { name: 'Move' }).click();
+      await expect(grid.getByRole('row')).toHaveCount(1);
+
       await page.getByRole('tab', { name: 'QM1', exact: true }).click();
       await rowOf('Queues', 'MQX.E2E.B').getByText('MQX.E2E.B').dblclick();
       const copied = page.locator('section.messages').locator('visible=true').getByRole('table', { name: 'Messages' });
-      await expect(copied).toContainText('SECOND');
-      await expect(copied.getByRole('row')).toHaveCount(2);
+      await expect(copied.getByRole('row')).toHaveCount(4);
+      for (const [i, text] of ['SECOND', 'FIRST', 'THIRD'].entries()) await expect(copied.getByRole('row').nth(i + 1)).toContainText(text);
     });
 
     test('lets a dump end properly when the window is closed (CON-062, DMP-038)', async () => {

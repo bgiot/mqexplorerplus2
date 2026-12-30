@@ -6,7 +6,7 @@ import { isPropertyValue, MAX_CCSID, PROPERTY_NAME, PUT_TYPES, type MessagePrope
 import { failure, UsageError } from '../errors.ts';
 import type { Values } from '../options.ts';
 import { table } from '../output.ts';
-import { agree, askOptions, counting, dryRunOption } from './change.ts';
+import { agree, askOptions, counting, doSome, dryRunOption } from './change.ts';
 import { checkName, exactNames, type Command, type Context } from './command.ts';
 import { checkSource, readSource } from './files.ts';
 import { allOption, choose, CHUNK, messageOptions, readIdOption, readSelection, searchOptions, selectionExclusive, type Chosen, type Selection } from './search.ts';
@@ -115,8 +115,8 @@ const put: Command = {
     ['file', ['lines']],
   ],
   prepare(values, names) {
-    const [queue = ''] = exactNames(names, 'queue');
-    checkName('queue', queue);
+    const [name = ''] = exactNames(names, 'queue');
+    const queue = checkName('queue', name);
     const options = readPutOptions(values);
     const [source, ...more] = CONTENT.filter((name) => values.has(name));
     if (!source || more.length > 0) throw new UsageError('Give one of --message, --file and --lines');
@@ -156,17 +156,6 @@ const put: Command = {
     };
   },
 };
-
-/** Messages that are put or deleted one by one: an error of the queue manager says how many of this group were done. */
-async function doSome(label: 'Put' | 'Deleted', work: Promise<number>, add: (n: number) => void): Promise<number> {
-  try {
-    return await work;
-  } catch (e) {
-    const inner = typeof e === 'object' && e !== null && 'error' in e ? (e.error as { details?: Record<string, string> }) : undefined;
-    add(Number(inner?.details?.[label] ?? 0));
-    throw e;
-  }
-}
 
 const chosenColumns = [
   { title: '#', value: (m: Chosen) => m.index, right: true },
@@ -228,11 +217,11 @@ function forward(copy: boolean): Command {
     options: { ...which, ...(copy ? dryRunOption : askOptions) },
     exclusive: selectionExclusive,
     asks: () => !copy,
-    prepare(values, [queue, destination, ...ids]) {
-      if (queue === undefined) throw new UsageError('The queue is missing');
-      if (destination === undefined) throw new UsageError('The destination is missing');
-      checkName('queue', queue);
-      checkName('queue', destination);
+    prepare(values, [from, to, ...ids]) {
+      if (from === undefined) throw new UsageError('The queue is missing');
+      if (to === undefined) throw new UsageError('The destination is missing');
+      const queue = checkName('queue', from);
+      const destination = checkName('queue', to);
       if (queue === destination) throw new UsageError('The destination is the same queue');
       const selection = readWhich(values, ids);
       return (context) =>
@@ -256,9 +245,9 @@ const remove: Command = {
   options: { ...which, ...askOptions },
   exclusive: selectionExclusive,
   asks: () => true,
-  prepare(values, [queue, ...ids]) {
-    if (queue === undefined) throw new UsageError('The queue is missing');
-    checkName('queue', queue);
+  prepare(values, [name, ...ids]) {
+    if (name === undefined) throw new UsageError('The queue is missing');
+    const queue = checkName('queue', name);
     const selection = readWhich(values, ids);
     return (context) =>
       changeMessages(context, {

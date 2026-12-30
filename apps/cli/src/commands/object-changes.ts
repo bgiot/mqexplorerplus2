@@ -17,7 +17,7 @@ import {
 import type { CommandError} from '../errors.ts';
 import { failure, notFound, toCommandError, UsageError } from '../errors.ts';
 import type { Values } from '../options.ts';
-import { agree, askOptions, counting, dryRunOption, isLost } from './change.ts';
+import { agree, askOptions, counting, doSome, dryRunOption, isLost } from './change.ts';
 import { checkName, type Command, type Context, type ObjectType } from './command.ts';
 
 type Row = { name: string; deleted?: boolean; error?: MqError; type?: string };
@@ -176,7 +176,7 @@ const emptyQueues: Command = {
             return counting('Deleted', async (add) => {
               for (let empty = false; !empty; ) {
                 await pause();
-                const step = await qm.emptyQueue(name);
+                const step = await doSome('Deleted', qm.emptyQueue(name), add);
                 add(step.deleted);
                 empty = step.empty;
               }

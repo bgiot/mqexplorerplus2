@@ -191,15 +191,15 @@ describe('unload', () => {
     expect(check()).toMatchObject({ messages: 2, end: true });
   });
 
-  it('keeps every message in the file when nobody knows whether the commit was done', () => {
+  it.each([2009, 2548, 2549])('keeps every message in the file when nobody knows whether the commit was done: %i', (reason) => {
     const queue = new FakeQueue(['a', 'b', 'c'], true, undefined, (call, n) => {
-      if (call === 'commit' && n === 2) throw mqError(2009);
+      if (call === 'commit' && n === 2) throw mqError(reason);
     });
     expect(run(unload(queue, { remove: true, transactionSize: 2 }))).toEqual({
       messages: 3,
       unconverted: 0,
       end: true,
-      error: mqError(2009),
+      error: mqError(reason),
       warning: 'The last 1 message(s) in the file may still be on the queue.',
     });
     expect(inFile()).toEqual(['a', 'b', 'c']);

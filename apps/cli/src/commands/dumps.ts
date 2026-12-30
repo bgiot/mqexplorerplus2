@@ -95,10 +95,10 @@ const create: Command = {
   // A filter on the command line turns off a search of the environment, and the other way round.
   exclusive: Object.keys(searchOptions).map((name) => [name, ['correl-id', 'group-id']] as const),
   asks: (values) => values.is('remove'),
-  prepare(values, [queue, path, ...ids]) {
-    if (queue === undefined) throw new UsageError('The queue is missing');
+  prepare(values, [name, path, ...ids]) {
+    if (name === undefined) throw new UsageError('The queue is missing');
     if (path === undefined) throw new UsageError('The file is missing');
-    checkName('queue', queue);
+    const queue = checkName('queue', name);
     const file = checkTarget(path, values);
     const filter = readFilter(values, ids);
     const selection = filter ? undefined : readSelection(values, ids);
@@ -183,8 +183,8 @@ const load: Command = {
     ...dryRunOption,
   },
   prepare(values, names) {
-    const [queue = '', path = ''] = exactNames(names, 'queue', 'file');
-    checkName('queue', queue);
+    const [name = '', path = ''] = exactNames(names, 'queue', 'file');
+    const queue = checkName('queue', name);
     const file = checkDumpFile(path);
     const options = { context: values.choice('context', CONTEXTS) ?? 'all', transactionSize: readTransactionSize(values), idCcsid: readIdCcsid(values) };
     return async (context) => {

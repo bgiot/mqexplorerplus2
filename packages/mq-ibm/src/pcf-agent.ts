@@ -12,7 +12,7 @@ import {
   type PcfParameterInput,
   type PcfPlatform,
 } from '@mqx/pcf';
-import { close, getGrowing, MQC, mq, open, put, type HConn, type HObj } from './mqi.ts';
+import { close, getGrowing, isIbmMqError, MQC, mq, open, put, type HConn, type HObj } from './mqi.ts';
 
 const MODEL_QUEUE = 'SYSTEM.DEFAULT.MODEL.QUEUE';
 /** MQO-050: replies are awaited 30 s. */
@@ -26,6 +26,17 @@ export class PcfTimeoutError extends Error {
   ) {
     super(`No reply from the command server within ${waitMs / 1000} s`);
     this.name = 'PcfTimeoutError';
+  }
+}
+
+/** Opens a queue that commands need. That one is missing says nothing about the object the command is for, so it is another error. */
+function openOwn(hConn: HConn, od: mq.MQOD, options: number): HObj {
+  const name = od.ObjectName;
+  try {
+    return open(hConn, od, options | MQC.MQOO_FAIL_IF_QUIESCING);
+  } catch (e) {
+    if (isIbmMqError(e) && e.mqrc === MQC.MQRC_UNKNOWN_OBJECT_NAME) throw new Error(`${name}, which commands need, does not exist`, { cause: e });
+    throw e;
   }
 }
 
@@ -51,13 +62,13 @@ export class PcfAgent {
       const od = new mq.MQOD();
       od.ObjectName = MODEL_QUEUE;
       // Input only: no MQOO_INQUIRE, so users need just +get on the model queue (MQO-057).
-      const hObj = open(this.hConn, od, MQC.MQOO_INPUT_AS_Q_DEF | MQC.MQOO_FAIL_IF_QUIESCING);
+      const hObj = openOwn(this.hConn, od, MQC.MQOO_INPUT_AS_Q_DEF);
       this.replyQueue = { hObj, name: od.ObjectName.trim() };
     }
     if (!this.commandQueue) {
       const od = new mq.MQOD();
       od.ObjectName = this.commandQueueName;
-      this.commandQueue = open(this.hConn, od, MQC.MQOO_OUTPUT | MQC.MQOO_FAIL_IF_QUIESCING);
+      this.commandQueue = openOwn(this.hConn, od, MQC.MQOO_OUTPUT);
     }
     return { reply: this.replyQueue, command: this.commandQueue };
   }

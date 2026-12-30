@@ -52,9 +52,9 @@ A **message list document** shows messages of one queue. It is opened from the q
 ## 4. Message details viewers
 
 - **MSG-030 [P] Raw**: message text (`MQSTR` only, decoded with the message CCSID, §6). Read-only, searchable (regex highlight), selectable, with **Copy raw data** to clipboard (NUL characters removed).
-- **MSG-031 [P] Hex**: 16 bytes per row: offset, hex bytes, characters in the display code page (CP-1252 or EBCDIC). Non-printable characters shown as `.`.
+- **MSG-031 [P] Hex**: 16 bytes per row: offset, hex bytes, characters in the display code page (CP-1252 or EBCDIC). Non-printable characters shown as `.`. Of a longer message it shows the first 16,000,000 bytes, and says so **[C]**.
 - **MSG-032 [P] XML**: if the text parses as XML, a formatted, collapsible tree/editor view; otherwise says that the text is not valid XML **[C]** (v1 showed `<not_an_xml_structure />`).
-- **MSG-033 [P] Json**: if the text parses as JSON, a collapsible tree with type colouring and array lengths; otherwise says that the text is not valid JSON **[C]**.
+- **MSG-033 [P] Json**: if the text parses as JSON, a collapsible tree with type colouring and array lengths; otherwise says that the text is not valid JSON **[C]**. Numbers are shown as they are in the text, with all their digits **[C]**.
 - **MSG-034 [P] Parser**: result of the loaded parser definition applied to the message text (spec 07). Shows the definition file name and a Load… action.
 - **MSG-035 [C]** Viewers load the full body on demand (ARC-033); bodies over 1 MiB show a warning and the first part only, with "load all". Making the size a setting is optional. The raw view draws at most 2 MiB of text; copying takes everything loaded.
 - **MSG-036 [N]** A **Properties** tab shows the message properties (name, value, type) and every field of the MQMD, with the name of the MQ constant where there is one. Both are read when the tab opens, for every message, text or not. Properties come as an MQRFH2 header (`MQGMO_PROPERTIES_FORCE_MQRFH2`), whose folders are read in any CCSID and encoding. Names in the `usr` folder are shown without it, others as `folder.name`. A folder that is not name and value pairs is shown as it is. Identifiers are in hexadecimal; the message, correlation and group ID are also shown as characters in the display code page, as in the list, or as "none" when they are not set. v1 did not show any of this.
@@ -85,7 +85,7 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 
 ## 6. Character sets
 
-- **MSG-050 [P]** Message text decoding uses the MQMD CCSID, mapped to a JS decoder through a CCSID table (port of v1 `WsUtils.GetEncoding`, spec 08 §5). If decoding fails, fall back to Latin-1 decoding of the bytes. For CCSIDs 1200, 13488 and 17584 the byte order comes from the MQMD Encoding, as MQ itself does **[C]**.
+- **MSG-050 [P]** Message text decoding uses the MQMD CCSID, mapped to a JS decoder through a CCSID table (port of v1 `WsUtils.GetEncoding`, spec 08 §5). If decoding fails, fall back to Latin-1 decoding of the bytes. For CCSIDs 1200, 13488 and 17584 the byte order comes from the MQMD Encoding, as MQ itself does **[C]**. A byte order mark at the start stays in the text, so that positions are those of the message **[C]**.
 - **MSG-051 [P]** Display code page selector for IDs and hex character column: **CP-1252** or **EBCDIC** (v1 used code page 500 for display; v2 uses the "EBCDIC code page" setting, default `CP500`).
 - **MSG-052 [N]** The codepages package MUST include at least EBCDIC 037, 273, 277, 278, 280, 284, 285, 297, 500, 871, 1047, 1140–1149, the DOS code pages that Windows queue managers use by default (437, 850, 858, 852, 866 and others), all single-byte Windows/ISO code pages including IBM's euro numbers for them (5346–5354), Chinese 936/950, and UTF-8/UTF-16. Double-byte EBCDIC is optional. The tables are generated from glibc by `scripts/gen-single-byte-tables.sh`; it has none for CCSID 838 (Thai), which is shown as Latin-1.
 

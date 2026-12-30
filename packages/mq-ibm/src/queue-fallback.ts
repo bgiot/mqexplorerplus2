@@ -8,7 +8,7 @@ export function inquireQueueWithMqi(hConn: HConn, name: string): QueueRow {
   od.ObjectName = name;
   const hObj = open(hConn, od, MQC.MQOO_INQUIRE | MQC.MQOO_FAIL_IF_QUIESCING);
   // Opening a model queue creates a dynamic queue: recognise it by the changed name and leave nothing behind.
-  const isModel = od.ObjectName.trim() !== name;
+  const isModel = od.ObjectName.trim() !== name.trim();
   try {
     if (isModel) return { name, type: 'model' };
     // Selectors depend on the queue type (an alias has no depth), so the type comes first.

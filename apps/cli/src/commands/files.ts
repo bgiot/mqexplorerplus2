@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { failure, UsageError } from '../errors.ts';
 import type { Options, Values } from '../options.ts';
+import { readStdin } from '../terminal.ts';
 
 export const fileFailure = (what: string, e: unknown) => failure(`${what}${e instanceof Error && 'code' in e ? ` (${String(e.code)})` : ''}`);
 
@@ -25,10 +26,7 @@ export function checkSource(file: string, values: Values): string {
 
 export async function readSource(file: string): Promise<Buffer> {
   try {
-    if (file !== '-') return await readFile(file);
-    const parts: Buffer[] = [];
-    for await (const part of process.stdin) parts.push(Buffer.from(part as Uint8Array));
-    return Buffer.concat(parts);
+    return await (file === '-' ? readStdin() : readFile(file));
   } catch (e) {
     throw fileFailure('The file could not be read', e);
   }

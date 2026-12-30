@@ -72,6 +72,8 @@ export type Received<K extends Method> = z.output<(typeof requests)[K]>;
 /** What the MQ worker answers to each request of main. */
 export interface WorkerValues {
   connect: QueueManagerInfo;
+  /** Null when the queue manager does not tell. */
+  readCcsid: number | null;
   list: string[];
   describe: ObjectRows[ObjectKind][];
   startBrowse: number;

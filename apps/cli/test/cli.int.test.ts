@@ -26,13 +26,14 @@ interface Outcome {
 }
 
 /** `during` can act while the program runs. */
-function mqx(args: string[], { env = {}, input = '', during }: { env?: Record<string, string>; input?: string; during?: (kill: (signal: NodeJS.Signals) => void) => void } = {}): Promise<Outcome> {
+function mqx(args: string[], { env = {}, input = '', inputAfter = 0, during }: { env?: Record<string, string>; input?: string; inputAfter?: number; during?: (kill: (signal: NodeJS.Signals) => void) => void } = {}): Promise<Outcome> {
   const child = spawn(process.execPath, [join(root, 'out/mqx.js'), ...args], { env: { ...process.env, ...env } });
   const outcome: Outcome = { code: null, out: '', err: '' };
   child.stdout.setEncoding('utf8').on('data', (t: string) => (outcome.out += t));
   child.stderr.setEncoding('utf8').on('data', (t: string) => (outcome.err += t));
   child.stdin.on('error', () => undefined); // it may end without reading
-  child.stdin.end(input);
+  if (inputAfter === 0) child.stdin.end(input);
+  else setTimeout(() => child.stdin.end(input), inputAfter);
   during?.((signal) => child.kill(signal));
   return new Promise((resolve, reject) => {
     child.on('error', reject);
@@ -87,6 +88,7 @@ describe.runIf(host)('mqx (spec 13)', () => {
       mqx(['qm', 'show', ...CONNECTION]),
       mqx(['qm', 'show', ...user, '--password-file', file]),
       mqx(['qm', 'show', ...user, '--password-file', '-'], { input: password }),
+      mqx(['qm', 'show', ...user, '--password-file', '-'], { input: password, inputAfter: 1500 }), // as a password manager in a pipe
       mqx(['qm', 'show'], { env: { MQX_QM: name, MQX_HOST: host ?? '', MQX_CHANNEL: 'DEV.ADMIN.SVRCONN', MQX_USER: 'admin', MQX_PASSWORD: password } }),
     ]);
     for (const { code, out, err } of outcomes) {

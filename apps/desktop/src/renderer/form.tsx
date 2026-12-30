@@ -55,6 +55,16 @@ export function Dialog(props: { title: string; busy?: boolean; formRef?: RefObje
     return () => el?.close();
   }, []);
 
+  // Of two Escapes, Chromium lets `onCancel` refuse only the first. On the window: a disabled button has lost the focus to the page.
+  useEffect(() => {
+    if (!busy) return;
+    const refuse = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') e.preventDefault();
+    };
+    window.addEventListener('keydown', refuse, true);
+    return () => window.removeEventListener('keydown', refuse, true);
+  }, [busy]);
+
   return (
     <dialog
       ref={dialog}
@@ -65,6 +75,8 @@ export function Dialog(props: { title: string; busy?: boolean; formRef?: RefObje
         e.preventDefault();
         if (!busy) props.onClose();
       }}
+      // Closed by the browser after all. It is open again when React only mounted it a second time, as in development.
+      onClose={(e) => !e.currentTarget.open && props.onClose()}
     >
       <form
         ref={formRef}

@@ -4,9 +4,9 @@
  */
 import { app, dialog, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { csvHeader, CsvExports, csvRow, decodeTextFile, isSurelyText, splitLines } from '@mqx/engine';
+import { csvHeader, CsvExports, csvRow, decodeTextFile, isSurelyText, replaceFile, splitLines } from '@mqx/engine';
 import { keyOf, type MessageSummary } from '@mqx/mq-core';
 import { formatDefinition, readDefinition } from '@mqx/parser';
 import { MAX_MESSAGE_BYTES, MAX_PARSER_CHARS } from '../shared/schemas.ts';
@@ -191,7 +191,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     });
     if (!filePath) return { ok: true, value: null };
     try {
-      await writeFile(filePath, formatDefinition(text), 'utf8');
+      await replaceFile(filePath, formatDefinition(text));
       return { ok: true, value: basename(filePath) };
     } catch (e) {
       return fileError('The parser definition could not be saved', e);
