@@ -1,7 +1,10 @@
 /** What usually helps when a connection fails. MQ reports several causes with the same, sometimes surprising, reason. */
 import type { ConnectionParams, MqError } from './types.ts';
 
-export function connectionHint(error: MqError, params: ConnectionParams | undefined): string | undefined {
+/** macOS asks no permission for these. */
+const isThisComputer = (host: string) => /^(?:localhost|127\.[\d.]+|::1)$/iu.test(host.trim());
+
+export function connectionHint(error: MqError, params: ConnectionParams | undefined, onMac: boolean): string | undefined {
   if (params?.kind !== 'remote') return undefined;
   const direct = params.ccdtUrl === undefined ? params : undefined;
   switch (error.reasonCode) {
@@ -18,6 +21,11 @@ export function connectionHint(error: MqError, params: ConnectionParams | undefi
         : 'This channel wants TLS: turn it on under TLS and advanced options.';
     case 2058:
       return direct ? undefined : 'Check that the CCDT can be read, and has a channel for this queue manager.';
+    case 2538:
+      // CON-072: MQ only sees that there is no way to the host.
+      return onMac && !(direct && isThisComputer(direct.host))
+        ? 'Check the host and port. If they are right, macOS may be blocking the app.\nIn System Settings > Privacy & Security > Local Network,\nturn on MQ Explorer Plus 2. Then connect again.'
+        : undefined;
     case 2059:
       return direct?.securityExit ? 'Check the host and port. This also happens when the security exit cannot be loaded.' : undefined;
     default:

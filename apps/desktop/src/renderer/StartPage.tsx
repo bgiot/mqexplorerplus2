@@ -48,6 +48,7 @@ export function StartPage(props: {
           key={`${start.key}/${settings.defaultPort}/${settings.defaultChannel}`}
           canRemote={status.remoteClient !== null}
           canLocal={status.localInstallation !== null}
+          onMac={status.platform.startsWith('darwin')}
           localQueueManager={status.localInstallation?.queueManager}
           settings={settings}
           savedPasswords={props.savedPasswords}

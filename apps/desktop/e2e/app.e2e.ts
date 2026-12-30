@@ -281,6 +281,15 @@ test('fills in the form from a recent connection, in the list and the menu (CON-
     await expect(page.locator('form').getByRole('alert')).toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(page.locator('form').getByRole('alert')).toBeVisible({ timeout: 60_000 });
+    // CON-072: on macOS a missing permission looks like a wrong host, but never for this computer.
+    const hint = page.getByText('Privacy & Security > Local Network');
+    await expect(hint).toHaveCount(0);
+    if (process.platform === 'darwin') {
+      await page.getByLabel('Host').fill('0.0.0.0'); // this computer as well, which the app does not know
+      await page.keyboard.press('Enter');
+      await expect(hint).toBeVisible({ timeout: 60_000 });
+      await page.screenshot({ path: 'test-results/local-network.png' });
+    }
   }
   await menu('File', 'Recent Connections', 'Clear History');
   await expect(page.getByText('Recent connections')).toHaveCount(0);

@@ -256,6 +256,7 @@ mqx channels start TO.PARTNER
 | `mqx` is not found | Open a new terminal, or see [Start](#start) |
 | `IBM MQ client not found` | On macOS, install IBM's MQ toolkit. Or give the folder of a client with `--mq-client` |
 | `MQRC_NOT_AUTHORIZED (2035)` | The user ID or password is wrong, or this user may not do it. The error log of the queue manager says why |
+| `MQRC_HOST_NOT_AVAILABLE (2538)` | Wrong host or port, or a firewall. On macOS, a terminal program other than Apple's Terminal can also need the permission for the local network: *System Settings > Privacy & Security > Local Network* |
 | `No password for …` | The script has no password: see [Password](#password) |
 | `This command asks before it goes on` | Add `--yes`, after trying it with `--dry-run` |
 | `The result is not complete` | The connection was lost while reading. Run the command again |
