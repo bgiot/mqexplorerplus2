@@ -1340,7 +1340,8 @@ test.describe('against the developer queue manager', () => {
     const resize = (width = 0, height = 0) => app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]?.setContentSize(w, h), [width, height] as const);
     await resize(1008, 700);
     await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1008);
-    expect(await page.evaluate(() => [...document.querySelectorAll('.content')].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0]);
+    // The progress line follows one frame later.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.content')].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0]);
     await page.screenshot({ path: 'test-results/small-window.png' });
     await resize(...(size ?? []));
     await list.getByRole('button', { name: 'Show all loaded' }).click();
