@@ -42,7 +42,7 @@ macOS is a preview: IBM has no MQ client for Mac that we may ship, and supports 
 development only. Install IBM's *MQ toolkit for macOS* in `/opt/mqm`, then start the app. If it is in another folder,
 choose that folder in *Settings > MQ client*.
 
-macOS asks whether the app may find devices on your local network. Allow it: without it, the app cannot reach a queue
+At the first start, macOS asks whether the app may find devices on your local network. Allow it: without it, the app cannot reach a queue
 manager on your network, or in a virtual machine on your Mac, and connecting ends with error 2538. To allow it later:
 
 1. Open *System Settings > Privacy & Security > Local Network*.

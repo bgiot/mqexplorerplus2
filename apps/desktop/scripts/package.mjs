@@ -12,7 +12,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { createRequire } from 'node:module';
 import { basename, join, sep } from 'node:path';
 import { Arch, build, Platform } from 'electron-builder';
-import { localNetworkText } from './mac-info.mjs';
+import { localNetworkText, setProgramId } from './mac-info.mjs';
 import { thirdPartyNotices } from './notices.mjs';
 
 const desktop = join(import.meta.dirname, '..');
@@ -103,12 +103,14 @@ const signsMac = Boolean(env.CSC_LINK || env.CSC_NAME);
 // Installs the link /usr/bin/mqx, and removes it with the package.
 const commandLink = [`${join(release, 'mqx')}=/usr/bin/mqx`];
 
+const appId = 'be.dotconsulting.mqexplorerplus2';
+
 await build({
   projectDir: desktop,
   targets: target.builder.createTarget(args.includes('--dir') ? 'dir' : only ? [only] : target.installers, Arch[target.arch]),
   publish: 'never',
   config: {
-    appId: 'be.dotconsulting.mqexplorerplus2',
+    appId,
     // On Linux this names the folder in /opt. Chromium's sandbox helper cannot start an app from a path with spaces.
     productName: platform === 'linux' ? 'mq-explorer-plus-2' : productName,
     copyright: '© Bertrand Giot',
@@ -152,7 +154,9 @@ await build({
     linux: { executableName: 'mq-explorer-plus-2', syncDesktopName: true, icon: 'build/icon.png', category: 'Development', synopsis: 'Explorer for IBM MQ queue managers', desktop: { entry: { Name: productName } } },
     deb: { fpm: commandLink },
     rpm: { fpm: commandLink },
+    // Before signing.
     async afterPack({ appOutDir, packager }) {
+      if (platform === 'darwin') setProgramId(join(appOutDir, `${productName}.app`, 'Contents/MacOS', productName), `${appId} ${version}`); // CON-072
       // NFR-041: the package has the pinned client and Node.js.
       const resources = packager.getResourcesDir(appOutDir);
       if (versionOfNode(join(resources, 'cli/node')) !== nodeVersion) throw new Error(`The package does not have Node.js ${nodeVersion}`);

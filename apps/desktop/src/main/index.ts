@@ -6,6 +6,7 @@ import { createAppSettings } from './app-settings.ts';
 import { createConnections } from './connections.ts';
 import { createFiles } from './files.ts';
 import { registerHandlers } from './ipc.ts';
+import { askForLocalNetwork } from './local-network.ts';
 import { LogFiles, logConsole } from './log.ts';
 import { createAppWindow, inBackground } from './main-window.ts';
 import { SecretStore } from './secrets.ts';
@@ -50,6 +51,8 @@ app.whenReady().then(() => {
   settings.start();
   registerHandlers(appOrigin(rendererDir), { settings, connections, files, appWindow });
   appWindow.open();
+  // Once the window is there, so it is clear which app asks. Not in the tests, which nobody watches.
+  if (process.platform === 'darwin' && !inBackground) appWindow.current()?.once('show', askForLocalNetwork);
   app.on('second-instance', appWindow.show);
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) appWindow.open();
