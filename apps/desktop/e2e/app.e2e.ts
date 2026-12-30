@@ -863,8 +863,13 @@ test.describe('against the developer queue manager', () => {
     // UI-030: in a narrow window the command queue is cut off first, and nothing leaves the bar.
     // The widths come from the texts, which depend on the fonts and the queue manager.
     const widths = await footer.evaluate((bar) => {
-      bar.style.width = 'max-content';
-      const all = bar.offsetWidth;
+      // Not max-content: that counts the sections as small as they can get.
+      bar.style.width = '3000px';
+      const rest = bar.querySelector<HTMLElement>('.rest');
+      if (!rest) throw new Error('No connection');
+      rest.style.flexGrow = '0';
+      const all = Math.ceil(rest.getBoundingClientRect().right - bar.getBoundingClientRect().left + parseFloat(getComputedStyle(bar).paddingRight));
+      rest.style.flexGrow = '';
       const queue = bar.querySelector<HTMLElement>('.command-queue')?.offsetWidth ?? 0;
       bar.style.width = '';
       return { queueCut: `${all - 50}px`, bothCut: `${all - queue}px` };
