@@ -21,6 +21,7 @@ import { Choice } from './ObjectTab.tsx';
 import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 import { useQueueParser } from './ParserTab.tsx';
 import { PutDialog } from './PutDialog.tsx';
+import { LostBanner, useReconnected, type LostConnection } from './reconnect.tsx';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
 import { REFRESH_KEYS } from './shortcuts.ts';
@@ -166,11 +167,13 @@ function Access({ label, inhibited }: { label: string; inhibited: boolean | unde
 export function MessageListView(props: {
   qm: QueueManagerDocument;
   queue: string;
-  lost: boolean;
+  /** Set while there is no connection. */
+  lost: LostConnection | undefined;
   visible: boolean;
   settings: Settings;
 }) {
-  const { qm, queue, lost, visible, settings } = props;
+  const { qm, queue, visible, settings } = props;
+  const lost = props.lost !== undefined;
   const { connectionId } = qm;
   const [list] = useState(() => new MessageList(window.mqx, connectionId, queue));
   const state = useSyncExternalStore(list.subscribe, list.getState);
@@ -301,6 +304,12 @@ export function MessageListView(props: {
       });
   }
 
+  // The messages chosen before may be gone.
+  useReconnected(lost, () => {
+    selectAll(false);
+    void list.refresh();
+  });
+
   // UI-024: refreshing a message list is searching from the top.
   useReadAgain(visible, (what) => what === 'refresh' && search('top'));
 
@@ -309,11 +318,7 @@ export function MessageListView(props: {
 
   return (
     <section className="messages" hidden={!visible}>
-      {lost && (
-        <div className="banner warn" role="alert">
-          Connection lost. Close this tab and open the queue manager again.
-        </div>
-      )}
+      {props.lost && <LostBanner name={qm.info.name} lost={props.lost} />}
       <form
         className="search-panel"
         aria-label="Search messages"

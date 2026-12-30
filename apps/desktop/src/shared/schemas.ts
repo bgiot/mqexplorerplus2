@@ -51,8 +51,10 @@ export const ConnectRequestSchema = z.object({
   useSaved: z.boolean().optional(),
   remember: z.boolean().optional(),
 });
+export const ReconnectRequestSchema = z.object({ connectionId: z.uuid(), password: secret, keyRepositoryPassword: secret });
 export const ConnectionFileSchema = z.enum(['keyRepository', 'ccdt', 'securityExit']);
 export const ConnectionIdSchema = z.string().uuid();
+export const CancelConnectingSchema = ConnectionIdSchema.optional();
 export const ObjectKindSchema = z.enum(['queues', 'channels', 'listeners']);
 /** What the visible document can do. */
 export const ReadAgainSchema = z.array(z.enum(['refresh', 'reload'])).max(2).readonly();

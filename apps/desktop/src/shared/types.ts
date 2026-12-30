@@ -157,6 +157,28 @@ export interface ConnectRequest {
   remember?: boolean | undefined;
 }
 
+/** The passwords a connection can have. */
+export interface PasswordKinds {
+  password: boolean;
+  keyRepositoryPassword: boolean;
+}
+
+/** CON-063. Only the passwords that main asked for; it knows the rest. */
+export interface ReconnectRequest {
+  connectionId: string;
+  password?: string | undefined;
+  keyRepositoryPassword?: string | undefined;
+}
+
+/** First these passwords must be typed: they are not saved, or were refused with `error`. */
+export interface PasswordQuestion {
+  ask: PasswordKinds;
+  error?: MqError;
+  /** The user chose to remember the passwords of this connection: what is typed now is saved too, once it works. */
+  remember: boolean;
+}
+export type ReconnectReply = { doc: QueueManagerDocument } | PasswordQuestion;
+
 /** A message parser definition (spec 07). The page sees only the name of the file, not its folder. */
 export interface ParserFile {
   name: string;

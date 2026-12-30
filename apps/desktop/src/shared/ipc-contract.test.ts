@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import { Channels } from './channels.ts';
 import { requests, type Received } from './ipc-contract.ts';
 import type { QueueParserSchema, RecentConnectionSchema } from './schemas.ts';
-import type { ConnectRequest, DumpRequest, PutFileRequest, QueueParser, RecentConnection, Settings } from './types.ts';
+import type { ConnectRequest, DumpRequest, PutFileRequest, QueueParser, RecentConnection, ReconnectRequest, Settings } from './types.ts';
 
 /** With every optional field required, a field that a schema lacks is an error. zod would drop it without a word. */
 type Full<T> = T extends object ? { [K in keyof T]-?: Full<T[K]> } : T;
@@ -20,6 +20,7 @@ describe('IPC contract (ARC-030)', () => {
   it('has schemas that know every field of the types', () => {
     expectTypeOf<Full<Received<'openQueueManager'>>>().toExtend<Full<Omit<ConnectRequest, 'params'>>>();
     expectTypeOf<Full<Received<'openQueueManager'>['params']>>().toExtend<Full<ConnectionParams>>();
+    expectTypeOf<Full<Received<'reconnect'>>>().toExtend<Full<ReconnectRequest>>();
     expectTypeOf<Full<Received<'startBrowse'>['request']>>().toExtend<Full<BrowseRequest>>();
     expectTypeOf<Full<Received<'putMessages'>['request']>>().toExtend<Full<PutOptions>>();
     expectTypeOf<Full<Received<'putFile'>['request']>>().toExtend<Full<PutFileRequest>>();

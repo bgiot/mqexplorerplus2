@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { mqDataFolder, workerEnvironment } from '@mqx/engine';
-import { describeConnection, documentTitle, filterId, NO_FILTER } from '@mqx/mq-core';
+import { describeConnection, documentTitle, filterId, formatMqError, MQRC, NO_FILTER } from '@mqx/mq-core';
 import { Channels } from '../shared/channels.ts';
 import type { WorkerValues } from '../shared/ipc-contract.ts';
-import type { ConnectionFile, ConnectRequest, ObjectKind, QueueManagerDocument, QueueManagerInfo, Result } from '../shared/types.ts';
+import type { ConnectionFile, ConnectRequest, ObjectKind, PasswordKinds, QueueManagerDocument, QueueManagerInfo, ReconnectReply, ReconnectRequest, Result } from '../shared/types.ts';
 import type { AppSettings } from './app-settings.ts';
 import type { AppWindow } from './main-window.ts';
-import { secretsToSave, withoutPassword, withSavedPasswords, type SecretsToSave } from './passwords.ts';
+import { forReconnect, passwordsIn, replacedSecrets, secretsToSave, withoutPassword, withSavedPasswords, type SecretsToSave } from './passwords.ts';
 import { done, fail } from './result.ts';
 import type { SecretStore } from './secrets.ts';
 import type { SettingsStore } from './settings-store.ts';
@@ -19,12 +19,17 @@ import { MqWorker, type RequestBody, type RequestType } from './workers.ts';
 
 interface OpenDocument {
   doc: QueueManagerDocument;
-  worker: MqWorker;
-  /** How it was opened, for the recent connections. Without passwords. */
+  /** Undefined once it stopped by itself: the connection is lost until the user reconnects (CON-063). */
+  worker: MqWorker | undefined;
+  /** How it was opened, for the recent connections and to reconnect. Without passwords. */
   origin: Pick<ConnectRequest, 'params' | 'filter'>;
+  /** Which passwords it was opened with. */
+  passwords: PasswordKinds;
   /** What to save once this becomes a recent connection. */
   toSave: SecretsToSave;
 }
+
+const NOT_CONNECTED = 'This queue manager is not connected';
 
 const CONNECTION_FILES: Record<ConnectionFile, { title: string; filters: Electron.FileFilter[] }> = {
   keyRepository: { title: 'Key repository', filters: [{ name: 'Key repositories', extensions: ['kdb', 'p12', 'pfx'] }] },
@@ -52,8 +57,8 @@ export function createConnections(needs: {
 }) {
   const { store, secrets, trust, settings, appWindow, workerEntry } = needs;
   const documents = new Map<string, OpenDocument>();
-  /** Still connecting, and not cancelled. */
-  const connecting = new Set<MqWorker>();
+  /** Still connecting, and not cancelled; with the document when it is to reconnect. */
+  const connecting = new Map<MqWorker, string | undefined>();
 
   async function mayUseCcdt(url: string): Promise<boolean> {
     if (trust.mayUseCcdt(url)) return true;
@@ -94,10 +99,24 @@ export function createConnections(needs: {
     return { ok: true, value: { ...connected.value, ...(ccsid.value === null ? {} : { ccsid: ccsid.value }) } };
   }
 
-  async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
-    const { filter, remember } = request;
+  /** The worker of a document stopped by itself (ARC-012). The document stays, for the user to reconnect or to close it. */
+  function onLost(worker: MqWorker): void {
+    for (const [connectionId, open] of documents) {
+      if (open.worker !== worker) continue;
+      open.worker = undefined;
+      appWindow.send(Channels.connectionLost, connectionId);
+    }
+  }
+
+  /** Gives a document that lost its connection a new one. */
+  function repair(open: OpenDocument, worker: MqWorker, info: QueueManagerInfo): void {
+    open.worker = worker;
+    open.doc = { ...open.doc, info };
+  }
+
+  /** Starts a worker and connects it, for a new document or for one that lost its connection. */
+  async function connect(params: ConnectRequest['params'], connectionId?: string): Promise<Result<{ worker: MqWorker; info: QueueManagerInfo }>> {
     const askedFrom = appWindow.current();
-    const params = request.useSaved ? withSavedPasswords(request.params, secrets) : request.params;
     if (params.kind === 'remote' && params.ccdtUrl === undefined && params.securityExit && !trust.mayLoadExit(params.securityExit.name)) {
       return fail('Choose the security exit library with the Browse button.');
     }
@@ -109,17 +128,13 @@ export function createConnections(needs: {
       return fail(params.kind === 'local' ? 'No local IBM MQ installation was found' : 'IBM MQ client not found');
     }
 
-    const connectionId = randomUUID();
     const dataFolder = mqDataFolder(location, process.platform, process.env, ownDataFolder);
     if (dataFolder !== undefined) console.info(`The MQ client cannot use the home folder; its data goes to ${dataFolder}`);
     const env = workerEnvironment(location, process.platform, process.env, dataFolder);
-    const worker = new MqWorker(workerEntry, env, params.queueManager || 'default', () => {
-      documents.delete(connectionId);
-      appWindow.send(Channels.connectionLost, connectionId);
-    });
+    const worker = new MqWorker(workerEntry, env, params.queueManager || 'default', () => onLost(worker));
 
     console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
-    connecting.add(worker);
+    connecting.set(worker, connectionId);
     const result = await connectWorker(worker, params);
     if (!connecting.delete(worker)) return fail('Cancelled');
     if (!result.ok) {
@@ -131,45 +146,98 @@ export function createConnections(needs: {
       await worker.stop();
       return fail('The window was closed');
     }
+    return { ok: true, value: { worker, info: result.value } };
+  }
+
+  async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
+    const { filter, remember } = request;
+    const params = request.useSaved ? withSavedPasswords(request.params, secrets) : request.params;
+    const connected = await connect(params);
+    if (!connected.ok) return connected;
+    const { worker, info } = connected.value;
     const toSave = secretsToSave(params, remember);
     const origin = { params: withoutPassword(params), filter };
-    const info = result.value;
+    const passwords = passwordsIn(params);
     if (request.target === 'queueManager') settings.rememberConnection(origin, toSave);
 
     // CON-014: the same connection and filter activates the existing document.
     for (const open of documents.values()) {
       if (open.doc.info.uniqueId === info.uniqueId && filterId(open.doc.filter) === filterId(filter)) {
-        await worker.stop();
+        // One that lost its connection gets this one: opening it again repairs its tabs too.
+        if (open.worker) await worker.stop();
+        else repair(open, worker, info);
         // For the queue that is opened next: what the user chose now counts.
         open.origin = { ...origin, filter: NO_FILTER };
+        open.passwords = passwords;
         open.toSave = toSave;
         return { ok: true, value: open.doc };
       }
     }
 
+    const connectionId = randomUUID();
     const doc: QueueManagerDocument = { connectionId, title: documentTitle(info.name, filter), info, filter };
-    documents.set(connectionId, { doc, worker, origin: { ...origin, filter: NO_FILTER }, toSave });
+    documents.set(connectionId, { doc, worker, origin: { ...origin, filter: NO_FILTER }, passwords, toSave });
     return { ok: true, value: doc };
   }
 
-  /** The MQ client cannot be interrupted while it connects, so its worker ends. */
-  function cancelConnecting(): Promise<Result<null>> {
-    for (const worker of connecting) worker.kill();
-    connecting.clear();
+  /** CON-063: the document keeps its ID, so its tabs go on where they were. Only the user starts this. */
+  async function reconnect({ connectionId, ...typed }: ReconnectRequest): Promise<Result<ReconnectReply>> {
+    const open = documents.get(connectionId);
+    if (!open) return fail(NOT_CONNECTED);
+    if (open.worker) return { ok: true, value: { doc: open.doc } };
+    const { params, missing } = forReconnect(open.origin.params, open.passwords, typed, secrets);
+    const remember = settings.remembersPasswords(open.origin.params);
+    if (missing) return { ok: true, value: { ask: missing, remember } };
+
+    const connected = await connect(params, connectionId);
+    if (!connected.ok) {
+      if (open.worker) return { ok: true, value: { doc: open.doc } }; // opened again meanwhile, from the Start page
+      const { error } = connected;
+      if (error.reasonCode !== MQRC.NOT_AUTHORIZED || !open.passwords.password) return connected;
+      console.error(`Reconnecting failed: ${formatMqError(error)}`); // NFR-031: for the page it is a question, not an error
+      // The password was changed, or mistyped. What else was typed is not kept either.
+      const keyRepositoryPassword = forReconnect(open.origin.params, open.passwords, {}, secrets).missing?.keyRepositoryPassword ?? false;
+      return { ok: true, value: { ask: { password: true, keyRepositoryPassword }, error, remember } };
+    }
+    const { worker, info } = connected.value;
+    const refuse = async (message: string) => {
+      await worker.stop();
+      return fail(message);
+    };
+    if (documents.get(connectionId) !== open) return refuse('The tab was closed');
+    // A CCDT or an address can lead elsewhere by now, and the lists of the tabs are of the first queue manager.
+    if (info.uniqueId !== open.doc.info.uniqueId) return refuse(`This connection now leads to another queue manager, ${info.name}. Open it from the Start page`);
+    const replaced = replacedSecrets(open.origin.params, typed, secrets);
+    if (replaced) {
+      settings.savePasswords(open.origin.params, replaced);
+      open.toSave = undefined; // it has the old ones
+    }
+    if (open.worker) await worker.stop(); // as above
+    else repair(open, worker, info);
+    return { ok: true, value: { doc: open.doc } };
+  }
+
+  /** The MQ client cannot be interrupted while it connects, so its worker ends. Without an ID, for the Start page. */
+  function cancelConnecting(connectionId?: string): Promise<Result<null>> {
+    for (const [worker, id] of connecting) {
+      if (id !== connectionId) continue;
+      worker.kill();
+      connecting.delete(worker);
+    }
     return Promise.resolve(done);
   }
 
   async function listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>> {
     const filter = documents.get(connectionId)?.doc.filter;
-    if (!filter) return fail('This queue manager is not connected');
+    if (!filter) return fail(NOT_CONNECTED);
     return askWorker(connectionId, { type: 'list', kind, filter });
   }
 
   /** Passes a request on to the worker of a connection. */
   async function askWorker<T extends RequestType>(connectionId: string, body: RequestBody<T>): Promise<Result<WorkerValues[T]>> {
-    const open = documents.get(connectionId);
-    if (!open) return fail('This queue manager is not connected');
-    return open.worker.request(body);
+    const worker = documents.get(connectionId)?.worker;
+    if (!worker) return fail(NOT_CONNECTED);
+    return worker.request(body);
   }
 
   function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {
@@ -181,7 +249,8 @@ export function createConnections(needs: {
   async function closeQueueManager(connectionId: string): Promise<Result<null>> {
     const open = documents.get(connectionId);
     documents.delete(connectionId);
-    await open?.worker.stop();
+    await cancelConnecting(connectionId);
+    await open?.worker?.stop();
     return done;
   }
 
@@ -189,22 +258,23 @@ export function createConnections(needs: {
   async function closeAll(): Promise<void> {
     const open = [...documents.values()];
     documents.clear();
-    await Promise.all(open.map((d) => d.worker.stop()));
+    await Promise.all(open.map((d) => d.worker?.stop()));
   }
 
   return {
     chooseConnectionFile,
     open: openQueueManager,
+    reconnect,
     cancelConnecting,
     listObjects,
     ask: askWorker,
     rememberQueue,
     close: closeQueueManager,
     closeAll,
-    /** What the queue manager told about itself; undefined when it is not connected. */
+    /** What the queue manager told about itself when it was connected; undefined when it is not open. */
     info: (connectionId: string): QueueManagerInfo | undefined => documents.get(connectionId)?.doc.info,
-    any: () => documents.size > 0,
+    any: () => [...documents.values()].some((d) => d.worker),
     /** An action is running that changes or copies something. */
-    busy: () => [...documents.values()].some((d) => d.worker.busy),
+    busy: () => [...documents.values()].some((d) => d.worker?.busy),
   };
 }

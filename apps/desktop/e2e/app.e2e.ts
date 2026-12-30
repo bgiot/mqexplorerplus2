@@ -2,7 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type AddressInfo, type Socket } from 'node:net';
+import { createConnection, createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -172,6 +172,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'putMessages',
     'readMessage',
     'readProperties',
+    'reconnect',
     'rememberQueue',
     'saveParser',
     'saveSettings',
@@ -2339,11 +2340,248 @@ test.describe('against the developer queue manager', () => {
     await page.screenshot({ path: 'test-results/copy-details.png' });
   });
 
-  test('reports a crashed MQ worker as a lost connection (ARC-012)', async () => {
-    await connect(adminPassword);
-    await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
-    expect(await signalWorkers('SIGTERM')).toBe(1);
-    await expect(page.getByText('Connection lost.', { exact: false })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Start', exact: true })).toBeVisible(); // the app itself keeps running
+  test.describe('a lost connection (ARC-012, CON-063)', () => {
+    /** Stands between the app and the queue manager. */
+    let way: 'open' | 'silent' | 'closed';
+    let port: number;
+    let server: ReturnType<typeof createServer>;
+    const sockets = new Set<Socket>();
+    const silent = new Set<Socket>();
+    test.beforeEach(async () => {
+      way = 'open';
+      server = createServer((socket) => {
+        sockets.add(socket.on('error', () => undefined));
+        if (way === 'closed') socket.destroy();
+        if (way === 'silent') silent.add(socket);
+        if (way !== 'open') return;
+        const on = createConnection(1414, host);
+        sockets.add(on.on('error', () => undefined));
+        socket.pipe(on).pipe(socket);
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      ({ port } = server.address() as AddressInfo);
+    });
+    test.afterEach(() => {
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      silent.clear();
+      server.close();
+    });
+
+    async function connectHere(remember: boolean) {
+      await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
+      await page.getByLabel('Host').fill('127.0.0.1');
+      await page.getByLabel('Port').fill(String(port));
+      await page.getByLabel('Channel').fill('DEV.ADMIN.SVRCONN');
+      await page.getByLabel('User ID (optional)').fill('admin');
+      await page.getByLabel('Password', { exact: true }).fill(adminPassword);
+      if (remember) await page.getByLabel('Remember password').check();
+      await page.getByRole('button', { name: 'Open' }).click();
+      await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible({ timeout: 30_000 });
+    }
+    const bar = () => page.locator('.banner.lost').locator('visible=true');
+    const button = (name: string) => bar().getByRole('button', { name, exact: true });
+    const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+
+    test('reconnects all its tabs, which stay as they were', async () => {
+      await connectHere(false);
+      await page.getByLabel('Name contains').fill('DEV.QUEUE');
+      await page.getByRole('table', { name: 'Queues' }).getByText('DEV.QUEUE.1', { exact: true }).dblclick();
+      const list = page.locator('section.messages');
+      const marker = randomUUID();
+      await list.getByLabel('Text', { exact: true }).fill(marker);
+      await list.getByRole('button', { name: 'Search from top' }).click();
+      await expect(list.locator('.list-status .count')).toContainText('of 0 selected');
+
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await expect(bar()).toContainText('The connection to QM1 was lost.');
+      await expect(tab('DEV.QUEUE.1@QM1 (disconnected)')).toBeVisible();
+      await tab('QM1 (disconnected)').click();
+      await expect(page.getByRole('button', { name: 'Reload' })).toBeDisabled();
+      await page.screenshot({ path: 'test-results/lost.png' });
+      putMessages('DEV.QUEUE.1', [{ text: marker }]);
+
+      // The password is not saved, so it is asked for: only that.
+      const dialog = page.getByRole('dialog', { name: 'Reconnect to QM1' });
+      const type = async (password: string) => {
+        await dialog.getByLabel('Password', { exact: true }).fill(password);
+        await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      };
+      await button('Reconnect').click();
+      await expect(dialog.getByLabel('Password', { exact: true })).toBeFocused();
+      await expect(dialog).not.toContainText('it replaces the saved password');
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(dialog).toContainText('Enter the password');
+      await type('not-the-password');
+      await expect(dialog.getByRole('alert')).toContainText('(2035)', { timeout: 30_000 });
+      await page.screenshot({ path: 'test-results/lost-password.png' });
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(bar()).toContainText('The connection to QM1 was lost.');
+
+      // Nothing answers: only the user ends this.
+      way = 'silent';
+      await button('Reconnect').click();
+      await type(adminPassword);
+      await expect(bar()).toContainText('Connecting to QM1…');
+      await button('Cancel').click();
+      await expect(bar()).toHaveText('The connection to QM1 was lost.Reconnect');
+
+      way = 'closed';
+      await button('Reconnect').click();
+      await type(adminPassword);
+      await expect(bar()).toContainText(/The connection to QM1 was lost\. Connection failed: MQRC_\w+ \(2\d{3}\)/u, { timeout: 30_000 });
+      await expect(button('Copy details')).toBeVisible();
+      await page.screenshot({ path: 'test-results/lost-failed.png' });
+
+      way = 'open';
+      await button('Try again').click();
+      await type(adminPassword);
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      await expect(tab('QM1')).toBeVisible();
+      await expect(page.getByLabel('Name contains')).toHaveValue('DEV.QUEUE');
+      await expect(page.getByRole('button', { name: 'Reload' })).toBeEnabled();
+      // The message list was read again, with the search it had.
+      await tab('DEV.QUEUE.1@QM1').click();
+      await expect(list.getByLabel('Text', { exact: true })).toHaveValue(marker);
+      await expect(list.getByRole('table', { name: 'Messages' })).toContainText(marker);
+      await expect(list.locator('.list-status .count')).toContainText('of 1 selected');
+      // It is a connection like any other: it can be lost again, and closing the tabs ends it.
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await expect(bar()).toContainText('was lost');
+      await page.getByRole('button', { name: 'Close DEV.QUEUE.1@QM1' }).click();
+      await page.getByRole('button', { name: 'Close QM1' }).click();
+      await expect(page.getByRole('heading', { name: 'Open queue manager' })).toBeVisible();
+    });
+
+    test('lets the user open or close the queue manager while it reconnects', async () => {
+      const startToReconnect = async () => {
+        expect(await signalWorkers('SIGTERM')).toBe(1);
+        way = 'silent';
+        await button('Reconnect').click();
+        const dialog = page.getByRole('dialog', { name: 'Reconnect to QM1' });
+        await dialog.getByLabel('Password', { exact: true }).fill(adminPassword);
+        await dialog.getByRole('button', { name: 'Reconnect' }).click();
+        await expect(bar()).toContainText('Connecting to QM1…');
+        await expect.poll(() => silent.size, { timeout: 30_000 }).toBeGreaterThan(0);
+      };
+      await connectHere(false);
+      await startToReconnect();
+      way = 'open';
+      await tab('Start').click();
+      await connectHere(false);
+      await expect(tab('QM1')).toHaveCount(1);
+      await expect(bar()).toHaveCount(0);
+      // The attempt that is still waiting fails now, and must not take the connection away.
+      const workers = () => signalWorkers('SIGCONT');
+      expect(await workers()).toBe(2);
+      for (const socket of silent) socket.destroy();
+      silent.clear();
+      await expect.poll(workers).toBe(1);
+      await page.getByRole('button', { name: 'Reload' }).click();
+      await expect(page.locator('.list-status .count').locator('visible=true')).toContainText(/of [1-9]/u);
+      await expect(tab('QM1')).toBeVisible();
+      await expect(bar()).toHaveCount(0);
+
+      await startToReconnect();
+      await page.getByRole('button', { name: 'Close QM1' }).click();
+      await expect(page.getByRole('heading', { name: 'Open queue manager' })).toBeVisible();
+      await expect.poll(workers).toBe(0);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+
+    test('asks for the password of the key repository too', async () => {
+      const keys = process.env['MQX_E2E_TLS_DIR'];
+      test.skip(!keys, 'needs a queue manager with TLS channels');
+      if (!keys) return;
+      await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
+      await page.getByLabel('Host').fill('127.0.0.1');
+      await page.getByLabel('Port').fill(String(port));
+      await page.getByLabel('Channel').fill('MQX.TLS');
+      await page.getByLabel('User ID').fill('admin');
+      await page.getByLabel('Password', { exact: true }).fill(adminPassword);
+      await page.getByText('TLS and advanced options', { exact: false }).first().click();
+      await page.getByLabel('Use TLS').check();
+      await page.getByLabel('Key repository', { exact: true }).fill(join(keys, 'client.p12'));
+      await page.getByLabel('Key repository password').fill('mqx-test');
+      await page.locator('form').getByRole('button', { name: 'Open' }).click();
+      await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible({ timeout: 30_000 });
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+
+      await button('Reconnect').click();
+      const dialog = page.getByRole('dialog', { name: 'Reconnect to QM1' });
+      await dialog.getByLabel('Password', { exact: true }).fill(adminPassword);
+      await dialog.getByLabel('Key repository password').fill('wrong');
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(bar()).toContainText('Connection failed: MQRC_', { timeout: 30_000 });
+      await button('Try again').click();
+      await dialog.getByLabel('Password', { exact: true }).fill(adminPassword);
+      await dialog.getByLabel('Key repository password').fill('mqx-test');
+      await page.screenshot({ path: 'test-results/lost-tls.png' });
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      await expect(tab('QM1')).toBeVisible();
+    });
+
+    test('replaces a saved password that the queue manager refuses', async () => {
+      const { cannotSavePasswords } = await page.evaluate(() => window.mqx.getSettings());
+      test.skip(cannotSavePasswords !== undefined, 'No place to save passwords here');
+      await connectHere(true);
+      // As if the password was changed since it was saved. Also notes what is saved from now on.
+      await app.evaluate(({ safeStorage }) => {
+        const { decryptString, encryptString } = safeStorage;
+        const saved: string[] = [];
+        Object.assign(globalThis, { savedTexts: saved, restore: () => Object.assign(safeStorage, { decryptString }) });
+        safeStorage.decryptString = () => JSON.stringify({ password: 'the-old-one' });
+        safeStorage.encryptString = (text) => {
+          saved.push(text);
+          return encryptString.call(safeStorage, text);
+        };
+      });
+      const savedTexts = () => app.evaluate(() => (globalThis as unknown as { savedTexts: string[] }).savedTexts);
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await button('Reconnect').click();
+      const dialog = page.getByRole('dialog', { name: 'Reconnect to QM1' });
+      await expect(dialog.getByRole('alert')).toContainText('(2035)', { timeout: 30_000 });
+      await expect(dialog).toContainText('it replaces the saved password');
+      await page.screenshot({ path: 'test-results/lost-refused.png' });
+      // One that does not work is not saved.
+      await dialog.getByLabel('Password', { exact: true }).fill('not-the-password');
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(dialog.getByLabel('Password', { exact: true })).toHaveValue('', { timeout: 30_000 });
+      await expect(dialog.getByRole('alert')).toContainText('(2035)');
+      expect(await savedTexts()).toEqual([]);
+      await dialog.getByLabel('Password', { exact: true }).fill(adminPassword);
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      expect(await savedTexts()).toEqual([JSON.stringify({ password: adminPassword })]);
+      // The next time it asks nothing.
+      await app.evaluate(() => (globalThis as unknown as { restore: () => void }).restore());
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await button('Reconnect').click();
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      await expect(dialog).toHaveCount(0);
+      await expect(tab('QM1')).toBeVisible();
+    });
+
+    test('uses a saved password, and opening the queue manager again repairs its tabs too', async () => {
+      const { cannotSavePasswords } = await page.evaluate(() => window.mqx.getSettings());
+      test.skip(cannotSavePasswords !== undefined, 'No place to save passwords here');
+      await connectHere(true);
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await button('Reconnect').click();
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(tab('QM1')).toBeVisible();
+
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await expect(tab('QM1 (disconnected)')).toBeVisible();
+      await tab('Start').click();
+      await page.locator('.recent').getByRole('button', { name: /QM1/u }).first().click();
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      await expect(tab('QM1')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 }); // the same tab
+      await expect(bar()).toHaveCount(0);
+      await page.getByRole('button', { name: 'Reload' }).click();
+      await expect(page.getByText('DEV.QUEUE.1', { exact: true })).toBeVisible();
+    });
   });
 });

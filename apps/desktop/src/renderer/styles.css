@@ -87,6 +87,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .banner-buttons { display: flex; gap: 8px; flex: none; }
 .banner ul { margin: 6px 0 0; padding-left: 18px; }
 .banner.warn { background: var(--warn-bg); color: var(--warn-text); }
+.banner.lost { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
+.banner.lost .icon { margin: 0; }
+.banner.lost .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.banner.lost button { flex: none; }
 .error { color: var(--error); margin: 0; }
 .muted { color: var(--muted); font-size: 12px; }
 
