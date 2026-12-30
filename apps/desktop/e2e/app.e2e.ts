@@ -845,6 +845,17 @@ test.describe('against the developer queue manager', () => {
     await expect(page.getByText(`QM1 (admin@${host}:1414/DEV.ADMIN.SVRCONN)`)).toBeVisible();
     await page.getByRole('tab', { name: 'Channels' }).click();
     await expect(page.getByText('DEV.APP.SVRCONN', { exact: true })).toBeVisible();
+    // The footers of all three lists fit in a small window (UI-030).
+    for (const name of ['Queues', 'Channels', 'Listeners']) {
+      await page.getByRole('tab', { name }).click();
+      const overflow = await footer.evaluate((bar) => {
+        bar.style.width = '800px';
+        const tooWide = bar.scrollWidth - bar.clientWidth;
+        bar.style.width = '';
+        return tooWide;
+      });
+      expect(overflow, name).toBe(0);
+    }
     await page.getByRole('tab', { name: 'Listeners' }).click();
     await page.getByLabel('System objects').locator('visible=true').check(); // the container has only SYSTEM.* listeners
     await expect(page.getByText('SYSTEM.DEFAULT.LISTENER.TCP', { exact: true })).toBeVisible();
@@ -1304,6 +1315,29 @@ test.describe('against the developer queue manager', () => {
     await search(`${marker} ("two"|10)`, 'Search loaded');
     await expect(status.locator('.count')).toContainText('of 2 selected (from 3)');
     await page.screenshot({ path: 'test-results/search-loaded.png' });
+    // UI-030: in a small window the sections shrink to their texts, and none is cut off.
+    const footer = await status.evaluate((bar) => {
+      const at = (width: string) => {
+        bar.style.width = width;
+        const sections = [...bar.querySelectorAll<HTMLElement>(':scope > :is(.updated, .count, .type, .depth, .uncommitted)')];
+        const result = { need: bar.scrollWidth, overflow: bar.scrollWidth > bar.clientWidth, cut: sections.some((e) => e.scrollWidth > e.clientWidth), widths: sections.map((e) => e.offsetWidth) };
+        bar.style.width = '';
+        return result;
+      };
+      const { need } = at('1px');
+      return { need, wide: at('1600px'), smallest: at(`${need + 1}px`) };
+    });
+    expect(footer.wide).toMatchObject({ overflow: false, cut: false });
+    // With room, each has at least its usual width, so it does not move when a number grows.
+    for (const [i, usual] of [145, 174, 114, 125, 165].entries()) expect(footer.wide.widths[i]).toBeGreaterThanOrEqual(usual);
+    expect(footer.smallest).toMatchObject({ overflow: false, cut: false });
+    const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentSize());
+    const resize = (width = 0, height = 0) => app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]?.setContentSize(w, h), [width, height] as const);
+    await resize(1008, 700);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1008);
+    expect(await page.evaluate(() => [...document.querySelectorAll('.content')].map((e) => e.scrollWidth - e.clientWidth))).toEqual([0]);
+    await page.screenshot({ path: 'test-results/small-window.png' });
+    await resize(...(size ?? []));
     await list.getByRole('button', { name: 'Show all loaded' }).click();
     await expect(status.locator('.count')).toContainText('of 3 selected');
 

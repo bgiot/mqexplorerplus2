@@ -127,21 +127,23 @@ button:disabled { opacity: 0.5; cursor: default; }
 .list-status { position: relative; z-index: 6; display: flex; align-items: center; gap: 4px; margin: 4px -16px -16px; padding: 3px 6px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* macOS rounds the corners of the window: keep the first and last section clear of them. */
 .mac :is(.list-status, .statusbar) { padding: 4px 14px 6px; }
-/* Each section keeps its place and width while numbers grow and texts change. */
+/* Each section keeps its place and width while numbers grow and texts change. Only when the bar is too small for that,
+   after the command queue and the connection gave way, do they shrink to their texts. */
 .list-status > :not(.rest), .rest :is(.connection, .note) { flex: none; height: 24px; padding: 0 6px; line-height: 22px; border: 1px solid var(--border); border-radius: 4px; }
-.list-status > .count { min-width: 174px; }
-.list-status > .type { min-width: 114px; }
+.list-status > :is(.count, .type, .depth, .uncommitted, .updated) { flex-shrink: 1; min-width: min-content; }
+.list-status > .count { flex-basis: 174px; }
+.list-status > .type { flex-basis: 114px; }
 /* Room for 999999999, the most messages a queue can hold. */
-.list-status > .depth { min-width: 125px; }
-.list-status > .uncommitted { min-width: 165px; }
-.list-status > .updated { min-width: 145px; }
+.list-status > .depth { flex-basis: 125px; }
+.list-status > .uncommitted { flex-basis: 165px; }
+.list-status > .updated { flex-basis: 145px; }
 /* The rest of the bar. Its width comes from the text of the connection alone, whatever else it shows. */
-.list-status > .rest { position: relative; flex: 1 1 auto; min-width: 124px; height: 24px; overflow: hidden; }
+.list-status > .rest { position: relative; flex: 1 100000 auto; min-width: 124px; height: 24px; overflow: hidden; }
 .rest::before { content: attr(data-connection); visibility: hidden; padding: 0 7px; }
 .rest > div { position: absolute; inset: 0; display: flex; gap: 4px; }
 .rest .connection { flex: 1 1 0; min-width: 40px; }
 /* In a narrow window the command queue gives way before the connection does. */
-.list-status > .command-queue { flex: 0 100000 auto; min-width: 60px; }
+.list-status > .command-queue { flex: 0 10000000000 auto; min-width: 60px; }
 .list-status :is(.connection, .command-queue) { overflow: hidden; text-overflow: ellipsis; }
 .rest .note { flex: 0 1 150px; min-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 .list-status > .allowed { background: var(--ok-bg); color: var(--ok-text); }
