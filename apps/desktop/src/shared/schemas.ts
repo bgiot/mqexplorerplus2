@@ -23,7 +23,7 @@ const directAddress = {
   ccdtUrl: z.undefined().optional(),
 };
 const ccdtAddress = { ccdtUrl: z.string().min(1).max(2048) };
-const remoteOptions = { userId: z.string().max(1024).optional(), reconnect: z.boolean().optional() };
+const remoteOptions = { userId: z.string().max(1024).optional() };
 const remoteParams = {
   kind: z.literal('remote'),
   queueManager: mqName,

@@ -75,7 +75,9 @@ function buildCno(params: ConnectionParams, applicationName = APPL_NAME): mq.MQC
     cno.Options = MQC.MQCNO_STANDARD_BINDING;
     return cno;
   }
-  cno.Options = MQC.MQCNO_CLIENT_BINDING | (params.reconnect ? MQC.MQCNO_RECONNECT_Q_MGR : MQC.MQCNO_RECONNECT_DISABLED);
+  // CON-053: `run` reconnects. A client that does so by itself hides that a unit of work or the place of a cursor was
+  // lost, makes every call wait while the queue manager is away, and can hang at the second time (seen with 10.0.1.0).
+  cno.Options = MQC.MQCNO_CLIENT_BINDING | MQC.MQCNO_RECONNECT_DISABLED;
   const { tls } = params;
   if (params.ccdtUrl === undefined) {
     const cd = new mq.MQCD();
@@ -184,8 +186,6 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   private session: Session;
   private readonly browses = new Map<number, BrowseCursor>();
   private nextBrowseId = 1;
-  /** By queue, what its last browse read; only when the MQ client reconnects by itself. */
-  private readonly seen = new Map<string, Set<string>>();
 
   private constructor(
     private readonly params: ConnectionParams,
@@ -387,12 +387,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
   }
 
   startBrowse(request: BrowseRequest): Promise<number> {
-    let seen: Set<string> | undefined;
-    if (this.params.kind === 'remote' && this.params.reconnect) {
-      seen = (request.after && this.seen.get(request.queue)) ?? new Set();
-      this.seen.set(request.queue, seen);
-    }
-    const cursor = new BrowseCursor(request, seen);
+    const cursor = new BrowseCursor(request);
     return this.run('Cannot browse the queue', { Queue: request.queue }, (s) => {
       cursor.open(s.hConn);
       const id = this.nextBrowseId++;
@@ -616,9 +611,7 @@ export class IbmQueueManagerConnection implements QueueManagerConnection {
     };
     let hConn: HConn | undefined;
     try {
-      // A client that reconnects by itself hides that a unit of work or the place of a cursor was lost.
-      const params: ConnectionParams = this.params.kind === 'local' ? this.params : { ...this.params, reconnect: false };
-      hConn = connect(params.queueManager, buildCno(params, this.options.applicationName));
+      hConn = connect(this.params.queueManager, buildCno(this.params, this.options.applicationName));
       return Promise.resolve(start(hConn, checked));
     } catch (e) {
       if (hConn) safeDisconnect(hConn);

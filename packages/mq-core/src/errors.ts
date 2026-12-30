@@ -29,7 +29,7 @@ export function isReconnectReason(reasonCode: number | undefined): boolean {
   return reasonCode === MQRC.HCONN_ERROR || reasonCode === MQRC.CONNECTION_BROKEN;
 }
 
-/** After these it is not known whether the queue manager did the last thing it was asked. The last two come from a client that reconnects by itself. */
+/** After these it is not known whether the queue manager did the last thing it was asked. The last two only come from a client that reconnects by itself, which ours is told not to do (CON-053): just in case. */
 export function isUncertainReason(reasonCode: number | undefined): boolean {
   return isReconnectReason(reasonCode) || reasonCode === MQRC.RECONNECT_FAILED || reasonCode === MQRC.CALL_INTERRUPTED;
 }

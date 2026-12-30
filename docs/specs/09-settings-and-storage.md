@@ -74,7 +74,7 @@ type RecentConnection = {
   filter?: { prefix?: string; queues?: string[] };
   host?: string; port?: number; channel?: string; userId?: string;   // no host, port, channel with a CCDT
   queue?: string;
-  tls?: TlsOptions; ccdtUrl?: string; securityExit?: ExitOptions; reconnect?: boolean;   // [N], never a password
+  tls?: TlsOptions; ccdtUrl?: string; securityExit?: ExitOptions;   // [N], never a password
   lastUsed: string;               // ISO date
 };
 ```

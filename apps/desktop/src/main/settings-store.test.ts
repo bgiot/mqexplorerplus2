@@ -67,7 +67,7 @@ describe('SettingsStore', () => {
 
   it('keeps the TLS and advanced options, also without any password (CON-050 to CON-053)', () => {
     const tls = { cipherSpec: 'ANY_TLS12_OR_HIGHER', keyRepository: '/k.kdb', keyRepositoryPassword: 'top-secret', certificateLabel: 'me', peerName: '', fips: false };
-    const base = { kind: 'remote', queueManager: 'QM1', userId: 'u', password: 'top-secret', reconnect: true, tls } as const;
+    const base = { kind: 'remote', queueManager: 'QM1', userId: 'u', password: 'top-secret', tls } as const;
     const filter = { kind: 'prefix', prefix: '' } as const;
     const exit = { name: 'amqrspin(SCY_NTLM)', data: '' };
     const direct = toRecent({ params: { ...base, host: 'h', port: 1, channel: 'C', securityExit: exit }, filter }, 'a', at(1));
@@ -77,10 +77,18 @@ describe('SettingsStore', () => {
     expect(again).toEqual([direct, ccdt]);
     expect(readFileSync(join(dir, 'settings.json'), 'utf8')).not.toContain('top-secret');
     expect(again.map(recentParams)).toEqual([
-      { kind: 'remote', queueManager: 'QM1', userId: 'u', reconnect: true, tls: { cipherSpec: tls.cipherSpec, keyRepository: '/k.kdb', certificateLabel: 'me' }, host: 'h', port: 1, channel: 'C', securityExit: { name: exit.name } },
-      { kind: 'remote', queueManager: 'QM1', userId: 'u', reconnect: true, tls: { cipherSpec: tls.cipherSpec, keyRepository: '/k.kdb', certificateLabel: 'me' }, ccdtUrl: 'https://host/dir/ccdt.json' },
+      { kind: 'remote', queueManager: 'QM1', userId: 'u', tls: { cipherSpec: tls.cipherSpec, keyRepository: '/k.kdb', certificateLabel: 'me' }, host: 'h', port: 1, channel: 'C', securityExit: { name: exit.name } },
+      { kind: 'remote', queueManager: 'QM1', userId: 'u', tls: { cipherSpec: tls.cipherSpec, keyRepository: '/k.kdb', certificateLabel: 'me' }, ccdtUrl: 'https://host/dir/ccdt.json' },
     ]);
     expect(again.map((r) => describeRecent(r).detail)).toEqual(['u@h:1/C · TLS', 'u@CCDT ccdt.json · TLS']);
+  });
+
+  it('still reads connections of 1.0.0-rc.5 with the option to reconnect, which is gone (CON-053)', () => {
+    const old = { id: 'a', kind: 'remoteManager', queueManager: 'QM1', filter: { prefix: '' }, lastUsed: at(1).toISOString(), userId: 'u', host: 'h', port: 1, channel: 'C' };
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ schemaVersion: 1, settings: {}, recentConnections: [{ ...old, reconnect: true }] }));
+    const store = new SettingsStore(dir);
+    expect(store.notice).toBeUndefined();
+    expect(store.recentConnections).toEqual([old]);
   });
 
   it('fills in settings that an older file does not have', () => {
