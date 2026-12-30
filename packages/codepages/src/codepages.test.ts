@@ -77,6 +77,11 @@ describe('decodeMessageText (MSG-050)', () => {
     expect(decodeMessageText(new Uint8Array([0, 0x41]), 1200, 273)).toBe('A');
     expect(decodeMessageText(new Uint8Array([0x41, 0]), 1200, 546)).toBe('A');
   });
+  it('keeps a byte order mark, as positions count from it', () => {
+    expect(decodeMessageText(new Uint8Array([0xef, 0xbb, 0xbf, 0x41]), 1208, 546)).toBe('\ufeffA');
+    expect(decodeMessageText(new Uint8Array([0xfe, 0xff, 0, 0x41]), 1200, 273)).toBe('\ufeffA');
+    expect(decodeMessageText(new Uint8Array([0xff, 0xfe, 0x41, 0]), 1202, 546)).toBe('\ufeffA');
+  });
   it('falls back to Latin-1 for an unknown CCSID', () => {
     expect(decodeMessageText(new Uint8Array([0x41, 0xe9]), 9999, 273)).toBe('Aé');
   });

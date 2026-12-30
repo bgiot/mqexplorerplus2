@@ -78,7 +78,13 @@ class FakeManager {
   changeChannel: QueueManagerConnection['changeChannel'] = (name, change) => this.change(`${name} ${JSON.stringify(change)}`, name);
   emptyQueue: QueueManagerConnection['emptyQueue'] = (name) => {
     const deleted = (this.queues[name] ?? []).splice(0, 2).length;
-    return this.change(`empty ${name}`, name).then(() => ({ deleted, empty: (this.queues[name] ?? []).length === 0 }));
+    return this.change(`empty ${name}`, name).then(
+      () => ({ deleted, empty: (this.queues[name] ?? []).length === 0 }),
+      (e: unknown) => {
+        if (e instanceof CommandError) e.error.details['Deleted'] = String(deleted);
+        throw e;
+      },
+    );
   };
 }
 
@@ -244,6 +250,10 @@ describe('changes to objects (CLI-047, CLI-048)', () => {
     const qm = new FakeManager({ A: [{ id: id(1) }, { id: id(2) }, { id: id(3) }] }, rows);
     expect(JSON.parse((await run(qm, ['queues', 'empty', 'A', '--yes', '--json'])).out)).toEqual([{ name: 'A', result: 'emptied', deleted: 3 }]);
     expect(await run(qm, ['queues', 'empty', 'S', '--yes'])).toMatchObject({ code: 1, err: expect.stringContaining('--system') as string });
+    // The messages deleted before an error are gone too (CLI-046).
+    const refused = new FakeManager({ F: [{ id: id(1) }, { id: id(2) }, { id: id(3) }] });
+    Object.assign(refused, { rows: { F: { type: 'local', depth: 3 } }, failing: { F: 2016 } });
+    expect(JSON.parse((await run(refused, ['queues', 'empty', 'F', '--yes', '--json'])).err)).toMatchObject({ error: { reasonCode: 2016, details: { Deleted: '2' } } });
     expect(await run(qm, ['queues', 'empty', 'S', '--yes', '--system'])).toMatchObject({ code: 0 });
     const asked = await run(qm, ['queues', 'empty', 'A', '--truncate'], { answer: true });
     expect(asked.asked[0]).toBe('A: 3 message(s)\nGoing to empty (truncate) queue(s) A on QM1. Go on?');

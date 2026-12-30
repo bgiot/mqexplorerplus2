@@ -77,5 +77,5 @@ it('reads times as local, unless they have a time zone (CLI-033)', () => {
   expect(readTime('from', '2026-12-25 14:30')).toBe(new Date(2026, 11, 25, 14, 30).getTime());
   expect(readTime('from', '2026-12-25T14:30:05Z')).toBe(Date.UTC(2026, 11, 25, 14, 30, 5));
   expect(readTime('from', '2026-12-25T01:00+02:00')).toBe(Date.UTC(2026, 11, 24, 23));
-  for (const wrong of ['', 'today', '25/12/2026', '2026-13-01', '2026-02-30', '2026-12-25 25:00']) expect(() => readTime('from', wrong)).toThrow('--from');
+  for (const wrong of ['', 'today', '25/12/2026', '2026-13-01', '2026-02-30', '2026-02-30T10:00Z', '2026-04-31T10:00+02:00', '2026-12-25 25:00']) expect(() => readTime('from', wrong)).toThrow('--from');
 });

@@ -1,9 +1,10 @@
 /** Changing queues, channels and listeners of the developer container. Works on its own objects and removes them. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ConnectionParams } from '@mqx/mq-core';
+import { getStringListOrEmpty } from '@mqx/pcf';
 import { IbmQueueManagerConnection } from '../src/index.ts';
 import { close, connect, disconnect, MQC, mq, open, put, type HConn } from '../src/mqi.ts';
-import { setInhibitWithMqi } from '../src/admin-actions.ts';
+import { emptyQueue, setInhibitWithMqi } from '../src/admin-actions.ts';
 import { PcfAgent } from '../src/pcf-agent.ts';
 
 const host = process.env['MQX_IT_HOST'];
@@ -79,7 +80,7 @@ describe.runIf(host)('admin actions', () => {
     mqsc(`DEFINE QLOCAL(${QUEUE}) MAXDEPTH(10000)`);
     mqsc(`DEFINE QALIAS(${ALIAS}) TARGET(${QUEUE})`);
     mqsc(`DEFINE QREMOTE(${REMOTE}) RNAME(X) RQMNAME(OTHER) XMITQ(${XMIT})`);
-    mqsc(`DEFINE QMODEL(${MODEL})`);
+    mqsc(`DEFINE QMODEL(${MODEL}) DEFTYPE(PERMDYN)`); // a queue made from it would stay
     mqsc(`DEFINE QLOCAL(${XMIT}) USAGE(XMITQ)`);
     // Nothing listens on port 1, so the channel keeps retrying.
     mqsc(`DEFINE CHANNEL(${SENDER}) CHLTYPE(SDR) CONNAME('localhost(1)') XMITQ(${XMIT})`);
@@ -149,9 +150,65 @@ describe.runIf(host)('admin actions', () => {
 
     fill(1);
     await qm.changeQueue(QUEUE, { type: 'get', inhibited: true });
-    await expect(qm.emptyQueue(QUEUE)).rejects.toMatchObject({ error: { reasonName: 'MQRC_GET_INHIBITED' } });
+    await expect(qm.emptyQueue(QUEUE)).rejects.toMatchObject({ error: { reasonName: 'MQRC_GET_INHIBITED', details: { Deleted: '0' } } });
+    await qm.changeQueue(QUEUE, { type: 'get', inhibited: false });
+    // What went before an error is counted.
+    fill(4);
+    let gone = 0;
+    expect(() => emptyQueue(raw, QUEUE, () => ++gone === 2 && setInhibitWithMqi(raw, QUEUE, { type: 'get', inhibited: true }))).toThrow('MQRC_GET_INHIBITED');
+    expect(gone).toBe(2);
     await qm.changeQueue(QUEUE, { type: 'get', inhibited: false });
     await expect(qm.emptyQueue(MODEL)).rejects.toMatchObject({ error: { details: { Queue: MODEL } } });
+  });
+
+  it('never uses a model queue for messages, and leaves no queue behind (MQO-025)', async () => {
+    const dynamicQueues = () => pcf.send(MQC.MQCMD_INQUIRE_Q_NAMES, [{ kind: 'string', id: MQC.MQCA_Q_NAME, value: 'AMQ.*' }]).flatMap((r) => getStringListOrEmpty(r, MQC.MQCACF_Q_NAMES));
+    fill(2);
+    const { messages } = await qm.browseNext(await qm.startBrowse({ queue: QUEUE, criteria: {} }), 10);
+    const before = dynamicQueues();
+    const refused = { error: { message: expect.stringContaining('is a model queue') as string } };
+    await expect(qm.forwardMessages(QUEUE, messages, MODEL)).rejects.toMatchObject(refused);
+    await expect(qm.forwardMessages(QUEUE, messages, MODEL, true)).rejects.toMatchObject(refused);
+    await expect(qm.putMessages({ queue: MODEL, texts: ['x'], priority: 5, ccsid: 1208 })).rejects.toMatchObject(refused);
+    await expect(qm.startBrowse({ queue: MODEL, criteria: {} })).rejects.toMatchObject(refused);
+    await expect(qm.openLoad({ queue: MODEL, context: 'default', transaction: false })).rejects.toMatchObject(refused);
+    await expect(qm.openUnload({ queue: MODEL, remove: true, transaction: false })).rejects.toMatchObject(refused);
+    expect(dynamicQueues()).toEqual(before);
+    expect(await queue()).toMatchObject({ depth: messages.length });
+    // MQ ignores spaces at the end: this is the queue itself, not a model.
+    expect(await qm.deleteMessages(`${QUEUE} `, messages)).toBe(messages.length);
+  });
+
+  it('does not take a name with a space at the end for a model queue', async () => {
+    const od = Object.assign(new mq.MQOD(), { ObjectName: MODEL });
+    close(open(raw, od, MQC.MQOO_OUTPUT)); // a permanent dynamic queue, which could be deleted by closing it
+    const dynamic = od.ObjectName.trim();
+    const mqi = await IbmQueueManagerConnection.connect(params, { avoidPcf: true });
+    try {
+      await qm.putMessages({ queue: dynamic, texts: ['a', 'b'], priority: 5, ccsid: 1208 });
+      expect((await mqi.describeQueues([`${dynamic} `]))[0]).toMatchObject({ type: 'local', depth: 2 });
+      await mqi.changeQueue(`${dynamic} `, { type: 'put', inhibited: true });
+      expect(await queue(dynamic)).toMatchObject({ depth: 2, putInhibited: true });
+      expect(await qm.emptyQueue(`${dynamic} `)).toEqual({ deleted: 2, empty: true });
+      expect(await queue(dynamic)).toMatchObject({ type: 'local', depth: 0 });
+    } finally {
+      await mqi.disconnect();
+      mqsc(`DELETE QLOCAL(${dynamic}) PURGE`);
+    }
+  });
+
+  it('shows the name of the program for every connection it makes', async () => {
+    const applicationName = `mqx test ${process.pid}`;
+    const own = await IbmQueueManagerConnection.connect(params, { applicationName });
+    const connections = () => mqsc(`DISPLAY CONN(*) TYPE(CONN) WHERE(APPLTAG EQ '${applicationName}')`).flatMap((r) => r.parameters).filter((p) => p.kind === 'string' && p.value.includes('APPLTAG(')).length;
+    try {
+      expect(connections()).toBe(1);
+      const session = await own.openUnload({ queue: QUEUE, remove: false, transaction: false });
+      expect(connections()).toBe(2);
+      session.close();
+    } finally {
+      await own.disconnect();
+    }
   });
 
   it('starts, stops and resets a channel', async () => {

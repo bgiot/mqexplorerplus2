@@ -80,6 +80,7 @@ describe('command line (CLI-002, CLI-003)', () => {
     [['messages', 'delete', 'Q', ...REMOTE, '--all'], 'add --yes'],
     [['messages', 'move', 'Q', ...REMOTE, '--all', '--yes'], 'The destination is missing'],
     [['messages', 'move', 'Q', 'Q', ...REMOTE, '--all', '--yes'], 'the same queue'],
+    [['messages', 'move', 'Q', 'Q ', ...REMOTE, '--all', '--yes'], 'the same queue'],
     [['messages', 'put', 'Q', ...REMOTE], 'Give one of --message'],
     [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--file', '-'], 'Give one of --message'],
     [['messages', 'put', 'Q', ...REMOTE, '--message', 'a', '--type', 'request'], 'needs --reply-to-queue'],

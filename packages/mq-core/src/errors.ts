@@ -20,11 +20,18 @@ export const MQRC = {
   Q_MGR_NAME_ERROR: 2058,
   Q_MGR_NOT_AVAILABLE: 2059,
   UNKNOWN_OBJECT_NAME: 2085,
+  RECONNECT_FAILED: 2548,
+  CALL_INTERRUPTED: 2549,
 } as const;
 
 /** CON-060: these reasons trigger one reconnect-and-retry. */
 export function isReconnectReason(reasonCode: number | undefined): boolean {
   return reasonCode === MQRC.HCONN_ERROR || reasonCode === MQRC.CONNECTION_BROKEN;
+}
+
+/** After these it is not known whether the queue manager did the last thing it was asked. The last two come from a client that reconnects by itself. */
+export function isUncertainReason(reasonCode: number | undefined): boolean {
+  return isReconnectReason(reasonCode) || reasonCode === MQRC.RECONNECT_FAILED || reasonCode === MQRC.CALL_INTERRUPTED;
 }
 
 export function isMqError(value: unknown): value is MqError {

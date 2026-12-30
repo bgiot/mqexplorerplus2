@@ -290,6 +290,7 @@ export const MqErrorSchema = z.object({
 /** Main → MQ worker. */
 export const WorkerRequestSchema = z.discriminatedUnion('type', [
   z.object({ id: z.number(), type: z.literal('connect'), params: ConnectionParamsSchema, avoidPcf: z.boolean() }),
+  z.object({ id: z.number(), type: z.literal('readCcsid') }),
   z.object({ id: z.number(), type: z.literal('list'), kind: ObjectKindSchema, filter: ObjectNameFilterSchema }),
   z.object({ id: z.number(), type: z.literal('describe'), kind: ObjectKindSchema, names: ObjectNamesSchema }),
   z.object({ id: z.number(), type: z.literal('startBrowse'), request: BrowseRequestSchema }),

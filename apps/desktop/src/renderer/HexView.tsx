@@ -33,9 +33,13 @@ export function HexView({ data, displayCcsid }: { data: Uint8Array; displayCcsid
       </div>,
     );
   }
+  const shown = rows * BYTES;
   return (
+    <>
+    {shown < data.length && <p className="muted">Long message: only the first {shown.toLocaleString()} of {data.length.toLocaleString()} bytes are shown here.</p>}
     <div className="hex" ref={scroller} tabIndex={0} onScroll={(e) => setView({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}>
       <div style={{ height: rows * ROW, position: 'relative' }}>{lines}</div>
     </div>
+    </>
   );
 }

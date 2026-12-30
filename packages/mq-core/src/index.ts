@@ -27,7 +27,7 @@ export {
   pcfNamePattern,
   type ObjectNameFilter,
 } from './filter.ts';
-export { errorDetails, formatMqError, isMqError, isReconnectReason, MQRC, type MqError } from './errors.ts';
+export { errorDetails, formatMqError, isMqError, isReconnectReason, isUncertainReason, MQRC, type MqError } from './errors.ts';
 export {
   DEFAULT_DEPTH_THRESHOLD,
   isDepthOverThreshold,

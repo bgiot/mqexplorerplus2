@@ -45,9 +45,16 @@ function xmlNode(node: Node): TreeNode[] {
   }
 }
 
+/** A number as it is in the text: as a number it could lose digits. */
+class NumberText {
+  constructor(readonly text: string) {}
+}
+/** TypeScript does not know the third argument yet. */
+const keepNumbers = ((_key: string, value: unknown, { source }: { source: string }) => (typeof value === 'number' ? new NumberText(source) : value)) as (key: string, value: unknown) => unknown;
+
 export function parseJson(text: string): TreeNode[] | undefined {
   try {
-    return [jsonNode(undefined, JSON.parse(text.replace(/^\uFEFF/u, '')))];
+    return [jsonNode(undefined, JSON.parse(text.replace(/^\uFEFF/u, ''), keepNumbers))];
   } catch {
     return undefined;
   }
@@ -55,6 +62,7 @@ export function parseJson(text: string): TreeNode[] | undefined {
 
 function jsonNode(name: string | undefined, value: unknown): TreeNode {
   const key = name === undefined ? null : <span className="key">{name}: </span>;
+  if (value instanceof NumberText) return { label: <>{key}<span className="number">{value.text}</span></> };
   if (Array.isArray(value)) {
     return { label: <>{key}<span className="muted">[{value.length}]</span></>, children: () => value.map((v, i) => jsonNode(String(i), v)) };
   }

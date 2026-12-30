@@ -24,7 +24,7 @@ export function readTime(name: string, text: string | undefined): number | undef
   const parts = /^(\d{4}-\d\d-(\d\d))(?:[T ](\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?)(Z|[+-]\d\d:\d\d)?)?$/iu.exec(text.trim());
   const time = parts ? new Date(`${parts[1]}T${parts[3] ?? '00:00'}${parts[4]?.toUpperCase() ?? ''}`) : undefined;
   // 30 February would become a day in March.
-  const real = time && !Number.isNaN(time.getTime()) && (parts?.[4] !== undefined || time.getDate() === Number(parts?.[2]));
+  const real = time && !Number.isNaN(time.getTime()) && new Date(`${parts?.[1]}T00:00Z`).getUTCDate() === Number(parts?.[2]);
   if (!real) throw new UsageError(`--${name} must be a date, or a date and time, such as 2026-12-25 or "2026-12-25 14:30"`);
   return time.getTime();
 }

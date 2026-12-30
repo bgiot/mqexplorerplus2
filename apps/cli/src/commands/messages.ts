@@ -1,7 +1,7 @@
 /** Commands about messages that only read (spec 05, CLI-030 to CLI-033). */
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
-import { CsvExports, csvHeader, csvRow, decodeTextFile } from '@mqx/engine';
+import { CsvExports, csvHeader, csvRow, decodeTextFile, replaceFile } from '@mqx/engine';
 import type { MessageBody, MessageSummary } from '@mqx/mq-core';
 import { parseMessage, readDefinition, type ResultNode } from '@mqx/parser';
 import { EXIT, failure, UsageError } from '../errors.ts';
@@ -73,8 +73,8 @@ const list: Command = {
   names: '<queue>',
   options: searchOptions,
   prepare(values, names) {
-    const [queue = ''] = exactNames(names, 'queue');
-    checkName('queue', queue);
+    const [name = ''] = exactNames(names, 'queue');
+    const queue = checkName('queue', name);
     const criteria = readCriteria(values);
     const limit = readLimit(values);
     return (context) => {
@@ -98,7 +98,7 @@ const show: Command = {
       const { message, body } = await read(context, wanted);
       if (file !== undefined) {
         try {
-          await writeFile(file, body.data, { flag: values.is('force') ? 'w' : 'wx' });
+          await (values.is('force') ? replaceFile(file, body.data) : writeFile(file, body.data, { flag: 'wx' }));
         } catch (e) {
           throw fileFailure('The file could not be written', e);
         }
@@ -170,8 +170,8 @@ const exportCsv: Command = {
   names: '<queue> <file>',
   options: { ...searchOptions, 'with-hex': { help: 'Add the CCSID, the encoding and the bytes in hexadecimal' }, ...forceOption },
   prepare(values, names) {
-    const [queue = '', path = ''] = exactNames(names, 'queue', 'file');
-    checkName('queue', queue);
+    const [name = '', path = ''] = exactNames(names, 'queue', 'file');
+    const queue = checkName('queue', name);
     const file = checkTarget(path, values);
     const criteria = readCriteria(values);
     const limit = readLimit(values);

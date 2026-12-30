@@ -49,7 +49,7 @@ export interface QueueManagerConnection {
   /** Moves messages, or copies them (MSG-041), in one unit of work: all or none. Returns how many; those already gone are skipped. */
   forwardMessages(queue: string, keys: readonly MessageKey[], destination: string, copy?: boolean): Promise<number>;
   changeQueue(queue: string, change: QueueChange): Promise<void>;
-  /** Deletes messages one by one for a short while. Call it again until the queue is empty. */
+  /** Deletes messages one by one for a short while. Call it again until the queue is empty. An error tells in its details, as `Deleted`, how many went before it. */
   emptyQueue(queue: string): Promise<EmptyProgress>;
   changeChannel(channel: string, change: ChannelChange): Promise<void>;
   changeListener(listener: string, change: ListenerChange): Promise<void>;

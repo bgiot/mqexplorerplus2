@@ -237,7 +237,7 @@ export function MessageListView(props: {
   /** Runs in the document, so the rest of the app stays usable (UI-030). */
   function runOnChosen(title: string, done: string, step: (keys: MessageKey[]) => Promise<Result<number>>) {
     setDialog(undefined);
-    const keys = chosen.map(keyOf);
+    const keys = inQueueOrder(chosen);
     void job.job.runChunks(title, queue, keys, step, (n) => `Stopped: ${n} of ${keys.length} messages were ${done}.`).then((ran) => {
       if (ran) void list.refresh();
     });
@@ -259,6 +259,7 @@ export function MessageListView(props: {
     const found = await window.mqx.describeObjects(connectionId, 'queues', [destination]);
     if (!found.ok) return found.error;
     if (found.value[0]?.deleted) return { message: `Queue ${destination} does not exist`, details: {} };
+    if (found.value[0]?.type === 'model') return { message: `${destination} is a model queue, which holds no messages`, details: {} };
     if (copy) copyChosen(destination);
     else runOnChosen('Forwarding messages…', `moved to ${destination}`, (keys) => window.mqx.forwardMessages(connectionId, queue, keys, destination, false));
     return undefined;

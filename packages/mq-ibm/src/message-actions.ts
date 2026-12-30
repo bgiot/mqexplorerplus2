@@ -1,15 +1,9 @@
 /** Putting, deleting and forwarding messages (spec 05 §5, §7), and reading many bodies for the export. */
 import { encode } from '@mqx/codepages';
 import { MQFMT_STRING, type MessageBody, type MessageKey, type Persistence, type PutRequest, type PutType } from '@mqx/mq-core';
-import { matchKey, openForBrowse, readBody } from './browse.ts';
-import { back, close, commit, get, getGrowing, isIbmMqError, MQC, mq, open, put, type HConn, type HObj } from './mqi.ts';
+import { matchKey, openForBrowse, openQueue, readBody } from './browse.ts';
+import { back, close, commit, get, getGrowing, isIbmMqError, MQC, mq, put, type HConn, type HObj } from './mqi.ts';
 import { HEADER_CCSID, propertiesHeader } from './rfh2.ts';
-
-export function openQueue(hConn: HConn, name: string, options: number): HObj {
-  const od = new mq.MQOD();
-  od.ObjectName = name;
-  return open(hConn, od, options | MQC.MQOO_FAIL_IF_QUIESCING);
-}
 
 /** Runs `op` with the open queue and closes it, without hiding the error of `op` behind one of the close. */
 function withQueue<T>(hObj: HObj, op: (hObj: HObj) => T): T {

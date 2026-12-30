@@ -108,7 +108,7 @@ export function useQueueActions(connectionId: string, job: ObjectJob): { actions
     let deleted = 0;
     while (!control.stopped()) {
       const result = await window.mqx.emptyQueue(connectionId, name);
-      if (!result.ok) return result.error;
+      if (!result.ok) return { ...result.error, details: { ...result.error.details, Deleted: String(deleted + Number(result.error.details['Deleted'] ?? 0)) } };
       deleted += result.value.deleted;
       control.report(`${deleted.toLocaleString()} messages deleted`);
       if (result.value.empty) break;

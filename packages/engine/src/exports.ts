@@ -23,7 +23,7 @@ export class CsvExports {
     const file = await open(part, 'wx');
     this.open.set(exportId, { path, part, file, includeHex });
     try {
-      await file.write(header);
+      await file.appendFile(header); // not `write`, which may write only a part
     } catch (e) {
       await this.finish(exportId, false).catch(() => undefined); // the first error says what went wrong
       throw e;
@@ -38,7 +38,7 @@ export class CsvExports {
   async append(exportId: string, text: string): Promise<void> {
     const e = this.open.get(exportId);
     if (!e) throw new Error('This export has ended');
-    await e.file.write(text);
+    await e.file.appendFile(text);
   }
 
   /** Puts the file in place, or removes what was written, also when that fails. Returns the path of a file that was saved. */

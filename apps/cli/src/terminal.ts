@@ -15,6 +15,13 @@ export function sinkOf(stream: NodeJS.WriteStream): Sink {
   };
 }
 
+/** All of the standard input. Waits for it, unlike a synchronous read, which fails while the program before the pipe is still busy. */
+export async function readStdin(): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  for await (const part of process.stdin) parts.push(Buffer.from(part as Uint8Array));
+  return Buffer.concat(parts);
+}
+
 /** Asks without showing what is typed. */
 export function askHidden(question: string): Promise<string> {
   const silent = new Writable({ write: (_chunk, _encoding, done) => done() });

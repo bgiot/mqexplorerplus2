@@ -5,7 +5,7 @@
 import { closeSync, fsyncSync, ftruncateSync, openSync, readSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { basename } from 'node:path';
 import { DEFAULT_DATA_WIDTH, asciiIdToEbcdic, dumpHeader, DumpFormatError, DumpReader, ebcdicIdToAscii, writeDumpMessage } from '@mqx/dump';
-import { isReconnectReason, type DumpProgress, type LoadOptions, type LoadSession, type MqError, type RawMessage, type UnloadOptions, type UnloadSession } from '@mqx/mq-core';
+import { isUncertainReason, type DumpProgress, type LoadOptions, type LoadSession, type MqError, type RawMessage, type UnloadOptions, type UnloadSession } from '@mqx/mq-core';
 
 const STEP_MS = 250;
 const READ_BYTES = 64 * 1024;
@@ -19,8 +19,7 @@ export interface DumpJob {
 
 type ToError = (e: unknown) => MqError;
 
-/** After these it is not known whether the queue manager did the last thing it was asked. */
-const isUncertain = (error: MqError): boolean => isReconnectReason(error.reasonCode);
+const isUncertain = (error: MqError): boolean => isUncertainReason(error.reasonCode);
 
 function fileProblem(message: string, e: unknown): MqError {
   const code = e instanceof Error && 'code' in e ? ` (${String(e.code)})` : '';

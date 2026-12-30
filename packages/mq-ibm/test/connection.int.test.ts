@@ -5,6 +5,8 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import type { RemoteConnectionParams } from '@mqx/mq-core';
 import { IbmQueueManagerConnection, MqOperationError } from '../src/index.ts';
+import type { HConn } from '../src/mqi.ts';
+import { PcfAgent } from '../src/pcf-agent.ts';
 
 const host = process.env['MQX_IT_HOST'];
 const enabled = host !== undefined && host !== '';
@@ -135,6 +137,22 @@ describe.runIf(enabled)('IbmQueueManagerConnection against the developer contain
       expect(rows[1]?.error?.details['PCFError']).toContain('2035');
     } finally {
       await app.disconnect();
+    }
+  });
+
+  it('does not take a queue for deleted when the queues for commands are missing', async () => {
+    const other = await IbmQueueManagerConnection.connect(admin);
+    try {
+      const { session } = other as unknown as { session: { hConn: HConn; pcf: PcfAgent } };
+      session.pcf = new PcfAgent(session.hConn, 'distributed', 'NO.SUCH.COMMAND.QUEUE');
+      const rows = await other.describeQueues(['DEV.QUEUE.1', 'NO.SUCH.QUEUE']);
+      expect(rows[0]).toMatchObject({ type: 'local', maxDepth: 5000, uncommitted: 'unknown' });
+      expect(rows[1]).toEqual({ name: 'NO.SUCH.QUEUE', deleted: true });
+      const [channel] = await other.describeChannels(['DEV.ADMIN.SVRCONN']);
+      expect(channel?.deleted).toBeUndefined();
+      expect(channel?.error?.message).toContain('NO.SUCH.COMMAND.QUEUE, which commands need, does not exist');
+    } finally {
+      await other.disconnect();
     }
   });
 

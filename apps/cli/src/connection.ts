@@ -1,9 +1,10 @@
 /** The connection, which is always given with the command (CLI-010 to CLI-015). */
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { readClientChoice } from '@mqx/engine';
 import type { ClientChoice, ConnectionParams, TlsOptions } from '@mqx/mq-core';
 import { UsageError } from './errors.ts';
 import type { Exclusive, Options, Values } from './options.ts';
+import { readStdin } from './terminal.ts';
 
 export const connectionOptions = {
   qm: { value: 'name', help: 'Queue manager (required)' },
@@ -107,35 +108,35 @@ export function readConnection(values: Values): Connection {
 /** Where a password can come from, so this can be tested without a terminal. */
 export interface PasswordSources {
   /** The text of a file; `-` is the standard input. */
-  read(file: string): string;
+  read(file: string): string | Promise<string>;
   /** Asks without showing what is typed; undefined when there is no terminal. */
   ask: ((question: string) => Promise<string>) | undefined;
 }
 
-export const readPasswordFile = (file: string): string => {
+export const readPasswordFile = async (file: string): Promise<string> => {
   try {
-    return readFileSync(file === '-' ? 0 : file, 'utf8');
+    return (await (file === '-' ? readStdin() : readFile(file))).toString('utf8');
   } catch (e) {
     throw new UsageError(`The password file cannot be read (${e instanceof Error && 'code' in e ? String(e.code) : 'unknown error'})`);
   }
 };
 
-function given(values: Values, name: string, sources: PasswordSources): string | undefined {
+async function given(values: Values, name: string, sources: PasswordSources): Promise<string | undefined> {
   const text = values.text(name);
   if (text !== undefined) return text;
   const file = values.text(`${name}-file`);
   // Editors end the last line; that is not a part of the password.
-  if (file !== undefined) return sources.read(file).replace(/^\ufeff/u, '').replace(/\r?\n$/u, '');
+  if (file !== undefined) return (await sources.read(file)).replace(/^\ufeff/u, '').replace(/\r?\n$/u, '');
   return undefined;
 }
 
 /** CLI-013 */
 export async function withPasswords(params: ConnectionParams, values: Values, sources: PasswordSources): Promise<ConnectionParams> {
   if (params.kind === 'local') return params;
-  const keyRepositoryPassword = params.tls && given(values, 'tls-key-password', sources);
+  const keyRepositoryPassword = params.tls && (await given(values, 'tls-key-password', sources));
   const tls = params.tls && { ...params.tls, keyRepositoryPassword };
   if (params.userId === undefined) return { ...params, tls };
-  const password = given(values, 'password', sources) ?? (await sources.ask?.(`Password of ${params.userId}: `));
+  const password = (await given(values, 'password', sources)) ?? (await sources.ask?.(`Password of ${params.userId}: `));
   if (password === undefined) throw new UsageError(`No password for ${params.userId}: use --password, --password-file or the variable MQX_PASSWORD`);
   return { ...params, password, tls };
 }

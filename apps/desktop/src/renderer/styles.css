@@ -189,7 +189,7 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 .field { display: grid; grid-template-columns: 200px 1fr; gap: 3px 12px; align-items: center; font-size: 13px; }
 .field > :nth-child(n + 3) { grid-column: 2; font-size: 12px; }
 :is(.modal, .connect) :is(input, textarea)[aria-invalid='true'], .modal button[data-invalid='true'] { border-color: var(--error); outline-color: var(--error); }
-.field-error { font-size: 12px; }
+.field-error { font-size: 12px; overflow-wrap: anywhere; }
 .field-error:empty { display: none; }
 .entry { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .folder { display: flex; gap: 8px; align-items: center; }

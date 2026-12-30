@@ -38,7 +38,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 
 - **SET-010 [N]** `settings.json` has a `schemaVersion`; the app migrates older versions on load and keeps a backup of the previous file.
 - **SET-011 [N]** Writes are atomic (write temp file, then rename).
-- **SET-012 [N]** A corrupt settings file is renamed to `settings.corrupt-<timestamp>.json` and defaults are used; the user is told.
+- **SET-012 [N]** A corrupt settings file is renamed to `settings.corrupt-<timestamp>.json` and defaults are used; the user is told. The saved passwords stay until the next start, so that they are still there when the user puts the old file back.
 
 ## 3. Import from v1 [N]
 

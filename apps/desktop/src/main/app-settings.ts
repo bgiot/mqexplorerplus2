@@ -100,7 +100,8 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
     });
     enableReadAgain(readAgain);
     try {
-      secrets.keepOnly(store.recentConnections.map((r) => secretKey(recentParams(r)) ?? ''));
+      // Not while the settings file could not be read: with that file back in place, its passwords are still there.
+      if (!store.notice) secrets.keepOnly(store.recentConnections.map((r) => secretKey(recentParams(r)) ?? ''));
     } catch (e) {
       console.error('Removing saved passwords failed', e instanceof Error ? e.message : e);
     }
@@ -126,6 +127,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
   function clearRecentConnections(): Promise<Result<null>> {
     try {
       store.update({ recentConnections: [] });
+      secrets.keepOnly([]); // the user asked for it, so always
     } catch (e) {
       console.error('Clearing recent connections failed', e instanceof Error ? e.message : e);
       return Promise.resolve(fail('Failed to save settings.'));
