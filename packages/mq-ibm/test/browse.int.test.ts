@@ -1,10 +1,9 @@
 /** Browsing against the developer container. Test messages expire after a minute, so nothing needs cleaning up. */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { BrowseChunk, BrowseRequest, ConnectionParams, MessagePosition, MessageSummary } from '@mqx/mq-core';
-import { openForBrowse } from '../src/browse.ts';
+import type { BrowseChunk, BrowseRequest, ConnectionParams, MessageSummary } from '@mqx/mq-core';
 import { IbmQueueManagerConnection } from '../src/index.ts';
-import { close, connect, disconnect, get, MQC, mq, open, put, type HConn, type HObj } from '../src/mqi.ts';
+import { close, connect, disconnect, get, MQC, mq, open, put, type HConn } from '../src/mqi.ts';
 
 const host = process.env['MQX_IT_HOST'];
 const queue = 'DEV.QUEUE.2';
@@ -180,52 +179,6 @@ describe.runIf(host)('browsing', () => {
     expect(read).toBeGreaterThan(ids.length); // some were read a second time
     expect(messages.map((m) => `${m.index} ${m.msgId}`)).toEqual(ids);
     expect(chunks.some((c) => c.restarted)).toBe(false);
-  });
-
-  it('gives no message twice when the MQ client reconnects by itself (CON-053)', async () => {
-    const MsgId = randomBytes(24);
-    send(Buffer.from(`one ${marker}`));
-    for (const n of [1, 2, 3]) send(Buffer.from(`same ID ${n} ${marker}`), { MsgId }, false);
-    send(Buffer.from(`last ${marker}`));
-    /** Without the time left, which goes down meanwhile. */
-    const fixed = (messages: MessageSummary[]) => messages.map(({ expiry: _, ...m }) => m);
-    const all = (await browseAll({ queue, criteria: {} })).messages;
-    const own = await IbmQueueManagerConnection.connect({ ...params, reconnect: true });
-    const { browses } = own as unknown as { browses: Map<number, { last: MessagePosition; handle: { hConn: HConn; hObj: HObj } }> };
-    const cursor = (id: number) => browses.get(id) ?? expect.fail('no cursor');
-    /** What such a client does unseen: the queue is open again, and the cursor is not on a message. */
-    const reconnect = (id: number) => (cursor(id).handle.hObj = openForBrowse(cursor(id).handle.hConn, queue));
-    try {
-      const rest = async (id: number) => {
-        const found: MessageSummary[] = [];
-        for (let end = false; !end; ) {
-          const chunk = await own.browseNext(id, 2);
-          if (chunk.restarted) found.length = 0;
-          found.push(...chunk.messages);
-          end = chunk.end;
-        }
-        return found;
-      };
-      expect(fixed(await rest(await own.startBrowse({ queue, criteria: {} })))).toEqual(fixed(all));
-      for (const read of [1, all.length - 3, all.length - 1]) {
-        const id = await own.startBrowse({ queue, criteria: {} });
-        const found = (await own.browseNext(id, read)).messages;
-        reconnect(id);
-        expect(fixed([...found, ...(await rest(id))])).toEqual(fixed(all));
-      }
-      // Also when it reads on after an earlier browse.
-      const next = await own.startBrowse({ queue, criteria: {}, after: all[2] });
-      reconnect(next);
-      expect(fixed(await rest(next))).toEqual(fixed(all.slice(3)));
-      // After a restart of the queue manager the tokens are others, so the last message is not found: from the top.
-      const id = await own.startBrowse({ queue, criteria: {} });
-      await own.browseNext(id, 3);
-      reconnect(id);
-      cursor(id).last.token = 'f'.repeat(32);
-      expect(fixed(await rest(id))).toEqual(fixed(all));
-    } finally {
-      await own.disconnect();
-    }
   });
 
   it('reports a queue that cannot be browsed', async () => {

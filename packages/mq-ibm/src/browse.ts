@@ -132,11 +132,7 @@ export class BrowseCursor {
   private fromTop = true;
   private restarted = false;
 
-  /** `seen`: IDs of the messages read so far, to notice that the MQ client reconnected: it says nothing, and the cursor begins again. */
-  constructor(
-    private readonly request: BrowseRequest,
-    private readonly seen?: Set<string>,
-  ) {
+  constructor(private readonly request: BrowseRequest) {
     this.queue = request.queue;
     this.last = request.after;
     this.text = compileTextCriterion(request.criteria.text);
@@ -156,7 +152,6 @@ export class BrowseCursor {
       } else {
         this.last = undefined;
         this.restarted = true;
-        this.seen?.clear();
       }
     }
     return hObj;
@@ -174,28 +169,15 @@ export class BrowseCursor {
 
   private readChunk(hConn: HConn, defaultCcsid: number, max: number): BrowseChunk {
     // Another connection handle means the worker reconnected: the old queue handle is gone with it.
-    let hObj = this.handle?.hConn === hConn ? this.handle.hObj : this.open(hConn);
+    const hObj = this.handle?.hConn === hConn ? this.handle.hObj : this.open(hConn);
     const chunk: BrowseChunk = { messages: [], browsed: 0, end: false, restarted: this.restarted };
     const stopAt = Date.now() + CHUNK_MS;
-    /** The cursor was just put on the last message, so what comes next is right. */
-    let sure = false;
-    while (sure || (chunk.browsed < max && Date.now() < stopAt)) {
+    while (chunk.browsed < max && Date.now() < stopAt) {
       const read = browse(hObj, this.fromTop ? MQC.MQGMO_BROWSE_FIRST : MQC.MQGMO_BROWSE_NEXT, this.buffer);
       if (!read) {
         chunk.end = true;
         break;
       }
-      const ids = `${read.md.MsgId.toString('hex')}/${read.md.CorrelId.toString('hex')}`;
-      if (!sure && this.seen?.has(ids)) {
-        // The cursor began again, or this is another message with the same IDs: going back to the last message is right for both.
-        this.close();
-        hObj = this.open(hConn);
-        if (this.restarted) Object.assign(chunk, { messages: [], restarted: true });
-        sure = true;
-        continue;
-      }
-      sure = false;
-      this.seen?.add(ids);
       this.fromTop = false;
       chunk.browsed++;
       const summary = this.summarise(read, defaultCcsid);

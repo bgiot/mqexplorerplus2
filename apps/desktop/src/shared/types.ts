@@ -89,7 +89,6 @@ export type RecentConnection = RecentBase &
 
 type RemoteAddress = (DirectAddress | CcdtAddress) & {
   userId?: string | undefined;
-  reconnect?: boolean | undefined;
   tls?: Omit<TlsOptions, 'keyRepositoryPassword'> | undefined;
 };
 

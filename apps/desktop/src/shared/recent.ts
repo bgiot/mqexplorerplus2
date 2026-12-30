@@ -12,10 +12,9 @@ function defined<T extends object>(values: T): T {
 
 /** The remote part of a connection. Fields are copied one by one, so a password can never end up in the file. */
 function remotePart(from: Extract<ConnectionParams, { kind: 'remote' }> | RemoteRecent) {
-  const { userId, reconnect, tls } = from;
+  const { userId, tls } = from;
   const options = defined({
     userId,
-    reconnect,
     tls: tls && {
       cipherSpec: tls.cipherSpec,
       keyRepository: tls.keyRepository,

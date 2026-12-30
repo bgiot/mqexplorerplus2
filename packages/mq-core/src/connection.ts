@@ -46,8 +46,6 @@ export type RemoteConnectionParams = {
   userId?: string | undefined;
   password?: string | undefined;
   tls?: TlsOptions | undefined;
-  /** CON-053: the MQ client reconnects by itself, to the same queue manager. */
-  reconnect?: boolean | undefined;
 } & (DirectAddress | CcdtAddress);
 
 /** Which IBM MQ client remote connections use (ARC-021). */

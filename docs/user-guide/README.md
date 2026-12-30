@@ -76,7 +76,8 @@ Use the form on the *Start* tab or the File menu.
   certificate: `.kdb` with its stash file or password, or PKCS#12 with its password. PEM files do not work.
 - **Connect with a CCDT:** a client channel definition table instead of host, port and channel.
 - **Use a security exit:** for example `amqrspin(SCY_NTLM)` or `amqrspin(SCY_KERBEROS)` for Windows logon.
-- **Reconnect automatically:** lets the MQ client restore a broken connection.
+
+When a connection breaks, the app connects again by itself at your next action.
 
 | Reason | Usual cause |
 |---|---|

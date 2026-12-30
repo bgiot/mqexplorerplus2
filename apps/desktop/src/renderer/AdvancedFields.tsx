@@ -6,7 +6,7 @@ import { Entry } from './form.tsx';
 
 type Remote = Extract<ConnectionParams, { kind: 'remote' }>;
 
-/** TLS, CCDT, security exit and reconnection as typed (spec 03 §5.3). */
+/** TLS, CCDT and security exit as typed (spec 03 §5.3). */
 export interface Advanced {
   tls: boolean;
   cipherSpec: string;
@@ -20,10 +20,9 @@ export interface Advanced {
   exit: boolean;
   exitName: string;
   exitData: string;
-  reconnect: boolean;
 }
 
-export function toAdvanced(from: Partial<Pick<Remote, 'tls' | 'reconnect' | 'ccdtUrl'>> & { securityExit?: { name: string; data?: string | undefined } | undefined }): Advanced {
+export function toAdvanced(from: Partial<Pick<Remote, 'tls' | 'ccdtUrl'>> & { securityExit?: { name: string; data?: string | undefined } | undefined }): Advanced {
   const { tls, ccdtUrl, securityExit } = from;
   return {
     tls: tls !== undefined,
@@ -38,7 +37,6 @@ export function toAdvanced(from: Partial<Pick<Remote, 'tls' | 'reconnect' | 'ccd
     exit: securityExit !== undefined,
     exitName: securityExit?.name ?? '',
     exitData: securityExit?.data ?? '',
-    reconnect: from.reconnect ?? false,
   };
 }
 
@@ -56,9 +54,8 @@ export function advancedParams(a: Advanced, address: { host: string; port: numbe
         },
       }
     : {};
-  const common = { ...tls, ...(a.reconnect ? { reconnect: true } : {}) };
-  if (a.ccdt) return { ...common, ccdtUrl: a.ccdtUrl.trim() };
-  return { ...common, ...address, ...(a.exit ? { securityExit: { name: a.exitName.trim(), ...(a.exitData ? { data: a.exitData } : {}) } } : {}) };
+  if (a.ccdt) return { ...tls, ccdtUrl: a.ccdtUrl.trim() };
+  return { ...tls, ...address, ...(a.exit ? { securityExit: { name: a.exitName.trim(), ...(a.exitData ? { data: a.exitData } : {}) } } : {}) };
 }
 
 const CIPHERS = [
@@ -77,7 +74,7 @@ const CIPHERS = [
 
 export function AdvancedFields({ value, errors, savedPassword, onChange }: { value: Advanced; errors: ConnectErrors; savedPassword: boolean; onChange: (patch: Partial<Advanced>) => void }) {
   const [error, setError] = useState<MqError | undefined>();
-  const inUse = [value.tls && 'TLS', value.ccdt && 'CCDT', value.exit && !value.ccdt && 'security exit', value.reconnect && 'reconnect'].filter(Boolean);
+  const inUse = [value.tls && 'TLS', value.ccdt && 'CCDT', value.exit && !value.ccdt && 'security exit'].filter(Boolean);
   // Open at the start when something is set, then as the user leaves it.
   const [startOpen] = useState(inUse.length > 0);
 
@@ -184,9 +181,6 @@ export function AdvancedFields({ value, errors, savedPassword, onChange }: { val
         </div>
       )}
 
-      <label className="check">
-        <input type="checkbox" checked={value.reconnect} onChange={(e) => onChange({ reconnect: e.target.checked })} /> Reconnect automatically when the connection breaks
-      </label>
       <ErrorText error={error} />
     </details>
   );
