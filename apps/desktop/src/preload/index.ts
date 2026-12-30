@@ -46,7 +46,8 @@ const api: MqxApi = {
   changeListener: (connectionId, name, change) => invoke('changeListener', { connectionId, name, change }),
   choosePutFile: () => invoke('choosePutFile', undefined),
   chooseTextFile: () => invoke('chooseTextFile', undefined),
-  startExport: (suggestedName, includeHex) => invoke('startExport', { suggestedName, includeHex }),
+  chooseExportTarget: (suggestedName) => invoke('chooseExportTarget', { suggestedName }),
+  startExport: (fileId, includeHex) => invoke('startExport', { fileId, includeHex }),
   exportMessages: (exportId, connectionId, queue, messages) =>
     invoke('exportMessages', { exportId, connectionId, queue, messages }),
   finishExport: (exportId, save) => invoke('finishExport', { exportId, save }),

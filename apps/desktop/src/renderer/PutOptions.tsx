@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Field, TextField } from './form.tsx';
-import { optionsInUse, type OptionProblems, type OptionsForm, type PropertyForm, type PropertyKind } from './put-options.ts';
+import { optionsInUse, type OptionProblems, type OptionsForm, type PropertyForm, type PropertyKind, type PropertyProblem } from './put-options.ts';
 
 const KINDS: [PropertyKind, string][] = [
   ['text', 'Text'],
@@ -26,13 +26,17 @@ function Select<T extends string>(props: { label: string; value: T; options: rea
   );
 }
 
-function PropertyRow(props: { index: number; property: PropertyForm; problem: string | undefined; onChange: (patch: Partial<PropertyForm>) => void; onRemove: () => void }) {
-  const { property: p, index, problem, onChange } = props;
+function PropertyRow(props: { index: number; property: PropertyForm; problem: PropertyProblem | undefined; showMissing: boolean; onChange: (patch: Partial<PropertyForm>) => void; onRemove: () => void }) {
+  const { property: p, index, onChange } = props;
+  const errorId = useId();
+  // A property that was just added is not wrong yet.
+  const problem = p.name !== '' || p.value !== '' || props.showMissing ? props.problem : undefined;
+  const invalid = (field: PropertyProblem['field']) => ({ 'aria-invalid': problem?.field === field, 'aria-describedby': errorId });
   const label = (what: string) => `${what} of property ${index + 1}`;
   return (
     <li>
       <div className="property">
-        <input aria-label={label('Name')} placeholder="Name" value={p.name} maxLength={200} spellCheck={false} autoFocus onChange={(e) => onChange({ name: e.target.value.trim() })} />
+        <input aria-label={label('Name')} {...invalid('name')} placeholder="Name" value={p.name} maxLength={200} spellCheck={false} autoFocus onChange={(e) => onChange({ name: e.target.value.trim() })} />
         <select
           aria-label={label('Type')}
           value={p.kind}
@@ -54,19 +58,21 @@ function PropertyRow(props: { index: number; property: PropertyForm; problem: st
             <option>false</option>
           </select>
         ) : (
-          <input aria-label={label('Value')} placeholder="Value" value={p.value} spellCheck={false} onChange={(e) => onChange({ value: e.target.value })} />
+          <input aria-label={label('Value')} {...invalid('value')} placeholder="Value" value={p.value} spellCheck={false} onChange={(e) => onChange({ value: e.target.value })} />
         )}
         <button type="button" className="plain" aria-label={`Remove property ${index + 1}`} title="Remove" onClick={props.onRemove}>
           ×
         </button>
       </div>
-      {problem !== undefined && (p.name !== '' || p.value !== '') && <span className="error">{problem}</span>}
+      <span id={errorId} className="error">
+        {problem?.text}
+      </span>
     </li>
   );
 }
 
-/** More options of the Put dialog (MSG-068, MSG-069). */
-export function PutOptionsFields(props: { form: OptionsForm; problems: OptionProblems; defaultFormat: string; onChange: (form: OptionsForm) => void }): ReactNode {
+/** More options of the Put dialog (MSG-068, MSG-069). `showMissing` also marks a property that is still blank (UI-040). */
+export function PutOptionsFields(props: { form: OptionsForm; problems: OptionProblems; showMissing: boolean; defaultFormat: string; onChange: (form: OptionsForm) => void }): ReactNode {
   const { form, problems } = props;
   const change = (patch: Partial<OptionsForm>) => props.onChange({ ...form, ...patch });
   const inUse = optionsInUse(form);
@@ -140,7 +146,7 @@ export function PutOptionsFields(props: { form: OptionsForm; problems: OptionPro
                 index={i}
                 property={p}
                 problem={problems.properties.get(p.id)}
-               
+                showMissing={props.showMissing}
                 onChange={(patch) => change({ properties: form.properties.map((old) => (old.id === p.id ? { ...old, ...patch } : old)) })}
                 onRemove={() => change({ properties: form.properties.filter((old) => old.id !== p.id) })}
               />

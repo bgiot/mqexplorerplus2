@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { ConnectionFile, ConnectionParams, MqError } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
+import type { ConnectErrors } from './connect-check.ts';
+import { Entry } from './form.tsx';
 
 type Remote = Extract<ConnectionParams, { kind: 'remote' }>;
 
@@ -59,11 +61,6 @@ export function advancedParams(a: Advanced, address: { host: string; port: numbe
   return { ...common, ...address, ...(a.exit ? { securityExit: { name: a.exitName.trim(), ...(a.exitData ? { data: a.exitData } : {}) } } : {}) };
 }
 
-export const advancedValid = (a: Advanced): boolean =>
-  (!a.tls || (a.keyRepository.trim() !== '' && (a.ccdt || a.cipherSpec.trim() !== ''))) &&
-  (!a.ccdt || a.ccdtUrl.trim() !== '') &&
-  (a.ccdt || !a.exit || a.exitName.trim() !== '');
-
 const CIPHERS = [
   'ANY_TLS12_OR_HIGHER',
   'ANY_TLS13_OR_HIGHER',
@@ -78,7 +75,7 @@ const CIPHERS = [
   'ECDHE_ECDSA_AES_128_GCM_SHA256',
 ] as const;
 
-export function AdvancedFields({ value, savedPassword, onChange }: { value: Advanced; savedPassword: boolean; onChange: (patch: Partial<Advanced>) => void }) {
+export function AdvancedFields({ value, errors, savedPassword, onChange }: { value: Advanced; errors: ConnectErrors; savedPassword: boolean; onChange: (patch: Partial<Advanced>) => void }) {
   const [error, setError] = useState<MqError | undefined>();
   const inUse = [value.tls && 'TLS', value.ccdt && 'CCDT', value.exit && !value.ccdt && 'security exit', value.reconnect && 'reconnect'].filter(Boolean);
   // Open at the start when something is set, then as the user leaves it.
@@ -102,18 +99,22 @@ export function AdvancedFields({ value, savedPassword, onChange }: { value: Adva
       {value.tls && (
         <div className="group">
           {!value.ccdt && (
-            <label>
-              Cipher
-              <input list="mqx-ciphers" value={value.cipherSpec} maxLength={32} spellCheck={false} onChange={(e) => onChange({ cipherSpec: e.target.value })} />
-              <datalist id="mqx-ciphers">
-                {CIPHERS.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </label>
+            <Entry label="Cipher" error={errors.cipherSpec}>
+              {(aria) => (
+                <>
+                  <input {...aria} list="mqx-ciphers" value={value.cipherSpec} maxLength={32} spellCheck={false} onChange={(e) => onChange({ cipherSpec: e.target.value })} />
+                  <datalist id="mqx-ciphers">
+                    {CIPHERS.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </>
+              )}
+            </Entry>
           )}
           <PathField
             label="Key repository"
+            error={errors.keyRepository}
             placeholder=".kdb or .p12 file"
             value={value.keyRepository}
             onChange={(keyRepository) => onChange({ keyRepository })}
@@ -152,6 +153,7 @@ export function AdvancedFields({ value, savedPassword, onChange }: { value: Adva
         <div className="group">
           <PathField
             label="CCDT file or URL"
+            error={errors.ccdtUrl}
             placeholder="File, or https://…"
             value={value.ccdtUrl}
             onChange={(ccdtUrl) => onChange({ ccdtUrl })}
@@ -169,6 +171,7 @@ export function AdvancedFields({ value, savedPassword, onChange }: { value: Adva
         <div className="group">
           <PathField
             label="Exit"
+            error={errors.exitName}
             placeholder="amqrspin(SCY_NTLM)"
             value={value.exitName}
             onChange={(exitName) => onChange({ exitName })}
@@ -189,16 +192,29 @@ export function AdvancedFields({ value, savedPassword, onChange }: { value: Adva
   );
 }
 
-function PathField(props: { label: string; placeholder: string; value: string; onChange: (value: string) => void; onBrowse: () => void }) {
+function PathField(props: { label: string; error: string | undefined; placeholder: string; value: string; onChange: (value: string) => void; onBrowse: () => void }) {
+  const errorId = useId();
   return (
-    <div className="row path-field">
-      <label className="grow">
-        {props.label}
-        <input value={props.value} placeholder={props.placeholder} spellCheck={false} onChange={(e) => props.onChange(e.target.value)} />
-      </label>
-      <button type="button" className="plain" aria-label={`Browse for ${props.label}`} onClick={props.onBrowse}>
-        Browse…
-      </button>
+    <div className="entry">
+      <div className="row path-field">
+        <label className="grow">
+          {props.label}
+          <input
+            aria-invalid={props.error !== undefined}
+            aria-describedby={errorId}
+            value={props.value}
+            placeholder={props.placeholder}
+            spellCheck={false}
+            onChange={(e) => props.onChange(e.target.value)}
+          />
+        </label>
+        <button type="button" className="plain" aria-label={`Browse for ${props.label}`} onClick={props.onBrowse}>
+          Browse…
+        </button>
+      </div>
+      <span id={errorId} className="error field-error">
+        {props.error}
+      </span>
     </div>
   );
 }

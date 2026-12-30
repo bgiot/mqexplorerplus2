@@ -367,8 +367,8 @@ export function MessageListView(props: {
             </button>
           </span>
           {searched && <span className="muted">Messages without text are listed too.</span>}
-          <button type="button" className="link" onClick={() => change({ searchIn: 'text', text: '', priority: '', from: '', to: '' })}>
-            Clear
+          <button type="button" className="link" title="Empty the search fields. The messages in the list and on the queue stay" onClick={() => change({ searchIn: 'text', text: '', priority: '', from: '', to: '' })}>
+            Reset filters
           </button>
         </div>
       </form>

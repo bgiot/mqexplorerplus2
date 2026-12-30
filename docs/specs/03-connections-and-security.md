@@ -29,7 +29,7 @@ Fields:
 | Authentication & TLS | New section, see §5 **[N]** |
 
 - **CON-010 [P]** "Open" connects (busy indicator, UI blocked for that dialog only). **Cancel**, next to "Connecting…", stops it at once by ending the MQ worker; the form stays as it was, without an error, and so does the list of recent connections **[N]**. On failure: error dialog "Connection failed" with the MQ reason (code and name), dialog stays open. When another tab is in front by then, the Start page comes to the front. It keeps what was typed while other tabs are shown **[N]**.
-- **CON-011 [P]** OK is enabled only when the form is valid and, for a static list, the list has at least one name.
+- **CON-011 [P]** A static list needs at least one name. What is missing or wrong is shown as UI-040 says **[C]**.
 - **CON-012 [P]** Name prefix filter: an object is listed when its name starts with the prefix (case-sensitive). Temporary dynamic queues (names starting with `AMQ.`) are always excluded. The same prefix applies to queues, channels and listeners.
 - **CON-013 [P]** Static queue list: only those queues are listed, no PCF name inquiry is done for them, and the Channels and Listeners tabs are hidden (v1 `SupportChannels=false`).
 - **CON-014 [P]** Document identity is `qmUniqueId + "!" + filterId`. Opening the same connection + filter again activates the existing document instead of opening a second one.
@@ -50,9 +50,7 @@ Fields:
 
 - **CON-030 [P]** Every successful open (queue manager or queue, local or remote) is recorded as a recent connection: kind, queue manager name, filter (prefix or static list), host, port, channel, user ID, queue name (queue kinds). Queues opened from the explorer with Browse are not recorded.
 - **CON-031 [P]** The list is most-recent-first, de-duplicated (same kind and same fields → moved to top), capped at the "max recent connections" setting (default 10), persisted (spec 09).
-- **CON-032 [P]** Selecting a recent connection first tries to open it silently, with its saved password if it has one. It falls back to the pre-filled dialog when:
-  - the silent open fails, or
-  - the entry has a user ID and no saved password (CON-034).
+- **CON-032 [C]** Selecting a recent connection, in the list or the menu, fills in the form of the Start page and connects nothing. The focus goes to the password when the entry has a user ID and no saved password (CON-034), else to Open, so Enter connects. v1 connected at once.
 - **CON-033 [P]** "Clear history" empties the list (enabled only when the list is not empty).
 - **CON-034 [C]** Passwords are never written to the settings file. Optional "Remember password" keeps them encrypted by the OS (§5.4), off by default, per connection. Opening the connection with the box cleared, clearing the history, or the connection dropping off the recent list removes the saved password.
 

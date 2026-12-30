@@ -5,7 +5,7 @@ import { ebcdicCcsid } from '../shared/settings.ts';
 import type { DumpFile, LoadOptions, Settings, UnloadOptions } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
 import { checkDump, dumpFileName, type DumpCheck } from './dump.ts';
-import { Dialog, Field, Lock, TextField, toNumber } from './form.tsx';
+import { Dialog, Field, FileChoice, Lock, TextField, toNumber, useFormCheck } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 
 const DEFAULT_TRANSACTION_SIZE = 100;
@@ -32,18 +32,7 @@ function useTransaction(initially: boolean) {
   };
 }
 
-function FileChoice({ file, disabled, onChoose }: { file: DumpFile | undefined; disabled?: boolean; onChoose: () => void }) {
-  return (
-    <div className="folder">
-      <button type="button" disabled={disabled} onClick={onChoose}>
-        Choose file…
-      </button>
-      <span className="path">{file?.name ?? 'No file chosen'}</span>
-    </div>
-  );
-}
-
-function Buttons({ disabled, danger = false, onClose }: { disabled: boolean; danger?: boolean; onClose: () => void }) {
+function Buttons({ disabled = false, danger = false, onClose }: { disabled?: boolean; danger?: boolean; onClose: () => void }) {
   return (
     <div className="dialog-buttons">
       <button type="button" onClick={onClose}>
@@ -91,7 +80,8 @@ export function CreateDumpDialog(props: {
   const ccsidError = convert && ccsid !== '' ? wholeNumber(ccsid, 0, MAX_CCSID) : undefined;
   const encodingError = convert && encoding !== '' ? wholeNumber(encoding, 0, 2 ** 31 - 1) : undefined;
   const idError = (text: string) => (onlySelected || text.trim() === '' || readId(text) ? undefined : ID_HELP);
-  const valid = file !== undefined && !idError(correlId) && !idError(groupId) && !ccsidError && !encodingError && (leave || !transaction.problem);
+  const check = useFormCheck(file !== undefined && !idError(correlId) && !idError(groupId) && !ccsidError && !encodingError && (leave || !transaction.problem));
+  const noFile = file === undefined && check.showMissing;
 
   async function choose() {
     const r = await window.mqx.chooseDumpTarget(dumpFileName(props.queueManager, queue, new Date()));
@@ -100,7 +90,7 @@ export function CreateDumpDialog(props: {
   }
 
   function create() {
-    if (!file || !valid) return;
+    if (!check.passes() || !file) return;
     props.onCreate(
       file,
       {
@@ -120,7 +110,7 @@ export function CreateDumpDialog(props: {
   }
 
   return (
-    <Dialog title="Create Dump" onClose={props.onClose} onSubmit={create}>
+    <Dialog title="Create Dump" formRef={check.formRef} onClose={props.onClose} onSubmit={create}>
       <fieldset>
         <legend>Source</legend>
         <p>
@@ -136,7 +126,7 @@ export function CreateDumpDialog(props: {
       </fieldset>
       <fieldset>
         <legend>Destination file</legend>
-        <FileChoice file={file} onChoose={() => void choose()} />
+        <FileChoice file={file} invalid={noFile} problem={noFile ? 'Choose the file to write' : undefined} onChoose={() => void choose()} />
       </fieldset>
       <fieldset>
         <legend>Read settings</legend>
@@ -169,7 +159,7 @@ export function CreateDumpDialog(props: {
         {!header && <p className="warn-text wide">IBM's dmpmqmsg refuses files without a header.</p>}
       </fieldset>
       <ErrorText error={error} />
-      <Buttons disabled={!valid} danger={!leave} onClose={props.onClose} />
+      <Buttons danger={!leave} onClose={props.onClose} />
     </Dialog>
   );
 }
@@ -216,13 +206,16 @@ export function LoadDumpDialog(props: {
     setChecking(undefined);
   }
 
-  const valid = checked?.valid === true && checked.messages > 0 && !transaction.problem;
+  const canLoad = checked?.valid === true && checked.messages > 0;
+  const check = useFormCheck(canLoad && !transaction.problem);
+  const fileProblem = file === undefined ? 'Choose the dump to load' : checked?.valid === true ? 'There are no messages to load' : undefined; // an invalid dump says so already
   return (
     <Dialog
       title="Load Dump"
+      formRef={check.formRef}
       onClose={props.onClose}
       onSubmit={() => {
-        if (file && valid) props.onLoad(file, { context, ...transaction.options, ...(convertIds ? { idCcsid: ebcdicCcsid(settings.ebcdicCodePage) } : {}) });
+        if (checking === undefined && check.passes() && file) props.onLoad(file, { context, ...transaction.options, ...(convertIds ? { idCcsid: ebcdicCcsid(settings.ebcdicCodePage) } : {}) });
       }}
     >
       <Lock on={checking !== undefined}>
@@ -234,7 +227,7 @@ export function LoadDumpDialog(props: {
         </fieldset>
         <fieldset>
           <legend>Source file</legend>
-          <FileChoice file={file} onChoose={() => void choose()} />
+          <FileChoice file={file} invalid={!canLoad && check.showMissing} problem={!canLoad && check.showMissing ? fileProblem : undefined} onChoose={() => void choose()} />
           <p role="status" className={checked?.valid === false ? 'error' : 'muted'}>
             {checking !== undefined && `Checking dump… ${checking || ''}`}
             {checked?.valid === true && `Dump file OK. It contains ${checked.messages} message(s).`}
@@ -260,7 +253,7 @@ export function LoadDumpDialog(props: {
         </fieldset>
       </Lock>
       <ErrorText error={error} />
-      <Buttons disabled={!valid} onClose={props.onClose} />
+      <Buttons disabled={checking !== undefined} onClose={props.onClose} />
     </Dialog>
   );
 }

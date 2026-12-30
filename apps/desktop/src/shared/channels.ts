@@ -24,6 +24,7 @@ export const Channels = {
   changeListener: 'qm.changeListener',
   chooseTextFile: 'files.chooseText',
   choosePutFile: 'files.choosePut',
+  chooseExportTarget: 'export.chooseTarget',
   startExport: 'export.start',
   exportMessages: 'export.messages',
   finishExport: 'export.finish',

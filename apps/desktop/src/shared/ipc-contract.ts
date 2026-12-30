@@ -41,6 +41,7 @@ export const requests = {
   changeListener: S.ChangeListenerSchema,
   chooseTextFile: S.NothingSchema,
   choosePutFile: S.NothingSchema,
+  chooseExportTarget: S.ChooseExportTargetSchema,
   startExport: S.StartExportSchema,
   exportMessages: S.ExportMessagesSchema,
   finishExport: S.FinishExportSchema,

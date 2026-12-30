@@ -31,13 +31,19 @@ export const NO_OPTIONS: OptionsForm = {
   properties: [],
 };
 
+/** What is wrong with a property, and in which of its fields. */
+export interface PropertyProblem {
+  field: 'name' | 'value';
+  text: string;
+}
+
 export interface OptionProblems {
   expiry?: string;
   replyToQueue?: string;
   replyToQueueManager?: string;
   format?: string;
   /** By the id of the property. */
-  properties: Map<number, string>;
+  properties: Map<number, PropertyProblem>;
 }
 
 /** The longest MQ allows, in tenths of a second. */
@@ -52,12 +58,14 @@ function toProperty({ name, kind, value }: PropertyForm): MessageProperty {
   return { name, type: isPropertyValue('i4', trimmed) ? 'i4' : 'i8', value: trimmed };
 }
 
-function propertyProblem(form: PropertyForm, all: readonly PropertyForm[]): string | undefined {
-  if (!PROPERTY_NAME.test(form.name)) return 'A name has letters, digits and _, and does not start with a digit or JMS';
-  if (all.some((p) => p.id !== form.id && p.name === form.name)) return 'This name is used twice';
+function propertyProblem(form: PropertyForm, all: readonly PropertyForm[]): PropertyProblem | undefined {
+  if (form.name === '') return { field: 'name', text: 'Enter a name, or remove this property' };
+  if (!PROPERTY_NAME.test(form.name)) return { field: 'name', text: 'A name has letters, digits and _, and does not start with a digit or JMS' };
+  if (all.some((p) => p.id !== form.id && p.name === form.name)) return { field: 'name', text: 'This name is used twice' };
   const { type, value } = toProperty(form);
   if (isPropertyValue(type, value)) return undefined;
-  return form.kind === 'integer' ? 'Enter a whole number' : form.kind === 'decimal' ? 'Enter a number, with a point for decimals' : 'This text has characters a property cannot have';
+  const text = form.kind === 'integer' ? 'Enter a whole number' : form.kind === 'decimal' ? 'Enter a number, with a point for decimals' : 'This text has characters a property cannot have';
+  return { field: 'value', text };
 }
 
 export function readOptions(form: OptionsForm): { options: Partial<PutOptions>; problems: OptionProblems; valid: boolean } {

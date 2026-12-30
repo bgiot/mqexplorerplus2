@@ -1,9 +1,9 @@
 import { canEncode, encode, UnencodableTextError } from '@mqx/codepages';
 import { MAX_CCSID, MQFMT_STRING } from '@mqx/mq-core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { MqError, PutFile, Result, Settings, TextFile } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
-import { Dialog, Field, Lock, Progress, TextField, toNumber } from './form.tsx';
+import { Dialog, Field, Lock, Progress, TextField, toNumber, useFormCheck } from './form.tsx';
 import { toHex } from './hex.ts';
 import { Check } from './ObjectTab.tsx';
 import { NO_OPTIONS, readOptions } from './put-options.ts';
@@ -51,6 +51,7 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
   const [progress, setProgress] = useState<{ done: number; total: number } | undefined>();
   const [result, setResult] = useState<string | undefined>();
   const [changed, setChanged] = useState(false);
+  const contentErrorId = useId();
   const stopped = useRef(false);
   useEffect(
     () => () => {
@@ -69,7 +70,14 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
   const ccsidError = !isCcsid ? 'Enter a CCSID' : isText && !canEncode(ccsidNumber) ? 'Text cannot be written in this CCSID' : undefined;
   const correlIdError = withCorrelId && correlId !== '' && !/^[\da-f]{48}$/iu.test(correlId) ? 'Enter 48 hexadecimal digits' : undefined;
   const { options, problems, valid: optionsValid } = readOptions(more);
-  const valid = total > 0 && !ccsidError && !correlIdError && optionsValid && !busy;
+  const check = useFormCheck(total > 0 && !ccsidError && !correlIdError && optionsValid);
+  const missing = mode === 'single' ? 'Enter the content of the message' : mode === 'file' && file ? 'This file has no lines to put' : 'Choose a file';
+  const contentError = check.showMissing && total === 0 ? missing : undefined;
+
+  function changeMode(next: typeof mode) {
+    setMode(next);
+    check.restart();
+  }
 
   async function chooseFile() {
     const r = await window.mqx.chooseTextFile();
@@ -91,8 +99,10 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
   }
 
   async function put() {
-    if (!valid) return;
+    if (busy) return;
     setResult(undefined);
+    setError(undefined);
+    if (!check.passes()) return;
     const problem = mode === 'whole' ? undefined : findProblem(texts, ccsidNumber, mode === 'file');
     setError(problem === undefined ? undefined : { message: problem, details: {} });
     if (problem !== undefined) return;
@@ -124,26 +134,35 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
   }
 
   return (
-    <Dialog title={`Put message to ${queue}`} busy={busy} onClose={() => props.onClose(changed)} onSubmit={() => void put()}>
+    <Dialog title={`Put message to ${queue}`} busy={busy} formRef={check.formRef} onClose={() => props.onClose(changed)} onSubmit={() => void put()}>
       <Lock on={busy}>
         <div className="segmented" role="radiogroup" aria-label="Source">
           <label>
-            <input type="radio" checked={mode === 'single'} onChange={() => setMode('single')} /> Single message
+            <input type="radio" checked={mode === 'single'} onChange={() => changeMode('single')} /> Single message
           </label>
           <label>
-            <input type="radio" checked={mode === 'file'} onChange={() => setMode('file')} /> From text file
+            <input type="radio" checked={mode === 'file'} onChange={() => changeMode('file')} /> From text file
           </label>
           <label>
-            <input type="radio" checked={mode === 'whole'} onChange={() => setMode('whole')} /> Whole file
+            <input type="radio" checked={mode === 'whole'} onChange={() => changeMode('whole')} /> Whole file
           </label>
         </div>
         {mode === 'single' && (
-          <textarea aria-label="Content" placeholder="Content of the message" rows={9} autoFocus value={content} onChange={(e) => setContent(e.target.value)} />
+          <textarea
+            aria-label="Content"
+            aria-invalid={contentError !== undefined}
+            aria-describedby={contentErrorId}
+            placeholder="Content of the message"
+            rows={9}
+            autoFocus
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+          />
         )}
         {mode === 'file' && (
           <>
             <div className="folder">
-              <button type="button" onClick={() => void chooseFile()}>
+              <button type="button" data-invalid={contentError !== undefined} aria-describedby={contentErrorId} onClick={() => void chooseFile()}>
                 Choose file…
               </button>
               <span className="path">{file ? `${file.name}: ${file.lines.length.toLocaleString()} lines, ${plural(lines.length)} to put` : 'Each line becomes one message'}</span>
@@ -154,7 +173,7 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
         {mode === 'whole' && (
           <>
             <div className="folder">
-              <button type="button" onClick={() => void chooseWholeFile()}>
+              <button type="button" data-invalid={contentError !== undefined} aria-describedby={contentErrorId} onClick={() => void chooseWholeFile()}>
                 Choose file…
               </button>
               <span className="path">{whole ? `${whole.name}: ${whole.size.toLocaleString()} byte${whole.size === 1 ? '' : 's'}` : 'The file becomes one message'}</span>
@@ -163,6 +182,9 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
             {!asText && <p className="muted">The bytes are put as they are.</p>}
           </>
         )}
+        <span id={contentErrorId} className="error field-error">
+          {contentError}
+        </span>
         <Field label="Priority">
           {(id) => (
             <select id={id} value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
@@ -177,7 +199,7 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
         {withCorrelId && (
           <TextField label="Correlation ID" help="48 hexadecimal digits. Left empty, one is generated." error={correlIdError} value={correlId} onChange={(v) => setCorrelId(v.trim())} />
         )}
-        <PutOptionsFields form={more} problems={problems} defaultFormat={isText ? MQFMT_STRING : ''} onChange={setMore} />
+        <PutOptionsFields form={more} problems={problems} showMissing={check.showMissing} defaultFormat={isText ? MQFMT_STRING : ''} onChange={setMore} />
       </Lock>
       {progress && <Progress title="Putting messages…" {...progress} />}
       <ErrorText error={error} />
@@ -195,7 +217,7 @@ export function PutDialog(props: { connectionId: string; queue: string; defaultC
             Close
           </button>
         )}
-        <button type="submit" disabled={!valid}>
+        <button type="submit" disabled={busy}>
           Put
         </button>
       </div>

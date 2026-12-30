@@ -69,6 +69,21 @@ describe('options of the Put dialog (MSG-068, MSG-069)', () => {
     ];
     const { problems, valid } = readOptions(form({ properties }));
     expect(valid).toBe(false);
-    expect([...problems.properties.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 9]);
+    expect([...problems.properties].map(([id, p]) => [id, p.field])).toEqual([
+      [1, 'name'],
+      [2, 'name'],
+      [3, 'name'],
+      [4, 'name'],
+      [5, 'value'],
+      [6, 'value'],
+      [7, 'value'],
+      [9, 'value'],
+    ]);
+  });
+
+  it('asks for the name of a blank property', () => {
+    const { problems, valid } = readOptions(form({ properties: [property(1, '', 'text', '')] }));
+    expect(valid).toBe(false);
+    expect(problems.properties.get(1)).toEqual({ field: 'name', text: 'Enter a name, or remove this property' });
   });
 });

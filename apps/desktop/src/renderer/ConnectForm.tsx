@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { NO_FILTER, type MqError } from '@mqx/mq-core';
 import { connectionHint } from '../shared/connection-hint.ts';
 import { isRemote, recentQueue } from '../shared/recent.ts';
 import type { ConnectionParams, ConnectRequest, ObjectNameFilter, OpenTarget, Settings } from '../shared/types.ts';
-import { AdvancedFields, advancedParams, advancedValid, toAdvanced, type Advanced } from './AdvancedFields.tsx';
+import { AdvancedFields, advancedParams, toAdvanced, type Advanced } from './AdvancedFields.tsx';
 import { ErrorText } from './common.tsx';
-import { Lock } from './form.tsx';
+import { checkConnection } from './connect-check.ts';
+import { Entry, Lock, useFormCheck } from './form.tsx';
 import type { ConnectOutcome, FormStart } from './StartPage.tsx';
 
 /** Open queue manager or queue form, spec 03 §2 and §3. `start` fills it in from a recent connection (CON-032). */
@@ -19,11 +20,9 @@ export function ConnectForm(props: {
   savedPasswords: readonly string[];
   cannotSavePasswords: string | undefined;
   start: FormStart;
-  /** This form is connecting. */
+  /** Connecting: only Cancel works meanwhile (UI-031). */
   busy: boolean;
   onBusy: (busy: boolean) => void;
-  /** This form or a recent connection is connecting. */
-  locked: boolean;
   onConnect: (request: ConnectRequest, queue: string) => Promise<ConnectOutcome>;
   onCancel: () => void;
 }) {
@@ -32,6 +31,12 @@ export function ConnectForm(props: {
   const remote = recent && isRemote(recent) ? recent : undefined;
   const direct = remote?.ccdtUrl === undefined ? remote : undefined;
   const saved = recent !== undefined && props.savedPasswords.includes(recent.id);
+  /** Nothing left to fill in: Enter connects. The page stays where it is, so the top of a long form is in view. */
+  const [complete] = useState(recent !== undefined && (!remote?.userId || saved));
+  const openButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (complete) openButton.current?.focus({ preventScroll: true });
+  }, [complete]);
   const wanted = recent ? (remote ? 'remote' : 'local') : props.start.mode;
   const local = props.localQueueManager ?? '';
   const [mode, setMode] = useState<'remote' | 'local'>(wanted ?? (props.canLocal && (local !== '' || !props.canRemote) ? 'local' : 'remote'));
@@ -47,33 +52,40 @@ export function ConnectForm(props: {
   const [advanced, setAdvanced] = useState<Advanced>(() => toAdvanced(remote ?? {}));
   const changeAdvanced = (patch: Partial<Advanced>) => setAdvanced((a) => ({ ...a, ...patch }));
   /** Of the last attempt, for the hint with its error. */
-  const [tried, setTried] = useState<ConnectionParams | undefined>(props.start.params);
+  const [tried, setTried] = useState<ConnectionParams | undefined>();
   const [filterMode, setFilterMode] = useState<'prefix' | 'static'>(recent && 'queues' in recent.filter ? 'static' : 'prefix');
   const [prefix, setPrefix] = useState(recent && 'prefix' in recent.filter ? recent.filter.prefix : '');
   const [staticNames, setStaticNames] = useState(recent && 'queues' in recent.filter ? recent.filter.queues.join('\n') : '');
-  const [error, setError] = useState<MqError | undefined>(props.start.error);
+  const [error, setError] = useState<MqError | undefined>();
+
+  const names = staticNames.split(/[\s,]+/u).filter((n) => n !== '');
+  const { missing, wrong, valid } = checkConnection({ mode, target, queueManager, host, port, channel, filterMode, names, advanced });
+  const { formRef, showMissing, passes, restart } = useFormCheck(valid);
+  const errors = showMissing ? { ...missing, ...wrong } : wrong;
+  const namesErrorId = useId();
+  /** Without MQ there is nothing to connect with, whatever is filled in. */
+  const available = mode === 'local' ? props.canLocal : props.canRemote;
 
   /** The proposed name goes with the local connection only; a name the user typed stays. */
   const changeMode = (next: 'remote' | 'local') => {
     setMode(next);
+    restart();
     if (next === 'local' && queueManager === '') setQueueManager(local);
     if (next === 'remote' && queueManager === local) setQueueManager('');
   };
 
-  const names = staticNames.split(/[\s,]+/u).filter((n) => n !== '');
-  const portNumber = Number(port);
-  const valid =
-    (mode === 'local' ? props.canLocal : props.canRemote && queueManager !== '' && advancedValid(advanced) &&
-      (advanced.ccdt || (host !== '' && channel !== '' && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535))) &&
-    (target === 'queue' || filterMode === 'prefix' || names.length > 0); // CON-011
+  const changeTarget = (next: OpenTarget) => {
+    setTarget(next);
+    restart();
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!valid || props.locked) return;
+    if (!available || busy || !passes()) return;
     const params: ConnectionParams =
       mode === 'local'
         ? { kind: 'local', queueManager }
-        : { kind: 'remote', queueManager, ...(userId ? { userId, password } : {}), ...advancedParams(advanced, { host, port: portNumber, channel }) };
+        : { kind: 'remote', queueManager, ...(userId ? { userId, password } : {}), ...advancedParams(advanced, { host, port: Number(port), channel }) };
     const filter: ObjectNameFilter = target === 'queue' ? NO_FILTER : filterMode === 'prefix' ? { kind: 'prefix', prefix } : { kind: 'static', names };
     setBusy(true);
     setError(undefined);
@@ -93,15 +105,15 @@ export function ConnectForm(props: {
   const hint = error && connectionHint(error, tried);
 
   return (
-    <form className="card connect" onSubmit={(e) => void submit(e)} aria-busy={busy}>
+    <form ref={formRef} className="card connect" onSubmit={(e) => void submit(e)} aria-busy={busy}>
       <h2>{target === 'queue' ? 'Open queue' : 'Open queue manager'}</h2>
-      <Lock on={props.locked}>
+      <Lock on={busy}>
         <div className="segmented" role="radiogroup" aria-label="What to open">
           <label>
-            <input type="radio" checked={target === 'queueManager'} onChange={() => setTarget('queueManager')} /> Whole queue manager
+            <input type="radio" checked={target === 'queueManager'} onChange={() => changeTarget('queueManager')} /> Whole queue manager
           </label>
           <label>
-            <input type="radio" checked={target === 'queue'} onChange={() => setTarget('queue')} /> One queue
+            <input type="radio" checked={target === 'queue'} onChange={() => changeTarget('queue')} /> One queue
           </label>
         </div>
         <div className="segmented" role="radiogroup" aria-label="Connection type">
@@ -113,28 +125,24 @@ export function ConnectForm(props: {
           </label>
         </div>
 
-        <label>
-          Queue manager{mode === 'local' ? ' (empty: default)' : ''}
-          <input value={queueManager} onChange={(e) => setQueueManager(e.target.value)} maxLength={48} autoFocus={!remote?.userId} />
-        </label>
+        <Entry label={mode === 'local' ? 'Queue manager (empty: default)' : 'Queue manager'} error={errors.queueManager}>
+          {(aria) => <input {...aria} value={queueManager} onChange={(e) => setQueueManager(e.target.value)} maxLength={48} autoFocus={!recent} />}
+        </Entry>
 
         {mode === 'remote' && (
           <>
             {!advanced.ccdt && (<>
             <div className="row">
-              <label className="grow">
-                Host
-                <input value={host} onChange={(e) => setHost(e.target.value)} maxLength={255} />
-              </label>
-              <label className="narrow">
-                Port
-                <input value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" />
-              </label>
+              <Entry label="Host" className="grow" error={errors.host}>
+                {(aria) => <input {...aria} value={host} onChange={(e) => setHost(e.target.value)} maxLength={255} />}
+              </Entry>
+              <Entry label="Port" className="narrow" error={errors.port}>
+                {(aria) => <input {...aria} value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" />}
+              </Entry>
             </div>
-            <label>
-              Channel
-              <input value={channel} onChange={(e) => setChannel(e.target.value)} maxLength={20} />
-            </label>
+            <Entry label="Channel" error={errors.channel}>
+              {(aria) => <input {...aria} value={channel} onChange={(e) => setChannel(e.target.value)} maxLength={20} />}
+            </Entry>
             </>)}
             <div className="row">
               <label className="grow">
@@ -143,7 +151,7 @@ export function ConnectForm(props: {
               </label>
               <label className="grow">
                 Password
-                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!userId} placeholder={saved ? 'Saved' : ''} autoComplete="off" autoFocus={Boolean(remote?.userId)} />
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={!userId} placeholder={saved ? 'Saved' : ''} autoComplete="off" autoFocus={Boolean(remote?.userId) && !saved} />
               </label>
             </div>
             {(userId || advanced.tls) && (
@@ -152,7 +160,7 @@ export function ConnectForm(props: {
                 {props.cannotSavePasswords && <span className="muted">{props.cannotSavePasswords}</span>}
               </label>
             )}
-            <AdvancedFields value={advanced} savedPassword={saved} onChange={changeAdvanced} />
+            <AdvancedFields value={advanced} errors={errors} savedPassword={saved} onChange={changeAdvanced} />
           </>
         )}
 
@@ -172,8 +180,19 @@ export function ConnectForm(props: {
             <input type="radio" checked={filterMode === 'static'} onChange={() => setFilterMode('static')} /> Static queue list
           </label>
           {filterMode === 'static' && (
-            <textarea aria-label="Queue names" placeholder="Queue names, comma or line separated" value={staticNames} onChange={(e) => setStaticNames(e.target.value)} rows={3} />
+            <textarea
+              aria-label="Queue names"
+              aria-invalid={errors.names !== undefined}
+              aria-describedby={namesErrorId}
+              placeholder="Queue names, comma or line separated"
+              value={staticNames}
+              onChange={(e) => setStaticNames(e.target.value)}
+              rows={3}
+            />
           )}
+          <span id={namesErrorId} className="error field-error">
+            {errors.names}
+          </span>
         </fieldset>
         )}
       </Lock>
@@ -193,8 +212,8 @@ export function ConnectForm(props: {
         </p>
       )}
       <div className="row">
-        <Lock on={props.locked}>
-          <button type="submit" disabled={!valid}>
+        <Lock on={busy}>
+          <button ref={openButton} type="submit" disabled={!available} title={available ? undefined : mode === 'local' ? 'No local IBM MQ installation found' : 'No IBM MQ client found'}>
             {busy ? 'Connecting…' : 'Open'}
           </button>
         </Lock>

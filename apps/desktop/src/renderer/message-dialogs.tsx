@@ -1,8 +1,9 @@
 /** Dialogs of the message list actions (spec 05 §5). The export stays open until the file is there. */
 import type { MessageSummary, MqError } from '@mqx/mq-core';
 import { useEffect, useRef, useState } from 'react';
+import type { ChosenFile } from '../shared/types.ts';
 import { ErrorText, OpenFolderButton } from './common.tsx';
-import { Dialog, Progress } from './form.tsx';
+import { Dialog, FileChoice, Lock, Progress, useFormCheck } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
 
@@ -27,23 +28,22 @@ function useChunks(messages: readonly MessageSummary[]) {
     ...state,
     fail: (error: MqError) => setState({ error }),
     stop: () => (stopped.current = true),
-    /** True when every message was handled. */
-    run: async (step: (chunk: MessageSummary[]) => Promise<MqError | undefined>): Promise<boolean> => {
+    run: async (step: (chunk: MessageSummary[]) => Promise<MqError | undefined>): Promise<'done' | 'stopped' | 'failed'> => {
       stopped.current = false;
       for (let done = 0; done < messages.length; done += CHUNK_SIZE) {
         if (stopped.current) {
           setState({});
-          return false;
+          return 'stopped';
         }
         setState({ progress: { done, total: messages.length } });
         const error = await step(messages.slice(done, done + CHUNK_SIZE));
         if (error) {
           setState({ error });
-          return false;
+          return 'failed';
         }
       }
       setState({});
-      return true;
+      return 'done';
     },
   };
 }
@@ -66,57 +66,102 @@ export function DeleteDialog(props: { queue: string; count: number; onClose: () 
   );
 }
 
-/** CSV export (MSG-045 to MSG-047). `selected` says whether these messages were selected, or are all those shown. */
+const countOf = (n: number) => `${n.toLocaleString()} message${n === 1 ? '' : 's'}`;
+
+/** CSV export (MSG-045 to MSG-047): asks, then shows only the result. `selected` says whether these messages were selected, or are all those shown. */
 export function ExportDialog(props: { connectionId: string; queue: string; title: string; messages: readonly MessageSummary[]; selected: boolean; onClose: () => void }) {
   const { connectionId, queue, messages } = props;
   const job = useChunks(messages);
+  const [file, setFile] = useState<ChosenFile | undefined>();
   const [includeHex, setIncludeHex] = useState(false);
-  const [result, setResult] = useState<{ text: string; fileId: string } | undefined>();
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<{ name: string; written: number; gone: number; fileId: string } | undefined>();
+  const [cancelled, setCancelled] = useState(false);
+  const check = useFormCheck(file !== undefined);
+  const noFile = file === undefined && check.showMissing;
 
-  async function run() {
-    setResult(undefined);
-    const started = await window.mqx.startExport(props.title, includeHex);
+  async function choose() {
+    setCancelled(false);
+    const r = await window.mqx.chooseExportTarget(props.title);
+    if (!r.ok) job.fail(r.error);
+    else if (r.value) setFile(r.value);
+  }
+
+  async function run(target: ChosenFile) {
+    const started = await window.mqx.startExport(target.fileId, includeHex);
     if (!started.ok) {
       job.fail(started.error);
       return;
     }
-    if (!started.value) return; // cancelled in the file dialog
-    const { exportId, name } = started.value;
+    const exportId = started.value;
     let gone = 0;
-    const complete = await job.run(async (chunk) => {
+    const outcome = await job.run(async (chunk) => {
       const r = await window.mqx.exportMessages(exportId, connectionId, queue, chunk.map(({ preview: _, ...m }) => m));
       if (!r.ok) return r.error;
       gone += r.value.gone;
       return undefined;
     });
-    const finished = await window.mqx.finishExport(exportId, complete);
+    const finished = await window.mqx.finishExport(exportId, outcome === 'done');
     if (!finished.ok) job.fail(finished.error);
-    else if (complete) setResult({ text: `File '${name}' generated.${gone > 0 ? ` ${gone} messages were no longer on the queue.` : ''}`, fileId: exportId });
+    else if (outcome === 'done') setResult({ name: target.name, written: messages.length - gone, gone, fileId: exportId });
+    else if (outcome === 'stopped') setCancelled(true);
   }
 
-  const busy = job.progress !== undefined;
+  function submit() {
+    if (result) return props.onClose();
+    if (running || !check.passes() || !file) return;
+    setCancelled(false);
+    setRunning(true);
+    void run(file).finally(() => setRunning(false));
+  }
+
+  const count = messages.length;
+  const which = props.selected
+    ? count === 1
+      ? 'The selected message will be exported.'
+      : `The ${count.toLocaleString()} selected messages will be exported.`
+    : `No message is selected: all messages in the list will be exported (${count.toLocaleString()}).`;
   return (
-    <Dialog title="CSV export" busy={busy} onClose={props.onClose} onSubmit={() => void run()}>
-      <p>
-        {props.selected ? `The ${messages.length} selected message(s)` : `No message is selected: all ${messages.length} message(s) in the list`} will be written to a CSV file.
-      </p>
-      <Check label="Include hex data" checked={includeHex} disabled={busy} onChange={setIncludeHex} />
-      {job.progress && <Progress title="Exporting messages…" {...job.progress} />}
-      <ErrorText error={job.error} />
-      {result && (
-        <div className="file-result">
-          <p role="status">{result.text}</p>
+    <Dialog title="CSV export" busy={running} formRef={check.formRef} onClose={props.onClose} onSubmit={submit}>
+      {result ? (
+        <div className="done" role="status">
+          <p>
+            File '{result.name}' generated. It contains {countOf(result.written)}.
+          </p>
+          {result.gone > 0 && <p>{countOf(result.gone)} left out: no longer on the queue.</p>}
+        </div>
+      ) : (
+        <>
+          <Lock on={running}>
+            <p>{which}</p>
+            <fieldset>
+              <legend>Destination file</legend>
+              <FileChoice file={file} invalid={noFile} problem={noFile ? 'Choose the file to write' : undefined} onChoose={() => void choose()} />
+            </fieldset>
+            <Check label="Include hex data (one more column, with the bytes of each message)" checked={includeHex} onChange={setIncludeHex} />
+          </Lock>
+          {job.progress && <Progress title="Exporting messages…" {...job.progress} />}
+          <ErrorText error={job.error} />
+          {cancelled && <p role="status">The export was cancelled. No file was written.</p>}
+        </>
+      )}
+      {result ? (
+        <div key="result" className="dialog-buttons">
           <OpenFolderButton fileId={result.fileId} />
+          <button type="submit" autoFocus>
+            Close
+          </button>
+        </div>
+      ) : (
+        <div key="ask" className="dialog-buttons">
+          <button type="button" onClick={() => (running ? job.stop() : props.onClose())}>
+            Cancel
+          </button>
+          <button type="submit" disabled={running}>
+            Export
+          </button>
         </div>
       )}
-      <div className="dialog-buttons">
-        <button type="button" onClick={() => (busy ? job.stop() : props.onClose())}>
-          {result ? 'Close' : 'Cancel'}
-        </button>
-        <button type="submit" disabled={busy}>
-          Choose file and export…
-        </button>
-      </div>
     </Dialog>
   );
 }

@@ -192,11 +192,12 @@ export interface ExportProgress {
   gone: number;
 }
 
-/** A dump file the user chose in a native dialog. The path stays in main. */
-export interface DumpFile {
+/** A file the user chose in a native dialog. The path stays in main. */
+export interface ChosenFile {
   fileId: string;
   name: string;
 }
+export type DumpFile = ChosenFile;
 
 export type DumpRequest =
   | { type: 'unload'; queue: string; fileId: string; keys?: MessageKey[] | undefined; filter?: UnloadFilter | undefined; options: UnloadOptions }

@@ -6,6 +6,7 @@ import type {
   BrowseChunk,
   BrowseRequest,
   ConnectRequest,
+  ChosenFile,
   DumpFile,
   DumpProgress,
   DumpRequest,
@@ -75,8 +76,10 @@ export interface MqxApi {
   /** Native file dialog; null when cancelled. */
   chooseTextFile(): Promise<Result<TextFile | null>>;
   choosePutFile(): Promise<Result<PutFile | null>>;
-  /** Native save dialog, then an empty CSV file; null when cancelled. The file appears once finishExport saves it. */
-  startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>>;
+  /** Native save dialog for a CSV file; null when cancelled. */
+  chooseExportTarget(suggestedName: string): Promise<Result<ChosenFile | null>>;
+  /** Starts a CSV file and returns the id of the export. The file appears once finishExport saves it. */
+  startExport(fileId: string, includeHex: boolean): Promise<Result<string>>;
   exportMessages(exportId: string, connectionId: string, queue: string, messages: Omit<MessageSummary, 'preview'>[]): Promise<Result<ExportProgress>>;
   finishExport(exportId: string, save: boolean): Promise<Result<null>>;
 

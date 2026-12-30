@@ -113,7 +113,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
             <Check label="System objects" checked={criteria.includeSystem} onChange={(includeSystem) => change({ includeSystem } as Partial<C>)} />
           )}
           <button type="button" className="link" onClick={() => setCriteria(props.initialCriteria)} title="Set the filters back to what they were when the list opened">
-            Clear
+            Reset filters
           </button>
         </div>
       </div>

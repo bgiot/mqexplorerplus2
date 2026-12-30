@@ -160,7 +160,8 @@ export const ChangeChannelSchema = z.object({ ...onConnection, name: objectName,
 export const ChangeListenerSchema = z.object({ ...onConnection, name: objectName, change: ListenerChangeSchema });
 
 const exportId = z.string().uuid();
-export const StartExportSchema = z.object({ suggestedName: z.string().max(200), includeHex: z.boolean() });
+export const ChooseExportTargetSchema = z.object({ suggestedName: z.string().max(200) });
+export const StartExportSchema = z.object({ fileId: z.string().uuid(), includeHex: z.boolean() });
 export const ExportMessagesSchema = z.object({
   ...onConnection,
   exportId,

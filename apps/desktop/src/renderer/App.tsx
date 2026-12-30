@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import { recentFilter, recentParams, recentQueue } from '../shared/recent.ts';
-import type { AppStatus, ConnectRequest, MenuCommand, MqError, QueueManagerDocument, RecentConnection, SettingsState } from '../shared/types.ts';
+import type { AppStatus, ConnectRequest, MenuCommand, MqError, QueueManagerDocument, SettingsState } from '../shared/types.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
@@ -34,11 +33,9 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
   const [imported, setImported] = useState<ImportOutcome | undefined>();
-  const [opening, setOpening] = useState<string | undefined>();
+  /** One connection at a time from the Start page, which waits for it (UI-031). */
   const [connecting, setConnecting] = useState(false);
   const attempt = useRef<AbortController | undefined>(undefined);
-  /** One connection at a time from the Start page, which waits for it (UI-031). */
-  const waiting = connecting || opening !== undefined;
   /** Tabs about to be closed, of which some would lose something. */
   const [closing, setClosing] = useState<{ all: OpenDocument[]; next: string | undefined; warnings: string[] } | undefined>();
   const [tabMenu, setTabMenu] = useState<{ doc: OpenDocument | undefined; at: MenuPosition } | undefined>();
@@ -120,7 +117,7 @@ export function App() {
     openChecked(qm, queue);
     return 'opened';
   };
-  /** The form shows the error, also when the user went to another tab meanwhile. A recent connection fills the form in itself. */
+  /** The form shows the error, also when the user went to another tab meanwhile. */
   const connectFromForm = async (request: ConnectRequest, queue: string): Promise<ConnectOutcome> => {
     const outcome = await connect(request, queue);
     if (typeof outcome === 'object') setActive('start');
@@ -132,22 +129,6 @@ export function App() {
     void window.mqx.cancelConnecting();
   };
 
-  /** CON-032: open silently; ask with the filled-in form when a password is needed or opening fails. */
-  const openRecent = async (recent: RecentConnection) => {
-    if (waiting) return;
-    const params = recentParams(recent);
-    const saved = state?.savedPasswords.includes(recent.id) ?? false;
-    if (params.kind === 'remote' && params.userId && !saved) {
-      showForm({ recent });
-      return;
-    }
-    setOpening(recent.id);
-    const queue = recentQueue(recent);
-    const outcome = await connect({ params, filter: recentFilter(recent), target: queue === undefined ? 'queueManager' : 'queue', useSaved: saved }, queue ?? '');
-    setOpening(undefined);
-    if (typeof outcome === 'object') showForm({ recent, error: outcome, params });
-  };
-
   const importV1 = async (choose: boolean) => {
     const result = await window.mqx.importV1(choose);
     if (result.ok && result.value === null) return;
@@ -157,14 +138,14 @@ export function App() {
 
   const onCommand = useEffectEvent((command: MenuCommand) => {
     if (isDialogOpen()) return;
-    if (waiting && (command.type === 'open' || command.type === 'openRecent' || command.type === 'importV1')) setActive('start');
+    if (connecting && (command.type === 'open' || command.type === 'openRecent' || command.type === 'importV1')) setActive('start');
     else if (command.type === 'settings') setSettingsOpen(true);
     else if (command.type === 'parserEditor') open({ kind: 'parserEditor', id: crypto.randomUUID(), title: NEW_PARSER, changed: false });
     else if (command.type === 'importV1') void importV1(true);
     else if (command.type === 'open') showForm({ target: command.target, mode: command.mode });
     else if (command.type === 'openRecent') {
       const recent = state?.recentConnections.find((r) => r.id === command.id);
-      if (recent) void openRecent(recent);
+      if (recent) showForm({ recent }); // CON-032
     }
   });
 
@@ -309,7 +290,7 @@ export function App() {
               {notice}
             </div>
           )}
-          <Lock on={waiting}>
+          <Lock on={connecting}>
             {state.v1Found && !imported && <V1Offer onImport={() => void importV1(false)} />}
             {imported && <V1Result outcome={imported} onClose={() => setImported(undefined)} />}
           </Lock>
@@ -320,10 +301,9 @@ export function App() {
             settings={settings}
             recentConnections={recentConnections}
             start={formStart}
-            opening={opening}
             connecting={connecting}
             onConnecting={setConnecting}
-            onOpenRecent={(r) => void openRecent(r)}
+            onChooseRecent={(recent) => showForm({ recent })}
             onConnect={connectFromForm}
             onCancel={cancelConnecting}
           />

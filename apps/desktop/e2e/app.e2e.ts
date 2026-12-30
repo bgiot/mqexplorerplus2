@@ -143,6 +143,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'chooseConnectionFile',
     'chooseDumpSource',
     'chooseDumpTarget',
+    'chooseExportTarget',
     'chooseMqClientFolder',
     'chooseParser',
     'choosePutFile',
@@ -215,7 +216,13 @@ test('saves settings, applies them at once and keeps them (SET-001, SET-010)', a
   const save = dialog.getByRole('button', { name: 'Save' });
   await dialog.getByLabel('Default port').fill('99999');
   await expect(dialog.getByText('Enter a whole number from 1 to 65535')).toBeVisible();
-  await expect(save).toBeDisabled();
+  await save.click();
+  await expect(dialog.getByLabel('Default port')).toBeFocused(); // still open, nothing saved (UI-040)
+  await dialog.getByLabel('MQ client').selectOption('Other folder');
+  await dialog.getByLabel('Default port').fill('1');
+  await save.click();
+  await expect(dialog.getByRole('button', { name: 'Browse…' })).toBeFocused();
+  await dialog.getByLabel('MQ client').selectOption('Automatic (bundled if available)');
   await dialog.getByLabel('Default port').fill('1515');
   await dialog.getByLabel('Default channel').fill('APP.SVRCONN');
   await page.screenshot({ path: 'test-results/settings.png' });
@@ -242,7 +249,7 @@ test('reports a corrupt settings file and starts with defaults (SET-012)', async
   await expect(page.getByLabel('Port')).toHaveValue('1414');
 });
 
-test('opens a recent connection from the list and the menu (CON-032)', async () => {
+test('fills in the form from a recent connection, in the list and the menu (CON-032)', async () => {
   await app.close();
   const recent = (id: string, extra: object) => ({
     id,
@@ -265,10 +272,16 @@ test('opens a recent connection from the list and the menu (CON-032)', async () 
   await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMA');
   await expect(page.getByRole('textbox', { name: 'Name prefix' })).toHaveValue('APP.');
   await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
-  // Without one it connects at once; port 1 refuses, so the form opens with the reason (or no MQ client is there).
+  // Without one all is there: Enter connects. Port 1 refuses.
   await menu('File', 'Recent Connections', 'QMB');
-  await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMB', { timeout: 60_000 });
-  await expect(page.locator('form').getByRole('alert')).toBeVisible();
+  await expect(page.getByLabel('Queue manager', { exact: true })).toHaveValue('QMB');
+  await expect(page.getByLabel('Host')).toHaveValue('127.0.0.1');
+  if ((await page.evaluate(() => window.mqx.getStatus())).remoteClient !== null) {
+    await expect(page.locator('form').getByRole('button', { name: 'Open' })).toBeFocused();
+    await expect(page.locator('form').getByRole('alert')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('form').getByRole('alert')).toBeVisible({ timeout: 60_000 });
+  }
   await menu('File', 'Recent Connections', 'Clear History');
   await expect(page.getByText('Recent connections')).toHaveCount(0);
 });
@@ -331,20 +344,25 @@ test('locks the Start page while it connects, which can be cancelled (UI-031, CO
     await expect(channel).toHaveValue('C');
     await page.screenshot({ path: 'test-results/connect-failed.png' });
 
-    // The same for a recent connection.
+    // A recent connection only fills in the form; Open then connects, and Cancel leaves it filled in.
     await app.close();
     const { port } = silent.address() as AddressInfo;
     const connection = { id: 'QMC', kind: 'remoteManager', queueManager: 'QMC', filter: { prefix: '' }, host: '127.0.0.1', port, channel: 'C', lastUsed: '2026-01-01T00:00:00.000Z' };
     writeFileSync(join(userData, 'settings.json'), JSON.stringify({ schemaVersion: 1, settings: {}, recentConnections: [connection] }));
     await start();
-    const recent = page.locator('.recent');
-    await recent.getByRole('button', { name: /QMC/u }).click();
-    await expect(recent).toContainText('Connecting…');
-    expect(await enabled()).toEqual(['Cancel']);
+    const refilled = page.locator('form.connect'); // of the new window
+    const before = sockets.length;
+    await page.locator('.recent').getByRole('button', { name: /QMC/u }).click();
+    await expect(refilled.getByLabel('Port')).toHaveValue(String(port));
+    await expect(refilled.getByRole('button', { name: 'Open' })).toBeFocused();
+    expect(await workers()).toBe(0);
+    expect(sockets).toHaveLength(before);
+    await refilled.getByRole('button', { name: 'Open' }).click();
+    await expect.poll(() => sockets.length).toBeGreaterThan(before);
+    expect(await enabled()).toEqual(['Cancel']); // the list waits too
     await page.screenshot({ path: 'test-results/connecting-recent.png' });
-    await recent.getByRole('button', { name: 'Cancel' }).click();
-    await expect(recent.getByRole('button', { name: /QMC/u })).toBeEnabled();
-    await expect(page.locator('form.connect').getByLabel('Queue manager', { exact: true })).not.toHaveValue('QMC');
+    await refilled.getByRole('button', { name: 'Cancel' }).click();
+    await expect(refilled.getByLabel('Queue manager', { exact: true })).toHaveValue('QMC');
     await expect(page.getByRole('alert')).toHaveCount(0);
   } finally {
     for (const socket of sockets) socket.destroy();
@@ -553,28 +571,56 @@ test('checks the TLS and advanced options (CON-050 to CON-052)', async () => {
   const open = page.locator('form').getByRole('button', { name: 'Open' });
   // Without an MQ client the form cannot open anything, whatever is filled in.
   const hasClient = (await page.evaluate(() => window.mqx.getStatus())).remoteClient !== null;
-  const expectComplete = (complete: boolean) => (complete && hasClient ? expect(open).toBeEnabled() : expect(open).toBeDisabled());
+  const wrong = page.locator('.connect [aria-invalid="true"]');
+  // A choice that cannot be made is grey, with its text.
+  const choices = await page.locator('.connect label:has(input[type="radio"])').evaluateAll((labels) =>
+    labels.map((label) => ({ disabled: label.querySelector('input')?.disabled, grey: getComputedStyle(label).color !== getComputedStyle(document.body).color })),
+  );
+  expect(choices.length).toBeGreaterThanOrEqual(4);
+  for (const { disabled, grey } of choices) expect(grey).toBe(disabled);
+  if (hasClient) await expect(open).toBeEnabled();
+  else await expect(open).toBeDisabled();
+  /** Open tells what is missing, in the first field to fill in, instead of being disabled (UI-040). */
+  const expectMissing = async (field: string, text: string, count = 1) => {
+    await expect(wrong).toHaveCount(0);
+    if (!hasClient) return;
+    await open.click();
+    await expect(wrong).toHaveCount(count);
+    await expect(page.locator('.connect')).toContainText(text);
+    await expect(page.getByLabel(field, { exact: true })).toBeFocused();
+  };
+  await page.getByLabel('Channel').fill('');
+  await page.getByLabel('Static queue list').check();
+  await expectMissing('Queue manager', 'Enter the name of the queue manager', 4);
+  if (hasClient) await expect(page.locator('.connect')).toContainText('Enter at least one queue name');
+  await page.screenshot({ path: 'test-results/connect-missing.png', fullPage: true });
+  await page.getByLabel('By name prefix').check();
+  await page.getByLabel('Channel').fill('C');
   await page.getByLabel('Queue manager', { exact: true }).fill('QM1');
   await page.getByLabel('Host').fill('127.0.0.1');
+  await page.getByLabel('Port').fill('70000');
+  await expect(page.locator('.connect')).toContainText('Enter a port from 1 to 65535'); // wrong, so at once
+  await expect(wrong).toHaveCount(1);
   await page.getByLabel('Port').fill('1');
-  await expectComplete(true);
   await page.getByText('TLS and advanced options').click();
   await page.getByLabel('Use TLS').check();
-  await expectComplete(false);
+  await page.getByText('TLS and advanced options').click(); // closed: Open shows it again
+  await expectMissing('Key repository', 'Choose the key repository');
+  if (!hasClient) await page.getByText('TLS and advanced options').click();
+  await page.screenshot({ path: 'test-results/advanced-missing.png', fullPage: true });
   await answerFileDialogs('/keys/client.kdb');
   await page.getByRole('button', { name: 'Browse for Key repository' }).click();
   await expect(page.getByLabel('Key repository', { exact: true })).toHaveValue('/keys/client.kdb');
-  await expectComplete(true);
   await page.getByLabel('Use a security exit').check();
-  await expectComplete(false);
+  await expectMissing('Exit', 'Enter the security exit');
   await page.getByLabel('Exit', { exact: true }).fill('amqrspin(SCY_NTLM)');
-  await expectComplete(true);
+  await expect(wrong).toHaveCount(0);
   await page.screenshot({ path: 'test-results/advanced.png', fullPage: true });
   // A CCDT replaces the address, and has the exits.
   await page.getByLabel('Connect with a CCDT').check();
   await expect(page.getByLabel('Host')).toHaveCount(0);
   await expect(page.getByLabel('Use a security exit')).toHaveCount(0);
-  await expectComplete(false);
+  await expectMissing('CCDT file or URL', 'Choose a CCDT file, or enter its URL');
 });
 
 test('loads only exit libraries and CCDTs that the user chose, whatever the page sends (ARC-014)', async () => {
@@ -657,15 +703,21 @@ test('connects with TLS and remembers the passwords (CON-034, CON-050, CON-055)'
   await start();
   const recent = page.getByRole('button', { name: /QM1.*TLS/u });
   await expect(recent).toBeVisible();
-  const recentCursors = await watchBusyCursor('.recent');
   await recent.click();
   if (!canSave) {
     await expect(page.getByLabel('Password', { exact: true })).toBeFocused();
     return;
   }
-  // Opens at once, with the saved passwords.
+  // Filled in, with the saved passwords, which the page does not get. Nothing connects before Enter or Open.
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('placeholder', 'Saved');
+  await expect(page.getByLabel('Remember password')).toBeChecked();
+  await expect(page.locator('form').getByRole('button', { name: 'Open' })).toBeFocused();
+  await expect(page.getByLabel('Queue manager', { exact: true })).toBeInViewport();
+  await page.screenshot({ path: 'test-results/recent-filled.png' });
+  await expect(page.getByRole('tab', { name: 'QM1' })).toHaveCount(0);
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('tab', { name: 'QM1' })).toBeVisible({ timeout: 30_000 });
-  expect(await recentCursors()).toEqual(['wait wait']);
   await page.getByRole('tab', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Clear history' }).click();
   await expect.poll(() => readFileSync(join(userData, 'secrets.bin'), 'utf8')).toBe('{"version":1,"entries":{}}');
@@ -867,13 +919,19 @@ test.describe('against the developer queue manager', () => {
 
     // EXP-007: system objects only on request.
     await expect(grid.getByText(/^SYSTEM\./u)).toHaveCount(0);
+    // The filters stay on one line, and the name does not take all the room.
+    const inPanel = page.getByRole('group', { name: 'Filters' }).locator('.filter');
+    const boxes = await inPanel.evaluateAll((els) => els.map((el) => ({ bottom: Math.round(el.getBoundingClientRect().bottom), width: el.getBoundingClientRect().width })));
+    expect(boxes).toHaveLength(6);
+    expect(new Set(boxes.map((b) => b.bottom)).size).toBe(1);
+    expect(boxes[0]?.width).toBeLessThanOrEqual(260);
     await page.getByLabel('System objects').check();
     await page.getByLabel('Name contains').fill('system.default');
     await expect(row('SYSTEM.DEFAULT.ALIAS.QUEUE')).toContainText('Alias');
     await page.getByLabel('Type', { exact: true }).selectOption('remote');
     await expect(grid.getByRole('row')).toHaveCount(2); // header and SYSTEM.DEFAULT.REMOTE.QUEUE
     await page.getByLabel('Type', { exact: true }).selectOption('any');
-    await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Clear' }).click();
+    await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Reset filters' }).click();
     await expect(page.getByLabel('Name contains')).toHaveValue('');
     await page.getByRole('button', { name: 'Depth', exact: true }).click();
     await page.getByRole('button', { name: /^Depth/u }).click();
@@ -1072,7 +1130,7 @@ test.describe('against the developer queue manager', () => {
     await list.getByLabel('Bytes', { exact: true }).fill('FFFF FFFF FFFF');
     await list.getByRole('button', { name: 'Search from top' }).click();
     await expect(count).toContainText('of 0 selected');
-    await list.getByRole('button', { name: 'Clear' }).click();
+    await list.getByRole('button', { name: 'Reset filters' }).click();
     await list.getByLabel('Text', { exact: true }).fill(marker);
     await list.getByLabel('Text', { exact: true }).press('Enter');
     await expect(count).toContainText('of 3 selected');
@@ -1252,9 +1310,20 @@ test.describe('against the developer queue manager', () => {
     // Export without a selection takes the whole list.
     await list.getByRole('button', { name: 'Export…' }).click();
     const csv = page.getByRole('dialog', { name: 'CSV export' });
+    await expect(csv).toContainText('all messages in the list will be exported (3)');
+    const exportButton = csv.getByRole('button', { name: 'Export', exact: true });
+    await exportButton.click(); // no file yet (UI-040)
+    await expect(csv).toContainText('Choose the file to write');
+    await csv.getByRole('button', { name: 'Choose file…' }).click();
+    await expect(csv).toContainText('out.csv');
+    expect(existsSync(csvFile)).toBe(false); // choosing writes nothing
     await csv.getByLabel('Include hex data').check();
-    await csv.getByRole('button', { name: 'Choose file and export…' }).click();
-    await expect(csv.getByRole('status')).toHaveText("File 'out.csv' generated.");
+    await page.screenshot({ path: 'test-results/export-ask.png' });
+    await exportButton.click();
+    // Then only the result, with nothing left to export.
+    await expect(csv.getByRole('status')).toHaveText("File 'out.csv' generated. It contains 3 messages.");
+    await expect(exportButton).toHaveCount(0);
+    await expect(csv.getByRole('button', { name: 'Close' })).toBeFocused();
     await page.screenshot({ path: 'test-results/export.png' });
     const shown = await watchShownFiles();
     await csv.getByRole('button', { name: 'Open folder' }).click();
@@ -1270,8 +1339,15 @@ test.describe('against the developer queue manager', () => {
     await grid.getByRole('row').filter({ hasText: 'two' }).getByRole('checkbox').check();
     await list.getByRole('button', { name: 'Forward…' }).click();
     const forward = page.getByRole('dialog', { name: 'Forward messages' });
+    const move = forward.getByRole('button', { name: 'Move' });
+    await move.click();
+    await expect(forward).toContainText('Enter the name of a queue');
+    await expect(forward.getByLabel('Queue', { exact: true })).toBeFocused();
+    await page.screenshot({ path: 'test-results/forward-missing.png' });
     await forward.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.1');
-    await expect(forward.getByRole('button', { name: 'Move' })).toBeDisabled();
+    await expect(forward).toContainText('The messages are on this queue already');
+    await move.click(); // moves nothing
+    await expect(forward.getByLabel('Queue', { exact: true })).toBeFocused();
     await forward.getByLabel('Queue', { exact: true }).fill('DEV.QUEUE.3');
     await forward.getByRole('button', { name: 'Move' }).click();
     await expect(forward).toHaveCount(0);
@@ -1593,18 +1669,58 @@ test.describe('against the developer queue manager', () => {
       await list.getByRole('button', { name: 'Put…' }).click();
       const put = page.getByRole('dialog', { name: 'Put message to MQX.E2E.A' });
       const submit = put.getByRole('button', { name: 'Put', exact: true });
-      await put.getByLabel('Content').fill('order');
+      // Put tells what is missing, and marks it, instead of being disabled (UI-040).
+      const content = put.getByLabel('Content');
+      const wrong = put.locator('[aria-invalid="true"], [data-invalid="true"]');
+      const options = put.locator('details');
+      await expect(wrong).toHaveCount(0);
+      await submit.click();
+      await expect(put).toContainText('Enter the content of the message');
+      await expect(content).toBeFocused();
+      await expect(wrong).toHaveCount(1);
+      const colours = await content.evaluate((el) => [getComputedStyle(el).borderTopColor, getComputedStyle(el).outlineColor, getComputedStyle(document.querySelector('.modal .field-error') ?? el).color]);
+      expect(new Set(colours).size).toBe(1); // the focus ring does not hide the red
+      await put.getByLabel('From text file').check();
+      await expect(wrong).toHaveCount(0); // another source starts without marks
+      for (const source of ['From text file', 'Whole file']) {
+        await put.getByLabel(source).check();
+        await submit.click();
+        await expect(put.locator('.field-error').first()).toHaveText('Choose a file');
+        await expect(put.getByRole('button', { name: 'Choose file…' })).toBeFocused();
+      }
+      await put.getByLabel('Single message').check();
+      await put.getByText('More options').click();
+      await put.getByRole('button', { name: 'Add property' }).click();
+      await expect(wrong).toHaveCount(0); // not wrong yet
+      await submit.click();
+      await expect(content).toBeFocused();
+      await expect(wrong).toHaveCount(2);
+      await expect(put).toContainText('Enter a name, or remove this property');
+      await page.screenshot({ path: 'test-results/put-missing.png' });
+      await content.fill('order');
+      await expect(wrong).toHaveCount(1);
+      await put.locator('summary').click();
+      await expect(options).not.toHaveAttribute('open');
+      await submit.click();
+      await expect(options).toHaveAttribute('open');
+      await expect(put.getByLabel('Name of property 1')).toBeFocused();
+      await expect(put.getByRole('status')).toHaveText('');
+      await put.getByRole('button', { name: 'Remove property 1' }).click();
+      await expect(wrong).toHaveCount(0);
+      await put.locator('summary').click();
       await page.screenshot({ path: 'test-results/put-closed.png' });
       await put.getByText('More options').click();
       await put.getByLabel('Persistent').selectOption('Yes');
       await put.getByLabel('Expires after').fill('600');
       await put.getByLabel('Message type').selectOption('Request');
       await expect(put).toContainText('A request needs a reply-to queue');
-      await expect(submit).toBeDisabled();
+      await submit.click();
+      await expect(put.getByLabel('Reply-to queue', { exact: true })).toBeFocused();
+      await expect(put.getByRole('status')).toHaveText('');
       await put.getByLabel('Reply-to queue', { exact: true }).fill('MQX.E2E.B');
-      await expect(submit).toBeEnabled();
       await put.getByRole('button', { name: 'Add property' }).click();
       await expect(put.getByLabel('Name of property 1')).toBeFocused();
+      await expect(wrong).toHaveCount(0); // the marks of the refused puts are over
       await put.getByLabel('Name of property 1').fill('colour');
       await put.getByLabel('Value of property 1').fill('été');
       await put.getByRole('button', { name: 'Add property' }).click();
@@ -1612,7 +1728,9 @@ test.describe('against the developer queue manager', () => {
       await put.getByLabel('Type of property 2').selectOption('Whole number');
       await put.getByLabel('Value of property 2').fill('1.5');
       await expect(put).toContainText('Enter a whole number');
-      await expect(submit).toBeDisabled();
+      await submit.click();
+      await expect(put.getByLabel('Value of property 2')).toBeFocused();
+      await expect(put.getByRole('status')).toHaveText('');
       await put.getByLabel('Value of property 2').fill('42');
       await page.screenshot({ path: 'test-results/put-options.png' });
       await page.emulateMedia({ colorScheme: 'light' });
@@ -1930,7 +2048,8 @@ test.describe('against the developer queue manager', () => {
       await visible('Reset…').click();
       const reset = page.getByRole('dialog', { name: 'Reset channel' });
       await reset.getByLabel('Message sequence number').fill('0');
-      await expect(reset.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await reset.getByRole('button', { name: 'OK' }).click();
+      await expect(reset.getByLabel('Message sequence number')).toBeFocused(); // still open (UI-040)
       await reset.getByLabel('Message sequence number').fill('5');
       await reset.getByRole('button', { name: 'OK' }).click();
       await expect(reset).toHaveCount(0);
@@ -1994,7 +2113,10 @@ test.describe('against the developer queue manager', () => {
       await selectMessage(2).check();
       await button('Unload…').click();
       const create = page.getByRole('dialog', { name: 'Create Dump' });
-      await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await create.getByRole('button', { name: 'OK' }).click();
+      await expect(create).toContainText('Choose the file to write'); // UI-040
+      await expect(create.getByRole('button', { name: 'Choose file…' })).toBeFocused();
+      await page.screenshot({ path: 'test-results/create-dump-missing.png' });
       await create.getByRole('button', { name: 'Choose file…' }).click();
       await expect(create.getByLabel('Only selected messages (1)')).toBeChecked();
       await create.getByLabel('Write text as ASCII, not hex').check();
@@ -2019,7 +2141,8 @@ test.describe('against the developer queue manager', () => {
       await create.getByRole('button', { name: 'Choose file…' }).click();
       await create.getByLabel('Correlation ID').fill('ABC');
       await expect(create).toContainText('up to 48 hexadecimal digits');
-      await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await create.getByRole('button', { name: 'OK' }).click();
+      await expect(create.getByLabel('Correlation ID')).toBeFocused();
       await create.getByLabel('Correlation ID').fill('AB CD');
       await page.screenshot({ path: 'test-results/create-dump-filter.png' });
       await create.getByRole('button', { name: 'OK' }).click();
@@ -2035,7 +2158,8 @@ test.describe('against the developer queue manager', () => {
       await create.getByLabel('Leave messages in the queue').uncheck();
       await create.getByLabel('Use transactions').check();
       await create.getByLabel('Messages per transaction').fill('0');
-      await expect(create.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await create.getByRole('button', { name: 'OK' }).click();
+      await expect(create.getByLabel('Messages per transaction')).toBeFocused(); // nothing was removed
       await create.getByLabel('Messages per transaction').fill('2');
       await expect(create.getByTitle('Translates the message data to another code page')).toHaveText('Use conversion');
       await create.getByLabel('Use conversion').check();
@@ -2051,9 +2175,18 @@ test.describe('against the developer queue manager', () => {
       // A file with an error cannot be loaded.
       await button('Load…').click();
       const load = page.getByRole('dialog', { name: 'Load Dump' });
+      await load.getByRole('button', { name: 'OK' }).click();
+      await expect(load).toContainText('Choose the dump to load');
       await load.getByRole('button', { name: 'Choose file…' }).click();
       await expect(load.getByRole('status')).toHaveText('Dump file Invalid! Badly formed HEX string on line 5.');
-      await expect(load.getByRole('button', { name: 'OK' })).toBeDisabled();
+      await load.getByRole('button', { name: 'OK' }).click();
+      await expect(load.getByRole('button', { name: 'Choose file…' })).toBeFocused();
+      await expect(load.getByRole('status')).toHaveText('Dump file Invalid! Badly formed HEX string on line 5.');
+      await files(all, join(userData, 'none.qdump'));
+      await load.getByRole('button', { name: 'Choose file…' }).click();
+      await expect(load.getByRole('status')).toHaveText('Dump file OK. It contains 0 message(s).');
+      await load.getByRole('button', { name: 'OK' }).click();
+      await expect(load).toContainText('There are no messages to load');
       await files(all, all);
       await load.getByRole('button', { name: 'Choose file…' }).click();
       await expect(load.getByRole('status')).toHaveText('Dump file OK. It contains 3 message(s).');
