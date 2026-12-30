@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import type { AppStatus, ConnectRequest, MenuCommand, MqError, PasswordKinds, QueueManagerDocument, SettingsState } from '../shared/types.ts';
+import type { AppStatus, ConnectRequest, MenuCommand, MqError, PasswordQuestion, QueueManagerDocument, SettingsState } from '../shared/types.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
@@ -32,7 +32,7 @@ export function App() {
   /** Connections that were lost, and how reconnecting goes (CON-063). */
   const [lost, setLost] = useState<ReadonlyMap<string, Reconnecting>>(new Map());
   /** To reconnect, these passwords must be typed. */
-  const [asking, setAsking] = useState<{ doc: QueueManagerDocument; ask: PasswordKinds; error: MqError | undefined } | undefined>();
+  const [asking, setAsking] = useState<{ doc: QueueManagerDocument; question: PasswordQuestion } | undefined>();
   const [active, setActive] = useState<string | 'start'>('start');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
@@ -77,7 +77,7 @@ export function App() {
     else if ('doc' in result.value) isConnected(result.value.doc);
     else {
       markLost(connectionId, { connecting: false });
-      setAsking({ doc, ask: result.value.ask, error: result.value.error });
+      setAsking({ doc, question: result.value });
     }
   };
 
@@ -410,8 +410,7 @@ export function App() {
       {asking && (
         <ReconnectDialog
           doc={asking.doc}
-          ask={asking.ask}
-          error={asking.error}
+          question={asking.question}
           onSubmit={(typed) => {
             setAsking(undefined);
             void reconnect(asking.doc, typed);

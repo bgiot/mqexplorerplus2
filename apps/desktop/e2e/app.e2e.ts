@@ -2409,6 +2409,7 @@ test.describe('against the developer queue manager', () => {
       };
       await button('Reconnect').click();
       await expect(dialog.getByLabel('Password', { exact: true })).toBeFocused();
+      await expect(dialog).not.toContainText('it replaces the saved password');
       await dialog.getByRole('button', { name: 'Reconnect' }).click();
       await expect(dialog).toContainText('Enter the password');
       await type('not-the-password');
@@ -2518,6 +2519,47 @@ test.describe('against the developer queue manager', () => {
       await page.screenshot({ path: 'test-results/lost-tls.png' });
       await dialog.getByRole('button', { name: 'Reconnect' }).click();
       await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      await expect(tab('QM1')).toBeVisible();
+    });
+
+    test('replaces a saved password that the queue manager refuses', async () => {
+      const { cannotSavePasswords } = await page.evaluate(() => window.mqx.getSettings());
+      test.skip(cannotSavePasswords !== undefined, 'No place to save passwords here');
+      await connectHere(true);
+      // As if the password was changed since it was saved. Also notes what is saved from now on.
+      await app.evaluate(({ safeStorage }) => {
+        const { decryptString, encryptString } = safeStorage;
+        const saved: string[] = [];
+        Object.assign(globalThis, { savedTexts: saved, restore: () => Object.assign(safeStorage, { decryptString }) });
+        safeStorage.decryptString = () => JSON.stringify({ password: 'the-old-one' });
+        safeStorage.encryptString = (text) => {
+          saved.push(text);
+          return encryptString.call(safeStorage, text);
+        };
+      });
+      const savedTexts = () => app.evaluate(() => (globalThis as unknown as { savedTexts: string[] }).savedTexts);
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await button('Reconnect').click();
+      const dialog = page.getByRole('dialog', { name: 'Reconnect to QM1' });
+      await expect(dialog.getByRole('alert')).toContainText('(2035)', { timeout: 30_000 });
+      await expect(dialog).toContainText('it replaces the saved password');
+      await page.screenshot({ path: 'test-results/lost-refused.png' });
+      // One that does not work is not saved.
+      await dialog.getByLabel('Password', { exact: true }).fill('not-the-password');
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(dialog.getByLabel('Password', { exact: true })).toHaveValue('', { timeout: 30_000 });
+      await expect(dialog.getByRole('alert')).toContainText('(2035)');
+      expect(await savedTexts()).toEqual([]);
+      await dialog.getByLabel('Password', { exact: true }).fill(adminPassword);
+      await dialog.getByRole('button', { name: 'Reconnect' }).click();
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      expect(await savedTexts()).toEqual([JSON.stringify({ password: adminPassword })]);
+      // The next time it asks nothing.
+      await app.evaluate(() => (globalThis as unknown as { restore: () => void }).restore());
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await button('Reconnect').click();
+      await expect(bar()).toHaveCount(0, { timeout: 30_000 });
+      await expect(dialog).toHaveCount(0);
       await expect(tab('QM1')).toBeVisible();
     });
 

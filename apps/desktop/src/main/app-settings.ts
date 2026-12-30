@@ -150,6 +150,23 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
     return { ok: true, value: folder };
   }
 
+  /** Whether passwords are saved for this connection, and can be saved again. */
+  function remembersPasswords(params: ConnectRequest['params']): boolean {
+    const key = secretKey(params);
+    return key !== undefined && secrets.has(key) && canSavePasswords();
+  }
+
+  /** CON-034. A problem with the file must not fail the connection that was just opened. */
+  function savePasswords(params: ConnectRequest['params'], toSave: SecretsToSave): void {
+    const key = secretKey(params);
+    if (!toSave || key === undefined || !(canSavePasswords() || Object.keys(toSave).length === 0)) return;
+    try {
+      secrets.set(key, toSave);
+    } catch (e) {
+      console.error('Saving the password failed', e instanceof Error ? e.message : e);
+    }
+  }
+
   /** CON-030. A problem with the settings file must not fail the connection that was just opened. */
   function rememberConnection(request: Pick<ConnectRequest, 'params' | 'filter'>, toSave: SecretsToSave, queue?: string): void {
     try {
@@ -158,14 +175,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
     } catch (e) {
       console.error('Saving the recent connection failed', e instanceof Error ? e.message : e);
     }
-    const key = secretKey(request.params);
-    if (toSave && key !== undefined && (canSavePasswords() || Object.keys(toSave).length === 0)) {
-      try {
-        secrets.set(key, toSave);
-      } catch (e) {
-        console.error('Saving the password failed', e instanceof Error ? e.message : e);
-      }
-    }
+    savePasswords(request.params, toSave);
     settingsChanged();
   }
 
@@ -246,6 +256,8 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
     importV1,
     declineV1,
     rememberConnection,
+    remembersPasswords,
+    savePasswords,
     clientFor: (kind: ConnectRequest['params']['kind']) => (kind === 'local' ? clients.local : clients.remote),
   };
 }

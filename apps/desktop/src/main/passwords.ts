@@ -56,3 +56,11 @@ export function forReconnect(
   const missing = { password: needed.password && !has.password, keyRepositoryPassword: needed.keyRepositoryPassword && !has.keyRepositoryPassword };
   return { params: filled, missing: missing.password || missing.keyRepositoryPassword ? missing : undefined };
 }
+
+/** What was typed to reconnect takes the place of what is saved, once it worked. Undefined when nothing is saved for this connection. */
+export function replacedSecrets(params: ConnectRequest['params'], typed: Omit<ReconnectRequest, 'connectionId'>, secrets: Pick<SecretStore, 'has' | 'get'>): SecretsToSave {
+  const key = secretKey(params);
+  if (key === undefined || !secrets.has(key) || (!typed.password && !typed.keyRepositoryPassword)) return undefined;
+  const saved = secrets.get(key);
+  return { password: typed.password || saved.password, keyRepositoryPassword: typed.keyRepositoryPassword || saved.keyRepositoryPassword };
+}

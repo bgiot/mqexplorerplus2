@@ -1,7 +1,7 @@
 /** A document that lost its connection (CON-063): the bar that says so, and the question for a password that is not saved. */
 import { errorDetails, formatMqError, type MqError } from '@mqx/mq-core';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { PasswordKinds, QueueManagerDocument } from '../shared/types.ts';
+import type { PasswordKinds, PasswordQuestion, QueueManagerDocument } from '../shared/types.ts';
 import { CopyButton, ErrorText } from './common.tsx';
 import { Dialog, Field, useFormCheck } from './form.tsx';
 import { Icon } from './Icon.tsx';
@@ -50,8 +50,9 @@ export type TypedPasswords = Partial<Record<keyof PasswordKinds, string>>;
 const LONGEST = 1024;
 
 /** Asks only for the passwords. Mount it to open it. */
-export function ReconnectDialog(props: { doc: QueueManagerDocument; ask: PasswordKinds; error: MqError | undefined; onSubmit: (typed: TypedPasswords) => void; onClose: () => void }) {
-  const { doc, ask, error } = props;
+export function ReconnectDialog(props: { doc: QueueManagerDocument; question: PasswordQuestion; onSubmit: (typed: TypedPasswords) => void; onClose: () => void }) {
+  const { doc, question } = props;
+  const { ask } = question;
   const [password, setPassword] = useState('');
   const [keyPassword, setKeyPassword] = useState('');
   const check = useFormCheck((!ask.password || password !== '') && (!ask.keyRepositoryPassword || keyPassword !== ''));
@@ -77,7 +78,8 @@ export function ReconnectDialog(props: { doc: QueueManagerDocument; ask: Passwor
       <p className="muted">{doc.info.connectionInfo}</p>
       {ask.password && field('Password', password, setPassword, true)}
       {ask.keyRepositoryPassword && field('Key repository password', keyPassword, setKeyPassword, !ask.password)}
-      <ErrorText error={error} />
+      {question.remember && <p className="muted">When it works, it replaces the saved password.</p>}
+      <ErrorText error={question.error} />
       <div className="dialog-buttons">
         <button type="button" onClick={props.onClose}>
           Cancel

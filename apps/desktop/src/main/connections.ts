@@ -10,7 +10,7 @@ import type { WorkerValues } from '../shared/ipc-contract.ts';
 import type { ConnectionFile, ConnectRequest, ObjectKind, PasswordKinds, QueueManagerDocument, QueueManagerInfo, ReconnectReply, ReconnectRequest, Result } from '../shared/types.ts';
 import type { AppSettings } from './app-settings.ts';
 import type { AppWindow } from './main-window.ts';
-import { forReconnect, passwordsIn, secretsToSave, withoutPassword, withSavedPasswords, type SecretsToSave } from './passwords.ts';
+import { forReconnect, passwordsIn, replacedSecrets, secretsToSave, withoutPassword, withSavedPasswords, type SecretsToSave } from './passwords.ts';
 import { done, fail } from './result.ts';
 import type { SecretStore } from './secrets.ts';
 import type { SettingsStore } from './settings-store.ts';
@@ -186,7 +186,8 @@ export function createConnections(needs: {
     if (!open) return fail(NOT_CONNECTED);
     if (open.worker) return { ok: true, value: { doc: open.doc } };
     const { params, missing } = forReconnect(open.origin.params, open.passwords, typed, secrets);
-    if (missing) return { ok: true, value: { ask: missing } };
+    const remember = settings.remembersPasswords(open.origin.params);
+    if (missing) return { ok: true, value: { ask: missing, remember } };
 
     const connected = await connect(params, connectionId);
     if (!connected.ok) {
@@ -196,7 +197,7 @@ export function createConnections(needs: {
       console.error(`Reconnecting failed: ${formatMqError(error)}`); // NFR-031: for the page it is a question, not an error
       // The password was changed, or mistyped. What else was typed is not kept either.
       const keyRepositoryPassword = forReconnect(open.origin.params, open.passwords, {}, secrets).missing?.keyRepositoryPassword ?? false;
-      return { ok: true, value: { ask: { password: true, keyRepositoryPassword }, error } };
+      return { ok: true, value: { ask: { password: true, keyRepositoryPassword }, error, remember } };
     }
     const { worker, info } = connected.value;
     const refuse = async (message: string) => {
@@ -206,6 +207,11 @@ export function createConnections(needs: {
     if (documents.get(connectionId) !== open) return refuse('The tab was closed');
     // A CCDT or an address can lead elsewhere by now, and the lists of the tabs are of the first queue manager.
     if (info.uniqueId !== open.doc.info.uniqueId) return refuse(`This connection now leads to another queue manager, ${info.name}. Open it from the Start page`);
+    const replaced = replacedSecrets(open.origin.params, typed, secrets);
+    if (replaced) {
+      settings.savePasswords(open.origin.params, replaced);
+      open.toSave = undefined; // it has the old ones
+    }
     if (open.worker) await worker.stop(); // as above
     else repair(open, worker, info);
     return { ok: true, value: { doc: open.doc } };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { secretKey } from '../shared/recent.ts';
 import type { ConnectRequest } from '../shared/types.ts';
-import { forReconnect, passwordsIn, secretsToSave, withoutPassword, withSavedPasswords } from './passwords.ts';
+import { forReconnect, passwordsIn, replacedSecrets, secretsToSave, withoutPassword, withSavedPasswords } from './passwords.ts';
 
 const local: ConnectRequest['params'] = { kind: 'local', queueManager: 'QM1' };
 const tls = { cipherSpec: 'ANY_TLS12', keyRepository: '/keys.kdb' };
@@ -65,5 +65,18 @@ describe('forReconnect (CON-063)', () => {
 
   it('needs nothing for a local connection', () => {
     expect(forReconnect(local, passwordsIn(local), {}, nothing)).toEqual({ params: local, missing: undefined });
+  });
+});
+
+describe('replacedSecrets (CON-063)', () => {
+  it('replaces only what was typed', () => {
+    expect(replacedSecrets(remote, { password: 'new' }, storeFor(remote))).toEqual({ password: 'new', keyRepositoryPassword: 'savedKey' });
+    expect(replacedSecrets(remote, { password: 'new', keyRepositoryPassword: 'newKey' }, storeFor(remote))).toEqual({ password: 'new', keyRepositoryPassword: 'newKey' });
+  });
+
+  it('saves nothing when nothing was typed, or nothing is saved for this connection', () => {
+    expect(replacedSecrets(remote, {}, storeFor(remote))).toBeUndefined();
+    expect(replacedSecrets(remote, { password: 'new' }, storeFor({ ...remote, userId: 'other' }))).toBeUndefined();
+    expect(replacedSecrets(local, { password: 'new' }, storeFor(remote))).toBeUndefined();
   });
 });
