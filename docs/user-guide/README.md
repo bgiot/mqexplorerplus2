@@ -42,6 +42,13 @@ macOS is a preview: IBM has no MQ client for Mac that we may ship, and supports 
 development only. Install IBM's *MQ toolkit for macOS* in `/opt/mqm`, then start the app. If it is in another folder,
 choose that folder in *Settings > MQ client*.
 
+macOS asks whether the app may find devices on your local network. Allow it: without it, the app cannot reach a queue
+manager on your network, or in a virtual machine on your Mac, and connecting ends with error 2538. To allow it later:
+
+1. Open *System Settings > Privacy & Security > Local Network*.
+2. Turn on *MQ Explorer Plus 2*.
+3. Connect again. The app does not have to be restarted.
+
 ### Linux
 
 "Remember password" needs a keyring, such as GNOME Keyring or KWallet. Without one the option is off, and everything
@@ -75,6 +82,7 @@ Use the form on the *Start* tab or the File menu.
 |---|---|
 | 2035 not authorised | Wrong or missing password, or a channel authentication rule. For z/OS, see [Connecting to z/OS](zos.md) |
 | 2059 not available | Wrong host or port, or the listener is not running |
+| 2538 host not available | Wrong host or port, or a firewall. On macOS also a missing permission: see [macOS](#macos) |
 | 2058 name error | The queue manager has another name |
 | 2393, 2397 TLS errors | Another cipher than the channel, a wrong peer name, or a certificate that is missing or not trusted |
 | 2393 for every user, AMQ9660E in the queue manager's log | The queue manager cannot read its own key repository: on Windows, let the `mqm` group read the `.sth` file |

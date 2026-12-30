@@ -63,7 +63,7 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); borde
 .connect fieldset:not(.lock) { border: 1px solid var(--border); border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
 .row { display: flex; gap: 10px; }
 .connect label.check { flex-direction: row; align-items: center; gap: 6px; }
-.connect .hint { margin: 0; font-size: 13px; color: var(--muted); }
+.connect .hint { margin: 0; white-space: pre-line; font-size: 13px; color: var(--muted); }
 .advanced { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 13px; }
 .advanced summary { cursor: pointer; }
 .advanced[open] > :not(summary) { margin-top: 8px; }

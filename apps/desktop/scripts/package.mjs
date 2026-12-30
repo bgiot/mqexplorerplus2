@@ -12,6 +12,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { createRequire } from 'node:module';
 import { basename, join, sep } from 'node:path';
 import { Arch, build, Platform } from 'electron-builder';
+import { localNetworkText } from './mac-info.mjs';
 import { thirdPartyNotices } from './notices.mjs';
 
 const desktop = join(import.meta.dirname, '..');
@@ -144,6 +145,7 @@ await build({
       gatekeeperAssess: false,
       entitlements: 'build/entitlements.mac.plist',
       entitlementsInherit: 'build/entitlements.mac.plist',
+      extendInfo: { NSLocalNetworkUsageDescription: localNetworkText },
       // Without a certificate the app still needs an ad-hoc signature to run on Apple silicon.
       ...(signsMac ? {} : { identity: '-', notarize: false }),
     },

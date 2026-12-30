@@ -13,6 +13,7 @@ import type { ConnectOutcome, FormStart } from './StartPage.tsx';
 export function ConnectForm(props: {
   canRemote: boolean;
   canLocal: boolean;
+  onMac: boolean;
   /** A queue manager of this computer, when there is any: the form then starts with a local connection (CON-003). */
   localQueueManager: string | undefined;
   settings: Settings;
@@ -102,7 +103,7 @@ export function ConnectForm(props: {
     }
   }
 
-  const hint = error && connectionHint(error, tried);
+  const hint = error && connectionHint(error, tried, props.onMac);
 
   return (
     <form ref={formRef} className="card connect" onSubmit={(e) => void submit(e)} aria-busy={busy}>

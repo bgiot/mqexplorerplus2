@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { localNetworkText } from './mac-info.mjs';
 
 const root = join(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
@@ -27,7 +28,7 @@ function namedBundle() {
   mkdirSync(folder, { recursive: true });
   execFileSync('cp', ['-cR', source, bundle]); // -c shares the disk space with the original
   const plist = join(bundle, 'Contents/Info.plist');
-  for (const [key, value] of [['CFBundleName', productName], ['CFBundleDisplayName', productName], ['CFBundleIdentifier', 'be.dotconsulting.mqexplorerplus2.dev'], ['CFBundleIconFile', 'mqx.icns']]) {
+  for (const [key, value] of [['CFBundleName', productName], ['CFBundleDisplayName', productName], ['CFBundleIdentifier', 'be.dotconsulting.mqexplorerplus2.dev'], ['CFBundleIconFile', 'mqx.icns'], ['NSLocalNetworkUsageDescription', localNetworkText]]) {
     execFileSync('plutil', ['-replace', key, '-string', value, plist]);
   }
   execFileSync('cp', [icon, join(bundle, 'Contents/Resources/mqx.icns')]);

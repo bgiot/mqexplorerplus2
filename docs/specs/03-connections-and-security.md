@@ -79,6 +79,7 @@ The v1 exit asserts an identity without proving it. v2 cannot do that (see the e
 
 - **CON-070 [N]** The user guide MUST include a "Connecting to z/OS" page with options A–C, the MQSC above and how to fill the v2 connection dialog for each.
 - **CON-071 [N]** A connection without a user ID failing with `MQRC_NOT_AUTHORIZED` (2035) shows a hint to enter one, naming RACF for z/OS. It links to the page of CON-070. The platform is not known at that point, so the hint is the same for every queue manager.
+- **CON-072 [N]** macOS lets an app reach other computers on the local network only when the user allows it. MQ then reports `MQRC_HOST_NOT_AVAILABLE` (2538), as for a wrong host. So on macOS this error has a hint that says where to allow the app, except for a connection to the computer itself, which macOS never blocks. The package has the text that macOS shows when it asks (`NSLocalNetworkUsageDescription`).
 
 **Why there is no exit that asserts the user ID as v1 did:** as soon as a channel has a client security exit, IBM's C client
 sends no user ID, whatever the exit sets. The numbers CON-075 to CON-078 and CON-080 are not used.
