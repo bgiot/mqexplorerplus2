@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { EBCDIC_CODE_PAGES, validateSettings } from '../shared/settings.ts';
 import type { ClientChoice, MqError, Settings } from '../shared/types.ts';
 import { ErrorText } from './common.tsx';
-import { Dialog, Field, TextField, toNumber } from './form.tsx';
+import { Dialog, Field, TextField, toNumber, useFormCheck } from './form.tsx';
 
 const THEMES: { value: Settings['theme']; label: string }[] = [
   { value: 'system', label: 'System' },
@@ -25,7 +25,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
   const [error, setError] = useState<MqError | undefined>();
   const [saving, setSaving] = useState(false);
   const errors = validateSettings(draft);
-  const valid = Object.keys(errors).length === 0;
+  const check = useFormCheck(Object.keys(errors).length === 0);
 
   const change = (patch: Partial<Settings>) => setDraft((d) => ({ ...d, ...patch }));
   const numberInput = (key: keyof typeof text) => ({
@@ -38,7 +38,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
   });
 
   async function save() {
-    if (!valid || saving) return;
+    if (saving || !check.passes()) return;
     setSaving(true);
     const result = await window.mqx.saveSettings(draft);
     setSaving(false);
@@ -56,7 +56,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
     change({ mqClient: mode === 'custom' ? { mode, path: settings.mqClient.mode === 'custom' ? settings.mqClient.path : '' } : { mode } });
 
   return (
-    <Dialog title="Settings" onClose={onClose} onSubmit={() => void save()}>
+    <Dialog title="Settings" formRef={check.formRef} onClose={onClose} onSubmit={() => void save()}>
       <h3>Lists</h3>
       <TextField label="Auto refresh interval (seconds)" help="Time between two automatic refreshes of a list." error={errors.autoRefreshInterval} {...numberInput('autoRefreshInterval')} />
       <TextField
@@ -92,7 +92,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
       <TextField label="Connection timeout (seconds)" help="How long to wait for a queue manager to answer." error={errors.connectTimeout} {...numberInput('connectTimeout')} />
       <TextField label="Recent connections" help="Number of items kept in the recent connections list." error={errors.maxRecentConnections} {...numberInput('maxRecentConnections')} />
       <Field label="MQ client" help="Used for remote connections opened from now on." error={errors.mqClient}>
-        {(id) => (
+        {(id, describedBy) => (
           <>
             <select id={id} value={draft.mqClient.mode} onChange={(e) => setClientMode(e.target.value as ClientChoice['mode'])}>
               <option value="auto">Automatic (bundled if available)</option>
@@ -102,7 +102,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
             {draft.mqClient.mode === 'custom' && (
               <span className="folder">
                 <span className="path">{draft.mqClient.path || 'No folder chosen'}</span>
-                <button type="button" onClick={() => void chooseFolder()}>
+                <button type="button" data-invalid={errors.mqClient !== undefined} aria-describedby={describedBy} onClick={() => void chooseFolder()}>
                   Browse…
                 </button>
               </span>
@@ -137,7 +137,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         <button type="button" onClick={onClose}>
           Cancel
         </button>
-        <button type="submit" disabled={!valid || saving}>
+        <button type="submit" disabled={saving}>
           Save
         </button>
       </div>

@@ -1,14 +1,14 @@
 import { isSystemObjectName, type MqError } from '@mqx/mq-core';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ErrorText } from './common.tsx';
-import { Dialog, Field, Lock } from './form.tsx';
+import { Dialog, Field, Lock, useFormCheck } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 
 /** A long suggestion list helps nobody and slows typing down. */
 const MAX_SUGGESTIONS = 100;
 
 /** Queue name with suggestions from the queue manager (CON-022). Any name can be typed. */
-function QueueNameField(props: { connectionId: string; value: string; onChange: (name: string) => void }) {
+function QueueNameField(props: { connectionId: string; value: string; problem: string | undefined; onChange: (name: string) => void }) {
   const { connectionId, value } = props;
   const [names, setNames] = useState<readonly string[] | undefined>();
   const [error, setError] = useState<MqError | undefined>();
@@ -33,10 +33,10 @@ function QueueNameField(props: { connectionId: string; value: string; onChange: 
 
   return (
     <>
-      <Field label="Queue" help={error ? 'The list of queues could not be read. You can still type a name.' : names ? 'Type a part of the name to see matching queues.' : 'Reading the queues…'}>
+      <Field label="Queue" error={props.problem} help={error ? 'The list of queues could not be read. You can still type a name.' : names ? 'Type a part of the name to see matching queues.' : 'Reading the queues…'}>
         {(id, describedBy) => (
           <>
-            <input id={id} list={`${id}-list`} value={value} maxLength={48} autoFocus aria-describedby={describedBy} onChange={(e) => props.onChange(e.target.value)} />
+            <input id={id} list={`${id}-list`} value={value} maxLength={48} autoFocus aria-invalid={props.problem !== undefined} aria-describedby={describedBy} onChange={(e) => props.onChange(e.target.value)} />
             <datalist id={`${id}-list`}>
               {suggestions.map((n) => (
                 <option key={n} value={n} />
@@ -72,31 +72,32 @@ export function QueuePicker(props: {
   const [error, setError] = useState<MqError | undefined>();
   const queue = name.trim();
   const same = queue !== '' && queue === props.exclude;
-  const valid = queue !== '' && !same && !busy;
+  const check = useFormCheck(queue !== '' && !same);
+  const problem = same ? 'The messages are on this queue already' : queue === '' && check.showMissing ? 'Enter the name of a queue' : undefined;
 
   async function choose() {
-    if (!valid) return;
-    setBusy(true);
+    if (busy) return;
     setError(undefined);
-    const problem = await props.onChoose(queue);
+    if (!check.passes()) return;
+    setBusy(true);
+    const failed = await props.onChoose(queue);
     setBusy(false);
-    setError(problem);
+    setError(failed);
   }
 
   return (
-    <Dialog title={props.title} busy={busy} onClose={props.onClose} onSubmit={() => void choose()}>
+    <Dialog title={props.title} busy={busy} formRef={check.formRef} onClose={props.onClose} onSubmit={() => void choose()}>
       {props.text && <p>{props.text}</p>}
       <Lock on={busy}>
         {props.children}
-        <QueueNameField connectionId={props.connectionId} value={name} onChange={setName} />
+        <QueueNameField connectionId={props.connectionId} value={name} problem={problem} onChange={setName} />
       </Lock>
-      {same && <p className="error">The messages are on this queue already</p>}
       <ErrorText error={error} />
       <div className="dialog-buttons">
         <button type="button" disabled={busy} onClick={props.onClose}>
           Cancel
         </button>
-        <button type="submit" disabled={!valid}>
+        <button type="submit" disabled={busy}>
           {busy ? props.busyText : props.submit}
         </button>
       </div>

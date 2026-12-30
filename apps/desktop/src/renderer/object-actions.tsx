@@ -14,7 +14,7 @@ import {
 } from '@mqx/mq-core';
 import { useState, type ReactNode } from 'react';
 import type { Result } from '../shared/types.ts';
-import { Dialog, Field, TextField, toNumber } from './form.tsx';
+import { Dialog, Field, TextField, toNumber, useFormCheck } from './form.tsx';
 import { Check } from './ObjectTab.tsx';
 import type { JobControl, JobStep, ObjectJob } from './object-job.ts';
 import type { RowAction } from './row-actions.ts';
@@ -197,8 +197,9 @@ function ResetChannelDialog({ rows, onConfirm, onClose }: ChannelDialogProps) {
   const [text, setText] = useState('1');
   const sequenceNumber = toNumber(text);
   const valid = Number.isInteger(sequenceNumber) && sequenceNumber >= 1 && sequenceNumber <= MAX_SEQUENCE_NUMBER;
+  const check = useFormCheck(valid);
   return (
-    <Dialog title="Reset channel" onClose={onClose} onSubmit={() => valid && onConfirm({ type: 'reset', sequenceNumber })}>
+    <Dialog title="Reset channel" formRef={check.formRef} onClose={onClose} onSubmit={() => check.passes() && onConfirm({ type: 'reset', sequenceNumber })}>
       <Names rows={rows} />
       <TextField
         label="Message sequence number"
@@ -208,7 +209,7 @@ function ResetChannelDialog({ rows, onConfirm, onClose }: ChannelDialogProps) {
         value={text}
         onChange={(v) => setText(v.trim())}
       />
-      <Buttons submit="OK" disabled={!valid} onClose={onClose} />
+      <Buttons submit="OK" onClose={onClose} />
     </Dialog>
   );
 }

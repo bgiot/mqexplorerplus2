@@ -40,8 +40,8 @@ A **message list document** shows messages of one queue. It is opened from the q
   - **Text**: regular expression, case-insensitive, matched against the message text. Messages without text (non-`MQSTR` format) are **not** excluded by the text criterion. [P — keep, but the UI must state it]
   - **Priority**: exact value.
   - **Put timestamp from / to**: dates; `to` is inclusive of the whole day.
-- **MSG-025 [P]** "Apply" re-runs the search; "Clear" empties the criteria.
-- **Layout [C]:** the criteria and the search buttons are together in a panel above the list: the criteria first, each with its label above it, then the search buttons, the note about messages without text (when searching for text) and Clear. The selection and action buttons are below the panel, next to the list.
+- **MSG-025 [P]** "Apply" re-runs the search; "Reset filters" empties the criteria **[C]**: v1 called it "Clear", which is also the word for emptying a queue.
+- **Layout [C]:** the criteria and the search buttons are together in a panel above the list: the criteria first, each with its label above it, then the search buttons, the note about messages without text (when searching for text) and Reset filters. The selection and action buttons are below the panel, next to the list.
 - **MSG-026 [P]** Progress during browse shows "Browsing messages… [n]" and can be cancelled (UI-030). The total is the queue depth or the limit, whichever is lower; it is not known for Continue. Before each browse the queue details (depth, get/put) are refreshed.
 - **MSG-027 [C]** The text criterion is evaluated in the MQ worker on the decoded text so that only matches and summaries cross IPC (ARC-033).
 - **MSG-028 [N]** **Search in** says what the text field is about: the text (MSG-024), or bytes in the data, the message ID, the correlation ID or the group ID. Bytes are typed in hexadecimal, with or without spaces, and match anywhere, but only from a whole byte. For data, the worker looks at the whole body of every message, whatever its format. A search in the loaded messages works the same; a message that is no longer on the queue then does not match bytes in the data.
@@ -78,7 +78,7 @@ The buttons that open a dialog about the messages of the queue (Put, Delete, For
 
 ### 5.1 CSV export
 
-- **MSG-045 [P]** Dialog: destination file (`.csv`), "include hex data". Exports the selected messages, or all shown if none is selected; the dialog says which and how many. The file is written under a temporary name and put in place when complete, so a cancelled export never damages an existing file **[C]**. Messages no longer on the queue are left out and counted.
+- **MSG-045 [P]** Dialog: destination file (`.csv`), chosen with its own button, and "include hex data"; Export then starts it. Exports the selected messages, or all shown if none is selected; the dialog says which and how many. When it is done, the dialog shows only the result: the file, how many messages it contains, Open folder and Close. After Cancel it says that no file was written **[C]**. The file is written under a temporary name and put in place when complete, so a cancelled export never damages an existing file **[C]**. Messages no longer on the queue are left out and counted.
 - **MSG-046 [P]** Format: UTF-8 with BOM, comma separated, every value in double quotes, quotes doubled, lines ending in CR LF. Header row, quoted as well: `PutTimestamp,Format,Priority,Length,Data` plus `CCSID,Encoding,Hex` when hex is included. `PutTimestamp` format `yyyy-MM-dd-HH.mm.ss.ffffff` (local time). `Data` is the message text (empty for non-text). `Hex` is the full body in upper-case hex.
 - **MSG-047 [P]** On success: message "File '<name>' generated."
 - **MSG-048 [C]** Spreadsheet programs run a text that starts with `=`, `+`, `-`, `@`, a tab or a line break as a formula. Such a text gets an apostrophe before it, unless it is a number such as `-12.50`. `Hex` always has the bytes of the message.

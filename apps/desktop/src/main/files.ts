@@ -10,7 +10,7 @@ import { csvHeader, CsvExports, csvRow, decodeTextFile, isSurelyText, splitLines
 import { keyOf, type MessageSummary } from '@mqx/mq-core';
 import { formatDefinition, readDefinition } from '@mqx/parser';
 import { MAX_MESSAGE_BYTES, MAX_PARSER_CHARS } from '../shared/schemas.ts';
-import type { DumpFile, DumpRequest, ExportProgress, ParserFile, PutFile, PutFileRequest, Result, TextFile } from '../shared/types.ts';
+import type { ChosenFile, DumpFile, DumpRequest, ExportProgress, ParserFile, PutFile, PutFileRequest, Result, TextFile } from '../shared/types.ts';
 import type { Connections } from './connections.ts';
 import type { AppWindow } from './main-window.ts';
 import { fail, fileError } from './result.ts';
@@ -78,7 +78,10 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     }
   }
 
-  async function startExport(suggestedName: string, includeHex: boolean): Promise<Result<{ exportId: string; name: string } | null>> {
+  /** CSV files the user chose to write. */
+  const exportTargets = new Map<string, string>();
+
+  async function chooseExportTarget(suggestedName: string): Promise<Result<ChosenFile | null>> {
     const mainWindow = appWindow.current();
     if (!mainWindow) return fail('No window');
     const { filePath } = await dialog.showSaveDialog(mainWindow, {
@@ -90,8 +93,16 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
       ],
     });
     if (!filePath) return { ok: true, value: null };
+    const fileId = randomUUID();
+    exportTargets.set(fileId, filePath);
+    return { ok: true, value: { fileId, name: basename(filePath) } };
+  }
+
+  async function startExport(fileId: string, includeHex: boolean): Promise<Result<string>> {
+    const path = exportTargets.get(fileId);
+    if (path === undefined) return fail('Choose the file first');
     try {
-      return { ok: true, value: await csvExports.start(filePath, includeHex, csvHeader(includeHex)) };
+      return { ok: true, value: (await csvExports.start(path, includeHex, csvHeader(includeHex))).exportId };
     } catch (e) {
       return fileError('The file could not be created', e);
     }
@@ -246,6 +257,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
   async function forget(): Promise<void> {
     putFiles.clear();
     dumpFiles.clear();
+    exportTargets.clear();
     exportedFiles.clear();
     await csvExports.abandonAll();
   }
@@ -254,6 +266,7 @@ export function createFiles({ store, connections, appWindow }: { store: Settings
     chooseTextFile,
     choosePutFile,
     putFile,
+    chooseExportTarget,
     startExport,
     exportMessages,
     finishExport,

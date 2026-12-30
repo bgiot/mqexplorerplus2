@@ -76,6 +76,8 @@ select { font: inherit; padding: 3px 6px; border: 1px solid var(--border); borde
 .path-field { align-items: flex-end; }
 .grow { flex: 1; }
 .narrow { width: 90px; }
+/* Only a choice that is itself disabled, not one that waits in a locked form. */
+label:not(.filter):has(> :is([type='radio'], [type='checkbox'])[disabled]) { color: var(--muted); }
 input, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); }
 button[type='submit'] { align-self: flex-start; background: var(--accent); color: var(--on-accent); border: none; border-radius: 5px; padding: 7px 16px; cursor: pointer; font: inherit; }
 button:disabled { opacity: 0.5; cursor: default; }
@@ -184,7 +186,10 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 .modal h3 { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 .field { display: grid; grid-template-columns: 200px 1fr; gap: 3px 12px; align-items: center; font-size: 13px; }
 .field > :nth-child(n + 3) { grid-column: 2; font-size: 12px; }
-.field input[aria-invalid='true'] { border-color: var(--error); }
+:is(.modal, .connect) :is(input, textarea)[aria-invalid='true'], .modal button[data-invalid='true'] { border-color: var(--error); outline-color: var(--error); }
+.field-error { font-size: 12px; }
+.field-error:empty { display: none; }
+.entry { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .folder { display: flex; gap: 8px; align-items: center; }
 .folder .path { flex: 1; overflow-wrap: anywhere; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
@@ -242,6 +247,7 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 45%); }
 .search-panel .filter { flex-direction: column; align-items: stretch; gap: 3px; }
 .search-panel .check { flex-direction: row; align-items: center; gap: 5px; height: 27px; }
 .search-panel .text-filter { flex: 1 1 200px; min-width: 0; }
+.object-tab .text-filter { flex: 0 1 260px; }
 .search-panel .criteria input:not([type='checkbox']), .search-panel .criteria select { height: 27px; box-sizing: border-box; }
 .search-panel .muted { font-size: 13px; }
 .search-panel .link { margin-left: auto; }
@@ -309,10 +315,11 @@ fieldset.lock:disabled :is(input, select, textarea) { opacity: 0.5; }
 .parser-columns { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .parser-columns > div { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 .xml-editor { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; }
-.error-text, .file-result { display: flex; align-items: center; gap: 10px; }
+.error-text { display: flex; align-items: center; gap: 10px; }
 .error-text .error { overflow-wrap: anywhere; }
-.error-text .plain, .file-result .plain { flex: none; font-size: 12px; padding: 2px 9px; }
-.file-result p { margin: 0; }
+.error-text .plain { flex: none; font-size: 12px; padding: 2px 9px; }
+.done { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 6px; background: var(--ok-bg); color: var(--ok-text); overflow-wrap: anywhere; }
+.done p { margin: 0; }
 .copied:empty { display: none; }
 .job-result .text { flex: 1; }
 .columns-button { margin-left: auto; }

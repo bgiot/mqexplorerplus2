@@ -1,5 +1,5 @@
 import { describeRecent } from '../shared/recent.ts';
-import type { AppStatus, ConnectionParams, ConnectRequest, MqError, OpenTarget, RecentConnection, Settings } from '../shared/types.ts';
+import type { AppStatus, ConnectRequest, MqError, OpenTarget, RecentConnection, Settings } from '../shared/types.ts';
 import { ConnectForm } from './ConnectForm.tsx';
 import { Lock } from './form.tsx';
 
@@ -12,9 +12,6 @@ export interface FormStart {
   target?: OpenTarget;
   mode?: 'local' | 'remote';
   recent?: RecentConnection;
-  error?: MqError;
-  /** What `error` is about. */
-  params?: ConnectionParams;
 }
 
 export function StartPage(props: {
@@ -24,19 +21,16 @@ export function StartPage(props: {
   cannotSavePasswords: string | undefined;
   recentConnections: readonly RecentConnection[];
   start: FormStart;
-  /** Id of the recent connection being opened. */
-  opening: string | undefined;
   /** The form is connecting. */
   connecting: boolean;
   onConnecting: (connecting: boolean) => void;
-  onOpenRecent: (recent: RecentConnection) => void;
+  /** Fills in the form; nothing connects yet (CON-032). */
+  onChooseRecent: (recent: RecentConnection) => void;
   /** Connects and opens the queue manager, or this queue of it: an empty name means it is still to be chosen. */
   onConnect: (request: ConnectRequest, queue: string) => Promise<ConnectOutcome>;
   onCancel: () => void;
 }) {
-  const { status, settings, recentConnections, start, opening } = props;
-  // One connection at a time: only Cancel works meanwhile (UI-031).
-  const waiting = props.connecting || opening !== undefined;
+  const { status, settings, recentConnections, start, connecting } = props;
   return (
     <div className="start-page">
       {!status.remoteClient && (
@@ -59,42 +53,34 @@ export function StartPage(props: {
           savedPasswords={props.savedPasswords}
           cannotSavePasswords={props.cannotSavePasswords}
           start={start}
-          busy={props.connecting}
+          busy={connecting}
           onBusy={props.onConnecting}
-          locked={waiting}
           onConnect={props.onConnect}
           onCancel={props.onCancel}
         />
         {recentConnections.length > 0 && (
-          <section className="card recent" aria-labelledby="recent-title" aria-busy={opening !== undefined}>
-            <div className="recent-head">
-              <h2 id="recent-title">Recent connections</h2>
-              <Lock on={waiting}>
+          <section className="card recent" aria-labelledby="recent-title">
+            <Lock on={connecting}>
+              <div className="recent-head">
+                <h2 id="recent-title">Recent connections</h2>
                 <button className="link" onClick={() => void window.mqx.clearRecentConnections()}>
                   Clear history
                 </button>
-              </Lock>
-            </div>
-            <ul>
-              {recentConnections.map((r) => {
-                const { title, detail } = describeRecent(r);
-                return (
-                  <li key={r.id}>
-                    <Lock on={waiting}>
-                      <button className="open" onClick={() => props.onOpenRecent(r)}>
+              </div>
+              <ul>
+                {recentConnections.map((r) => {
+                  const { title, detail } = describeRecent(r);
+                  return (
+                    <li key={r.id}>
+                      <button className="open" title="Fill in the form with this connection" onClick={() => props.onChooseRecent(r)}>
                         <strong>{title}</strong>
-                        <span className="muted">{opening === r.id ? 'Connecting…' : detail}</span>
+                        <span className="muted">{detail}</span>
                       </button>
-                    </Lock>
-                    {opening === r.id && (
-                      <button className="plain" onClick={props.onCancel}>
-                        Cancel
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Lock>
           </section>
         )}
       </div>
