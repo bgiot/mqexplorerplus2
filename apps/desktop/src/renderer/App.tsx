@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import type { AppStatus, ConnectRequest, MenuCommand, MqError, QueueManagerDocument, SettingsState } from '../shared/types.ts';
+import type { AppStatus, ConnectRequest, MenuCommand, MqError, PasswordKinds, QueueManagerDocument, SettingsState } from '../shared/types.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
@@ -7,6 +7,7 @@ import { NEW_PARSER, ParserEditor, type EditorState } from './ParserEditor.tsx';
 import { Dialog, isDialogOpen, Lock } from './form.tsx';
 import { QueueManagerView } from './QueueManagerView.tsx';
 import { QueuePicker } from './QueuePicker.tsx';
+import { ReconnectDialog, type LostConnection, type Reconnecting, type TypedPasswords } from './reconnect.tsx';
 import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
@@ -28,7 +29,10 @@ export function App() {
   const [status, setStatus] = useState<AppStatus | undefined>();
   const [state, setState] = useState<SettingsState | undefined>();
   const [documents, setDocuments] = useState<OpenDocument[]>([]);
-  const [lost, setLost] = useState<ReadonlySet<string>>(new Set());
+  /** Connections that were lost, and how reconnecting goes (CON-063). */
+  const [lost, setLost] = useState<ReadonlyMap<string, Reconnecting>>(new Map());
+  /** To reconnect, these passwords must be typed. */
+  const [asking, setAsking] = useState<{ doc: QueueManagerDocument; ask: PasswordKinds; error: MqError | undefined } | undefined>();
   const [active, setActive] = useState<string | 'start'>('start');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
@@ -53,6 +57,28 @@ export function App() {
   /** The connection stays as long as a tab uses it. */
   const release = (connectionId: string) => {
     if (!latest.current.some((d) => connectionOf(d) === connectionId)) void window.mqx.closeQueueManager(connectionId);
+  };
+
+  const markLost = (connectionId: string, how: Reconnecting) => setLost((old) => new Map(old).set(connectionId, how));
+  /** A document that main gives is connected: this ends the state of one that was lost. */
+  const isConnected = (qm: QueueManagerDocument) => {
+    setLost((old) => new Map([...old].filter(([id]) => id !== qm.connectionId)));
+    changeDocuments(latest.current.map((d) => ('qm' in d && d.qm.connectionId === qm.connectionId ? { ...d, qm } : d)));
+  };
+  /** Reconnecting that the user stopped: its error says nothing new. */
+  const cancelled = useRef(new Set<string>());
+  const reconnect = async (doc: QueueManagerDocument, typed: TypedPasswords = {}) => {
+    const { connectionId } = doc;
+    cancelled.current.delete(connectionId);
+    markLost(connectionId, { connecting: true });
+    const result = await window.mqx.reconnect({ connectionId, ...typed });
+    if (!latest.current.some((d) => connectionOf(d) === connectionId)) return; // closed meanwhile
+    if (!result.ok) markLost(connectionId, { connecting: false, error: cancelled.current.has(connectionId) ? undefined : result.error });
+    else if ('doc' in result.value) isConnected(result.value.doc);
+    else {
+      markLost(connectionId, { connecting: false });
+      setAsking({ doc, ask: result.value.ask, error: result.value.error });
+    }
   };
 
   const showForm = (start: Omit<FormStart, 'key'>) => {
@@ -101,6 +127,7 @@ export function App() {
     const result = await window.mqx.openQueueManager(request);
     if (!result.ok) return signal.aborted ? 'cancelled' : result.error;
     const qm = result.value;
+    isConnected(qm);
     if (!signal.aborted && request.target === 'queueManager') {
       opened(qm);
       return 'opened';
@@ -153,7 +180,7 @@ export function App() {
     void window.mqx.getStatus().then(setStatus);
     void window.mqx.getSettings().then(setState);
     const stops = [
-      window.mqx.onConnectionLost((id) => setLost((s) => new Set(s).add(id))),
+      window.mqx.onConnectionLost((id) => setLost((old) => new Map(old).set(id, { connecting: false }))),
       window.mqx.onSettingsChanged((next) => {
         setState(next);
         void window.mqx.getStatus().then(setStatus); // the MQ client choice may have changed
@@ -228,7 +255,18 @@ export function App() {
   if (!status || !state) return null;
   const { settings, recentConnections, notice } = state;
   const menuIndex = documents.findIndex((d) => d.id === tabMenu?.doc?.id);
-  const isLost = (d: OpenDocument) => lost.has(connectionOf(d) ?? '');
+  const lostConnection = (d: OpenDocument): LostConnection | undefined => {
+    const how = 'qm' in d ? lost.get(d.qm.connectionId) : undefined;
+    if (!how || !('qm' in d)) return undefined;
+    return {
+      ...how,
+      onReconnect: () => void reconnect(d.qm),
+      onCancel: () => {
+        cancelled.current.add(d.qm.connectionId);
+        void window.mqx.cancelConnecting(d.qm.connectionId);
+      },
+    };
+  };
 
   return (
     <div className="shell">
@@ -257,7 +295,7 @@ export function App() {
             <button role="tab" aria-selected={active === d.id} aria-busy={longWork.tabs.has(d.id)} onClick={() => setActive(d.id)}>
               <Icon name={longWork.tabs.has(d.id) ? 'working' : DOCUMENT_ICONS[d.kind]} />
               {d.title}
-              {isLost(d) ? ' (disconnected)' : ''}
+              {lost.has(connectionOf(d) ?? '') ? ' (disconnected)' : ''}
               {d.kind === 'parserEditor' && d.changed ? ' *' : ''}
             </button>
             <button className="close" aria-label={`Close ${d.title}`} onClick={() => askToClose([d])}>
@@ -272,7 +310,7 @@ export function App() {
             follow the tabs: moving them in the page would lose their scroll position. */}
         {documents.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map((d) => {
           if (d.kind === 'parserEditor') return <ParserEditor key={d.id} visible={d === shown} onState={(state) => editorChanged(d.id, state)} />;
-          const common = { lost: isLost(d), visible: d === shown, settings };
+          const common = { lost: lostConnection(d), visible: d === shown, settings };
           return (
             <TabId key={d.id} value={d.id}>
               {d.kind === 'messages' ? (
@@ -368,6 +406,18 @@ export function App() {
             </button>
           </div>
         </Dialog>
+      )}
+      {asking && (
+        <ReconnectDialog
+          doc={asking.doc}
+          ask={asking.ask}
+          error={asking.error}
+          onSubmit={(typed) => {
+            setAsking(undefined);
+            void reconnect(asking.doc, typed);
+          }}
+          onClose={() => setAsking(undefined)}
+        />
       )}
       {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
     </div>

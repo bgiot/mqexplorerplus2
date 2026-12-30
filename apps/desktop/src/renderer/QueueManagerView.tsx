@@ -3,6 +3,7 @@ import type { ObjectKind, QueueManagerDocument, Settings } from '../shared/types
 import { OBJECT_KINDS } from './common.tsx';
 import { ExplorerTab } from './explorer-tabs.tsx';
 import { Icon } from './Icon.tsx';
+import { LostBanner, type LostConnection } from './reconnect.tsx';
 
 /** Queue manager document (spec 04). */
 export function QueueManagerView({
@@ -14,7 +15,8 @@ export function QueueManagerView({
   onBrowse,
 }: {
   doc: QueueManagerDocument;
-  lost: boolean;
+  /** Set while there is no connection. */
+  lost: LostConnection | undefined;
   visible: boolean;
   /** A modal dialog is open: no refresh by key or timer (EXP-011). */
   blocked: boolean;
@@ -37,11 +39,7 @@ export function QueueManagerView({
 
   return (
     <section className="qm" aria-label={doc.title} hidden={!visible}>
-      {lost && (
-        <div className="banner warn" role="alert">
-          Connection lost. Close this tab and open the queue manager again.
-        </div>
-      )}
+      {lost && <LostBanner name={doc.info.name} lost={lost} />}
       <div className="subtabs" role="tablist" aria-label="Object types">
         {kinds.map((k) => (
           <button key={k.kind} role="tab" aria-selected={tab === k.kind} onClick={() => show(k.kind)}>
@@ -53,7 +51,7 @@ export function QueueManagerView({
       {kinds
         .filter((k) => visited.has(k.kind))
         .map((k) => (
-          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost} blocked={blocked} settings={settings} onBrowse={onBrowse} autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} />
+          <ExplorerTab key={k.kind} kind={k.kind} doc={doc} visible={visible && tab === k.kind} lost={lost !== undefined} blocked={blocked} settings={settings} onBrowse={onBrowse} autoRefresh={autoRefresh} onAutoRefresh={setAutoRefresh} />
         ))}
     </section>
   );

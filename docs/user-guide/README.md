@@ -77,7 +77,9 @@ Use the form on the *Start* tab or the File menu.
 - **Connect with a CCDT:** a client channel definition table instead of host, port and channel.
 - **Use a security exit:** for example `amqrspin(SCY_NTLM)` or `amqrspin(SCY_KERBEROS)` for Windows logon.
 
-When a connection breaks, the app connects again by itself at your next action.
+When a connection breaks, the app connects again by itself at your next action. If the part of the app that talks to IBM MQ
+stopped, its tabs say that the connection was lost. Choose **Reconnect** there: the tabs stay open, with their filters, and
+the lists are read again. The app asks for a password that is not saved. An action that was running is not repeated.
 
 | Reason | Usual cause |
 |---|---|

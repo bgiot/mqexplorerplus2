@@ -25,6 +25,8 @@ import type {
   QueueManagerDocument,
   AppProgress,
   ReadAgain,
+  ReconnectReply,
+  ReconnectRequest,
   Result,
   Settings,
   SettingsState,
@@ -35,8 +37,10 @@ import type {
 export interface MqxApi {
   getStatus(): Promise<AppStatus>;
   openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>>;
-  /** Stops connecting at once (CON-010): `openQueueManager` then fails. */
-  cancelConnecting(): Promise<Result<null>>;
+  /** After onConnectionLost: a new MQ worker for the same document (CON-063). */
+  reconnect(request: ReconnectRequest): Promise<Result<ReconnectReply>>;
+  /** Stops connecting at once (CON-010): `openQueueManager` then fails, or `reconnect` for a connection that was lost. */
+  cancelConnecting(connectionId?: string): Promise<Result<null>>;
   /** Native file dialog; null when cancelled. An exit library outside the MQ folders can only be used when chosen here. */
   chooseConnectionFile(kind: ConnectionFile): Promise<Result<string | null>>;
   listObjects(connectionId: string, kind: ObjectKind): Promise<Result<string[]>>;

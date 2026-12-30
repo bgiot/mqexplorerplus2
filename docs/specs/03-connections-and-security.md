@@ -32,7 +32,7 @@ Fields:
 - **CON-011 [P]** A static list needs at least one name. What is missing or wrong is shown as UI-040 says **[C]**.
 - **CON-012 [P]** Name prefix filter: an object is listed when its name starts with the prefix (case-sensitive). Temporary dynamic queues (names starting with `AMQ.`) are always excluded. The same prefix applies to queues, channels and listeners.
 - **CON-013 [P]** Static queue list: only those queues are listed, no PCF name inquiry is done for them, and the Channels and Listeners tabs are hidden (v1 `SupportChannels=false`).
-- **CON-014 [P]** Document identity is `qmUniqueId + "!" + filterId`. Opening the same connection + filter again activates the existing document instead of opening a second one.
+- **CON-014 [P]** Document identity is `qmUniqueId + "!" + filterId`. Opening the same connection + filter again activates the existing document instead of opening a second one. If that one is disconnected, it gets the new connection (CON-063).
   - `qmUniqueId` = `NAME/localhost` (local) or `NAME/host/port/channel/userId` (remote).
   - `filterId` = the prefix, `*` for none, or `#<hash of sorted names>` for a static list.
 - **CON-015 [P]** Document title: `QMNAME`, `QMNAME (PREFIX*)` when a prefix is set, `QMNAME(#)` for a static list.
@@ -103,4 +103,8 @@ sends no user ID, whatever the exit sets. The numbers CON-075 to CON-078 and CON
 - **CON-060 [P]** Every operation retries once after reconnecting when it fails with `MQRC_HCONN_ERROR` (2018) or `MQRC_CONNECTION_BROKEN` (2009). The second failure is reported to the user.
 - **CON-061 [P]** Closing a document disconnects its connection (`MQDISC`) and any extra job connection it opened, after asking for confirmation if a job is running.
 - **CON-062 [C]** Exiting the app, or closing its window, asks "You are exiting the application. Are you sure?" and disconnects everything. The app ends only when that is done, so a running dump first undoes what is not certain (DMP-038). v2 asks only when something would be lost: an open connection or unsaved changes in the parser editor; it names them.
-- **CON-063 [N]** A disconnected document shows a banner with "Reconnect" instead of failing every action silently.
+- **CON-063 [N]** A document is disconnected when its MQ worker stopped by itself (ARC-012); a connection that breaks while the worker runs is for CON-060. All tabs of that connection then show a banner with **Reconnect**, and their actions are disabled.
+  - Reconnecting starts a new worker for the same document, with the same address, user and options. The banner says "Connecting to …", with **Cancel**. When it fails, the banner shows the reason, with **Copy details** and **Try again**. Only the user starts it, and no action that was cut off is repeated.
+  - Afterwards the lists are read again with the filters, search and columns they had. No message is selected any more, because it may be gone.
+  - The passwords are not kept after connecting (ARC-013): the saved ones are used (CON-034). A dialog asks for those that are not saved, and for the password again when the queue manager refuses it (2035).
+  - When the address leads to a queue manager with another name by now, for example through a CCDT, nothing is reconnected and the banner says so: the lists are of the first one.

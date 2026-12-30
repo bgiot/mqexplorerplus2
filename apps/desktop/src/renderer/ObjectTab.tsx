@@ -11,6 +11,7 @@ import type { JobState, ObjectJob } from './object-job.ts';
 import { ObjectList } from './object-list.ts';
 import { ProgressPopup, type ProgressInfo } from './progress.tsx';
 import { menuItems, type RowAction } from './row-actions.ts';
+import { useReconnected } from './reconnect.tsx';
 import { useSelection } from './selection.ts';
 import { SelectionButtons } from './SelectionButtons.tsx';
 import { REFRESH_KEYS, RELOAD_KEYS } from './shortcuts.ts';
@@ -92,6 +93,7 @@ export function ObjectTab<K extends ObjectKind, C extends BaseCriteria>(props: T
   const buttons = actions.filter((a) => a.button);
   const others = actions.filter((a) => !a.button);
 
+  useReconnected(lost, () => void list.reload());
   useReadAgain(visible, (what) => (what === 'refresh' ? refresh() : reload()));
 
   const reading: ProgressInfo | undefined = state.loadingNames ? { title: 'Reading the list…', done: 0 } : state.progress && { title: 'Reading details…', ...state.progress };

@@ -1,6 +1,6 @@
 /** Passwords of a connection on their way between the page, the saved ones and the worker (CON-034). They never go back to the page. */
 import { secretKey } from '../shared/recent.ts';
-import type { ConnectRequest } from '../shared/types.ts';
+import type { ConnectRequest, PasswordKinds, ReconnectRequest } from '../shared/types.ts';
 import type { Secrets, SecretStore } from './secrets.ts';
 
 /** Undefined: leave what is saved as it is. Empty: forget it. */
@@ -31,4 +31,28 @@ export function secretsToSave(params: ConnectRequest['params'], remember: boolea
   if (remember === undefined) return undefined;
   if (!remember || params.kind === 'local') return {};
   return { password: params.password, keyRepositoryPassword: params.tls?.keyRepositoryPassword };
+}
+
+/** What a connection was opened with. The passwords themselves are not kept, so this tells what a new one needs (CON-063). */
+export function passwordsIn(params: ConnectRequest['params']): PasswordKinds {
+  if (params.kind === 'local') return { password: false, keyRepositoryPassword: false };
+  return { password: Boolean(params.password), keyRepositoryPassword: Boolean(params.tls?.keyRepositoryPassword) };
+}
+
+/** To connect again: what the user typed, and for the rest what is saved. `missing` is what must still be typed. */
+export function forReconnect(
+  params: ConnectRequest['params'],
+  needed: PasswordKinds,
+  typed: Omit<ReconnectRequest, 'connectionId'>,
+  secrets: Pick<SecretStore, 'has' | 'get'>,
+): { params: ConnectRequest['params']; missing: PasswordKinds | undefined } {
+  const filled = withSavedPasswords(
+    params.kind === 'local'
+      ? params
+      : { ...params, password: typed.password, ...(params.tls ? { tls: { ...params.tls, keyRepositoryPassword: typed.keyRepositoryPassword } } : {}) },
+    secrets,
+  );
+  const has = passwordsIn(filled);
+  const missing = { password: needed.password && !has.password, keyRepositoryPassword: needed.keyRepositoryPassword && !has.keyRepositoryPassword };
+  return { params: filled, missing: missing.password || missing.keyRepositoryPassword ? missing : undefined };
 }

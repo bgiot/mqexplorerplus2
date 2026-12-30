@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { secretKey } from '../shared/recent.ts';
 import type { ConnectRequest } from '../shared/types.ts';
-import { secretsToSave, withoutPassword, withSavedPasswords } from './passwords.ts';
+import { forReconnect, passwordsIn, secretsToSave, withoutPassword, withSavedPasswords } from './passwords.ts';
 
 const local: ConnectRequest['params'] = { kind: 'local', queueManager: 'QM1' };
 const tls = { cipherSpec: 'ANY_TLS12', keyRepository: '/keys.kdb' };
@@ -36,5 +36,34 @@ describe('secretsToSave', () => {
     expect(secretsToSave(params, false)).toEqual({});
     expect(secretsToSave(params, true)).toEqual({ password: 'p', keyRepositoryPassword: 'k' });
     expect(secretsToSave(local, true)).toEqual({});
+  });
+});
+
+describe('passwordsIn', () => {
+  it('tells which passwords there are, not what they are', () => {
+    expect(passwordsIn({ ...remote, password: 'p' })).toEqual({ password: true, keyRepositoryPassword: false });
+    expect(passwordsIn({ ...remote, tls: { ...tls, keyRepositoryPassword: 'k' } })).toEqual({ password: false, keyRepositoryPassword: true });
+    expect(passwordsIn(local)).toEqual({ password: false, keyRepositoryPassword: false });
+  });
+});
+
+describe('forReconnect (CON-063)', () => {
+  const both = { password: true, keyRepositoryPassword: true };
+  const nothing = { has: () => false, get: () => ({}) };
+
+  it('takes the saved passwords, and what was typed before those', () => {
+    expect(forReconnect(remote, both, {}, storeFor(remote))).toEqual({ params: { ...remote, password: 'saved', tls: { ...tls, keyRepositoryPassword: 'savedKey' } }, missing: undefined });
+    expect(forReconnect(remote, both, { password: 'typed' }, storeFor(remote))).toMatchObject({ params: { password: 'typed', tls: { keyRepositoryPassword: 'savedKey' } }, missing: undefined });
+  });
+
+  it('asks only for what the connection had and is not known', () => {
+    expect(forReconnect(remote, both, {}, nothing).missing).toEqual(both);
+    expect(forReconnect(remote, both, { password: 'typed' }, nothing).missing).toEqual({ password: false, keyRepositoryPassword: true });
+    expect(forReconnect(remote, { password: true, keyRepositoryPassword: false }, {}, nothing).missing).toEqual({ password: true, keyRepositoryPassword: false });
+    expect(forReconnect(remote, { password: false, keyRepositoryPassword: false }, {}, nothing).missing).toBeUndefined();
+  });
+
+  it('needs nothing for a local connection', () => {
+    expect(forReconnect(local, passwordsIn(local), {}, nothing)).toEqual({ params: local, missing: undefined });
   });
 });
