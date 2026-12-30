@@ -31,14 +31,17 @@ function stateOf(win: BrowserWindow): WindowState {
   return { ...(maximized ? placeWindow(normal, [screen.getDisplayMatching(win.getBounds()).workArea]) : normal), maximized };
 }
 
-/** Saves the place of the window as it changes, so it is also known when the system ends the app. */
+/**
+ * Saves the place of the window as it changes, so it is also known when the system ends the app. Call it once the
+ * window is shown. Its `show` event is no sign for that: on macOS it can come late, or never while nobody sees the window.
+ */
 function followWindow(win: BrowserWindow, file: WindowStateFile): void {
-  let last: WindowState | undefined;
+  let last = stateOf(win);
   let timer: NodeJS.Timeout | undefined;
   const save = () => {
     clearTimeout(timer);
     // Unchanged since it opened: what is saved stays. It can be a place on a screen that is only away for now.
-    if (!last || win.isDestroyed()) return;
+    if (win.isDestroyed()) return;
     const state = stateOf(win);
     if (sameState(state, last)) return;
     last = state;
@@ -48,11 +51,8 @@ function followWindow(win: BrowserWindow, file: WindowStateFile): void {
     clearTimeout(timer);
     timer = setTimeout(save, 500);
   };
-  win.once('show', () => {
-    last = stateOf(win);
-    win.on('move', later);
-    win.on('resize', later);
-  });
+  win.on('move', later);
+  win.on('resize', later);
   win.on('close', save);
   win.on('closed', () => clearTimeout(timer));
 }
@@ -139,11 +139,11 @@ export function createAppWindow(needs: {
     }
     // Once more: on Windows, a screen with another scale than the main one changes the size given at creation.
     if (bounds) win.setBounds(bounds);
-    followWindow(win, stateFile);
     win.once('ready-to-show', () => {
       if (saved?.maximized) win.maximize();
       if (inBackground) win.showInactive();
       else win.show();
+      followWindow(win, stateFile);
     });
     win.on('close', (event) => {
       if (leaving || (!closing && !wouldLose())) return;
