@@ -1,26 +1,37 @@
-/** Browsing against the developer container. Test messages expire after a minute, so nothing needs cleaning up. */
+/**
+ * Browsing against the developer container. Works on its own queue and removes it.
+ * The messages do not expire: the tests compare what two browses read, and neither the time left nor the messages may change between them.
+ */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { BrowseChunk, BrowseRequest, ConnectionParams, MessageSummary } from '@mqx/mq-core';
 import { IbmQueueManagerConnection } from '../src/index.ts';
 import { close, connect, disconnect, get, MQC, mq, open, put, type HConn } from '../src/mqi.ts';
+import { PcfAgent } from '../src/pcf-agent.ts';
 
 const host = process.env['MQX_IT_HOST'];
-const queue = 'DEV.QUEUE.2';
+const queue = 'MQX.IT.BROWSE';
 const marker = randomUUID();
 
 describe.runIf(host)('browsing', () => {
   let qm: IbmQueueManagerConnection;
   let raw: HConn;
+  let pcf: PcfAgent;
   const password = process.env['MQX_IT_ADMIN_PASSWORD'] ?? '';
   const name = process.env['MQX_IT_QM'] ?? 'QM1';
   const params: ConnectionParams = { kind: 'remote', queueManager: name, host: host ?? '', port: 1414, channel: 'DEV.ADMIN.SVRCONN', userId: 'admin', password };
+
+  const mqsc = (text: string) =>
+    pcf.send(MQC.MQCMD_ESCAPE, [
+      { kind: 'int', id: MQC.MQIACF_ESCAPE_TYPE, value: MQC.MQET_MQSC },
+      { kind: 'string', id: MQC.MQCACF_ESCAPE_TEXT, value: text },
+    ]);
 
   function send(body: Buffer, set: Partial<mq.MQMD> = {}, newId = true): Buffer {
     const od = new mq.MQOD();
     od.ObjectName = queue;
     const hObj = open(raw, od, MQC.MQOO_OUTPUT);
-    const md = Object.assign(new mq.MQMD(), { Format: MQC.MQFMT_STRING, CodedCharSetId: 1208, Priority: 4, Expiry: 600 }, set);
+    const md = Object.assign(new mq.MQMD(), { Format: MQC.MQFMT_STRING, CodedCharSetId: 1208, Priority: 4 }, set);
     const pmo = new mq.MQPMO();
     pmo.Options = MQC.MQPMO_NO_SYNCPOINT | (newId ? MQC.MQPMO_NEW_MSG_ID : 0);
     put(hObj, md, pmo, body);
@@ -62,10 +73,21 @@ describe.runIf(host)('browsing', () => {
     csp.Password = password;
     cno.SecurityParms = csp;
     raw = connect(name, cno);
+    pcf = new PcfAgent(raw, 'distributed', 'SYSTEM.ADMIN.COMMAND.QUEUE');
+    try {
+      mqsc(`DELETE QLOCAL(${queue}) PURGE`);
+    } catch {
+      // Not there, unless an earlier run was stopped halfway.
+    }
+    mqsc(`DEFINE QLOCAL(${queue})`);
   });
 
   afterAll(async () => {
-    await qm?.disconnect();
+    await qm?.disconnect(); // first: a queue that is open cannot be deleted
+    if (pcf) {
+      mqsc(`DELETE QLOCAL(${queue}) PURGE`);
+      pcf.close();
+    }
     if (raw) disconnect(raw);
   });
 
@@ -88,7 +110,7 @@ describe.runIf(host)('browsing', () => {
   it('finds bytes in IDs and in bodies, and reads the other fields (MSG-011, MSG-028)', async () => {
     const mark = Buffer.from(marker.replaceAll('-', '').slice(0, 16), 'hex');
     const correlId = Buffer.concat([Buffer.alloc(8, 1), mark, Buffer.alloc(8, 2)]);
-    const id = send(Buffer.concat([Buffer.alloc(150_000, 0x40), mark]), { CorrelId: correlId, Format: MQC.MQFMT_NONE, Persistence: 1, MsgType: MQC.MQMT_REPLY, ReplyToQ: 'SOME.QUEUE', Feedback: 2051 }).toString('hex');
+    const id = send(Buffer.concat([Buffer.alloc(150_000, 0x40), mark]), { CorrelId: correlId, Format: MQC.MQFMT_NONE, Persistence: 1, MsgType: MQC.MQMT_REPLY, Expiry: 600, ReplyToQ: 'SOME.QUEUE', Feedback: 2051 }).toString('hex');
     const digits = mark.toString('hex');
     for (const where of ['correlId', 'data'] as const) {
       const { messages } = await browseAll({ queue, criteria: { hex: { in: where, digits } } });
@@ -100,6 +122,7 @@ describe.runIf(host)('browsing', () => {
     const key = { msgId: id, correlId: correlId.toString('hex') };
     expect(await qm.matchBodies(queue, [key, { ...key, correlId: 'ff'.repeat(24) }], { hex: digits })).toEqual([true, null]);
     expect(await qm.matchBodies(queue, [key], { hex: `${digits}00` })).toEqual([false]);
+    remove(Buffer.from(id, 'hex')); // it expires: not for the tests below
   });
 
   it('decodes EBCDIC and UTF-16, and never excludes messages without text', async () => {
