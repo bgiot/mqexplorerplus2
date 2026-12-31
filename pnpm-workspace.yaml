@@ -11,7 +11,3 @@ allowBuilds:
   esbuild: true
   ibmmq: false
   electron-winstaller: false # Squirrel installers, which we do not make
-
-# Security fixes taken before they were a day old. An entry can go once its version is older.
-minimumReleaseAgeExclude:
-  - electron@45.8.3
