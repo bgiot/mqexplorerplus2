@@ -62,7 +62,7 @@ export function createUpdates(needs: {
     const age = checkedAt === undefined ? Number.NaN : now() - Date.parse(checkedAt);
     if (!store.settings.checkForUpdates || (age >= 0 && age < 24 * HOUR)) return;
     const result = await check();
-    const text = result.ok ? `New version: ${result.value ?? 'none'}` : `Looking for a new version failed: ${result.error.message} ${JSON.stringify(result.error.details)}`;
+    const text = result.ok ? `New version: ${result.value ?? 'none'}` : ['Looking for a new version failed:', result.error.message, ...Object.values(result.error.details)].join(' ');
     if (text !== logged) console.info(text); // without internet it would be the same every hour
     logged = text;
   }

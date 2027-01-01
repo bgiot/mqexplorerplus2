@@ -26,7 +26,7 @@ function start(installed: string, web: { published: string[] | undefined }, at =
   const time = { now: at };
   const onChange = vi.fn();
   const readVersions = vi.fn((): Promise<Result<string[]>> =>
-    Promise.resolve(web.published ? { ok: true, value: web.published } : { ok: false, error: { message: 'No answer', details: {} } }),
+    Promise.resolve(web.published ? { ok: true, value: web.published } : { ok: false, error: { message: 'No answer.', details: { Reason: 'net::ERR_FAILED' } } }),
   );
   const openExternal = vi.fn(() => Promise.resolve());
   const updates = createUpdates({ installed, store, readVersions, onChange, openExternal, now: () => time.now });
@@ -73,7 +73,7 @@ describe('new versions (ARC-042, UI-080)', () => {
     web.published = undefined;
     await pass(5 * HOUR);
     expect(readVersions).toHaveBeenCalledTimes(6);
-    expect(vi.mocked(console.info).mock.calls.map(([text]) => String(text).slice(0, 34))).toEqual(['New version: none', 'Looking for a new version failed: ']);
+    expect(vi.mocked(console.info).mock.calls).toEqual([['New version: none'], ['Looking for a new version failed: No answer. net::ERR_FAILED']]);
     web.published = ['1.0.0', '1.0.1'];
     await pass(HOUR);
     expect(updates.toShow()).toBe('1.0.1');
@@ -95,7 +95,7 @@ describe('new versions (ARC-042, UI-080)', () => {
     const first = start('1.0.0', web);
     await first.look();
     expect(first.onChange).not.toHaveBeenCalled();
-    expect(await first.updates.check()).toMatchObject({ ok: false, error: { message: 'No answer' } });
+    expect(await first.updates.check()).toMatchObject({ ok: false, error: { message: 'No answer.' } });
     web.published = ['1.0.1'];
     const next = start('1.0.0', web);
     await next.look();
