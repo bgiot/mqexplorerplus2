@@ -220,7 +220,8 @@ The window opens with the size and place it had, also on a second screen. If tha
 main one, and returns when the screen is back, unless you moved or resized it meanwhile.
 
 *Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
-queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.
+queues, but no passwords and no message contents. The app talks only to your queue managers, and to its own website to look for
+new versions.
 
 ### New versions
 
