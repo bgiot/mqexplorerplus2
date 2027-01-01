@@ -99,8 +99,8 @@ The contract wrapper in [ipc-and-workers.md](ipc-and-workers.md) does this for e
 
 ## Secrets (ARC-013, NFR-021)
 
-- Store passwords and keystore passphrases only with `safeStorage.encryptString` and keep the ciphertext in the settings store (spec 09).
-- Check `safeStorage.isEncryptionAvailable()`. On Linux, if `safeStorage.getSelectedStorageBackend()` returns `basic_text`, there is no keyring: do not offer "remember password", and tell the user why.
+- Store passwords and keystore passphrases only with `safeStorage.encryptStringAsync` and keep the ciphertext in `secrets.bin` (spec 09). The functions without `Async` are deprecated; each reads what the other wrote.
+- Do not trust `safeStorage.isAsyncEncryptionAvailable()` on Linux: without a running keyring it is `true`, with a fixed key that protects nothing, whatever `getSelectedStorageBackend()` says. Such a text begins with `v10`. Then do not offer "remember password", and tell the user why (CON-055).
 - Decrypt in main only at connect time, pass the clear value straight to the worker, and drop the reference. Never send it back to the renderer, not even masked.
 - Log redaction: the logger has a deny-list (`password`, `passphrase`, `MQCSP`, `CspPassword`...) and a unit test proving a connect request never logs those fields. Never log message bodies.
 

@@ -14,11 +14,13 @@ export function withoutPassword(params: ConnectRequest['params']): ConnectReques
   return { ...rest, tls };
 }
 
-/** Fills empty passwords in with the saved ones. */
-export function withSavedPasswords(params: ConnectRequest['params'], secrets: Pick<SecretStore, 'has' | 'get'>): ConnectRequest['params'] {
+/** Fills empty passwords in with the saved ones. Reads them only when one is empty: the system can ask the user first. */
+export async function withSavedPasswords(params: ConnectRequest['params'], secrets: Pick<SecretStore, 'has' | 'get'>): Promise<ConnectRequest['params']> {
   const key = secretKey(params);
   if (params.kind === 'local' || key === undefined || !secrets.has(key)) return params;
-  const saved = secrets.get(key);
+  const complete = (!params.userId || params.password) && (!params.tls || params.tls.keyRepositoryPassword);
+  if (complete) return params;
+  const saved = await secrets.get(key);
   return {
     ...params,
     ...(params.userId && !params.password ? { password: saved.password } : {}),
@@ -40,13 +42,13 @@ export function passwordsIn(params: ConnectRequest['params']): PasswordKinds {
 }
 
 /** To connect again: what the user typed, and for the rest what is saved. `missing` is what must still be typed. */
-export function forReconnect(
+export async function forReconnect(
   params: ConnectRequest['params'],
   needed: PasswordKinds,
   typed: Omit<ReconnectRequest, 'connectionId'>,
   secrets: Pick<SecretStore, 'has' | 'get'>,
-): { params: ConnectRequest['params']; missing: PasswordKinds | undefined } {
-  const filled = withSavedPasswords(
+): Promise<{ params: ConnectRequest['params']; missing: PasswordKinds | undefined }> {
+  const filled = await withSavedPasswords(
     params.kind === 'local'
       ? params
       : { ...params, password: typed.password, ...(params.tls ? { tls: { ...params.tls, keyRepositoryPassword: typed.keyRepositoryPassword } } : {}) },
@@ -58,9 +60,9 @@ export function forReconnect(
 }
 
 /** What was typed to reconnect takes the place of what is saved, once it worked. Undefined when nothing is saved for this connection. */
-export function replacedSecrets(params: ConnectRequest['params'], typed: Omit<ReconnectRequest, 'connectionId'>, secrets: Pick<SecretStore, 'has' | 'get'>): SecretsToSave {
+export async function replacedSecrets(params: ConnectRequest['params'], typed: Omit<ReconnectRequest, 'connectionId'>, secrets: Pick<SecretStore, 'has' | 'get'>): Promise<SecretsToSave> {
   const key = secretKey(params);
   if (key === undefined || !secrets.has(key) || (!typed.password && !typed.keyRepositoryPassword)) return undefined;
-  const saved = secrets.get(key);
+  const saved = await secrets.get(key);
   return { password: typed.password || saved.password, keyRepositoryPassword: typed.keyRepositoryPassword || saved.keyRepositoryPassword };
 }

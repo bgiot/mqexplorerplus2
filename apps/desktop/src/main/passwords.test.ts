@@ -7,7 +7,7 @@ const local: ConnectRequest['params'] = { kind: 'local', queueManager: 'QM1' };
 const tls = { cipherSpec: 'ANY_TLS12', keyRepository: '/keys.kdb' };
 const remote = { kind: 'remote' as const, queueManager: 'QM1', host: 'h', port: 1414, channel: 'C', userId: 'me', tls };
 const saved = { password: 'saved', keyRepositoryPassword: 'savedKey' };
-const storeFor = (params: ConnectRequest['params']) => ({ has: (key: string) => key === secretKey(params), get: () => saved });
+const storeFor = (params: ConnectRequest['params']) => ({ has: (key: string) => key === secretKey(params), get: () => Promise.resolve(saved) });
 
 describe('withoutPassword', () => {
   it('removes both passwords and keeps the rest', () => {
@@ -17,15 +17,23 @@ describe('withoutPassword', () => {
 });
 
 describe('withSavedPasswords', () => {
-  it('fills in what is empty and keeps what was typed', () => {
+  it('fills in what is empty and keeps what was typed', async () => {
     const secrets = storeFor(remote);
-    expect(withSavedPasswords(remote, secrets)).toEqual({ ...remote, password: 'saved', tls: { ...tls, keyRepositoryPassword: 'savedKey' } });
-    expect(withSavedPasswords({ ...remote, password: 'typed' }, secrets)).toMatchObject({ password: 'typed' });
+    expect(await withSavedPasswords(remote, secrets)).toEqual({ ...remote, password: 'saved', tls: { ...tls, keyRepositoryPassword: 'savedKey' } });
+    expect(await withSavedPasswords({ ...remote, password: 'typed' }, secrets)).toMatchObject({ password: 'typed' });
   });
 
-  it('gives nothing to another user, address or a local connection', () => {
+  it('does not read what is saved when nothing is empty', async () => {
+    const secrets = { has: () => true, get: () => Promise.reject(new Error('read')) };
+    for (const params of [{ ...remote, password: 'typed', tls: { ...tls, keyRepositoryPassword: 'typed' } }, { ...remote, tls: undefined, password: 'typed' }]) {
+      expect(await withSavedPasswords(params, secrets)).toEqual(params);
+    }
+    await expect(withSavedPasswords({ ...remote, password: 'typed' }, secrets)).rejects.toThrow('read');
+  });
+
+  it('gives nothing to another user, address or a local connection', async () => {
     const secrets = storeFor(remote);
-    for (const params of [{ ...remote, userId: 'other' }, { ...remote, host: 'elsewhere' }, local]) expect(withSavedPasswords(params, secrets)).toEqual(params);
+    for (const params of [{ ...remote, userId: 'other' }, { ...remote, host: 'elsewhere' }, local]) expect(await withSavedPasswords(params, secrets)).toEqual(params);
   });
 });
 
@@ -49,34 +57,34 @@ describe('passwordsIn', () => {
 
 describe('forReconnect (CON-063)', () => {
   const both = { password: true, keyRepositoryPassword: true };
-  const nothing = { has: () => false, get: () => ({}) };
+  const nothing = { has: () => false, get: () => Promise.resolve({}) };
 
-  it('takes the saved passwords, and what was typed before those', () => {
-    expect(forReconnect(remote, both, {}, storeFor(remote))).toEqual({ params: { ...remote, password: 'saved', tls: { ...tls, keyRepositoryPassword: 'savedKey' } }, missing: undefined });
-    expect(forReconnect(remote, both, { password: 'typed' }, storeFor(remote))).toMatchObject({ params: { password: 'typed', tls: { keyRepositoryPassword: 'savedKey' } }, missing: undefined });
+  it('takes the saved passwords, and what was typed before those', async () => {
+    expect(await forReconnect(remote, both, {}, storeFor(remote))).toEqual({ params: { ...remote, password: 'saved', tls: { ...tls, keyRepositoryPassword: 'savedKey' } }, missing: undefined });
+    expect(await forReconnect(remote, both, { password: 'typed' }, storeFor(remote))).toMatchObject({ params: { password: 'typed', tls: { keyRepositoryPassword: 'savedKey' } }, missing: undefined });
   });
 
-  it('asks only for what the connection had and is not known', () => {
-    expect(forReconnect(remote, both, {}, nothing).missing).toEqual(both);
-    expect(forReconnect(remote, both, { password: 'typed' }, nothing).missing).toEqual({ password: false, keyRepositoryPassword: true });
-    expect(forReconnect(remote, { password: true, keyRepositoryPassword: false }, {}, nothing).missing).toEqual({ password: true, keyRepositoryPassword: false });
-    expect(forReconnect(remote, { password: false, keyRepositoryPassword: false }, {}, nothing).missing).toBeUndefined();
+  it('asks only for what the connection had and is not known', async () => {
+    expect((await forReconnect(remote, both, {}, nothing)).missing).toEqual(both);
+    expect((await forReconnect(remote, both, { password: 'typed' }, nothing)).missing).toEqual({ password: false, keyRepositoryPassword: true });
+    expect((await forReconnect(remote, { password: true, keyRepositoryPassword: false }, {}, nothing)).missing).toEqual({ password: true, keyRepositoryPassword: false });
+    expect((await forReconnect(remote, { password: false, keyRepositoryPassword: false }, {}, nothing)).missing).toBeUndefined();
   });
 
-  it('needs nothing for a local connection', () => {
-    expect(forReconnect(local, passwordsIn(local), {}, nothing)).toEqual({ params: local, missing: undefined });
+  it('needs nothing for a local connection', async () => {
+    expect(await forReconnect(local, passwordsIn(local), {}, nothing)).toEqual({ params: local, missing: undefined });
   });
 });
 
 describe('replacedSecrets (CON-063)', () => {
-  it('replaces only what was typed', () => {
-    expect(replacedSecrets(remote, { password: 'new' }, storeFor(remote))).toEqual({ password: 'new', keyRepositoryPassword: 'savedKey' });
-    expect(replacedSecrets(remote, { password: 'new', keyRepositoryPassword: 'newKey' }, storeFor(remote))).toEqual({ password: 'new', keyRepositoryPassword: 'newKey' });
+  it('replaces only what was typed', async () => {
+    expect(await replacedSecrets(remote, { password: 'new' }, storeFor(remote))).toEqual({ password: 'new', keyRepositoryPassword: 'savedKey' });
+    expect(await replacedSecrets(remote, { password: 'new', keyRepositoryPassword: 'newKey' }, storeFor(remote))).toEqual({ password: 'new', keyRepositoryPassword: 'newKey' });
   });
 
-  it('saves nothing when nothing was typed, or nothing is saved for this connection', () => {
-    expect(replacedSecrets(remote, {}, storeFor(remote))).toBeUndefined();
-    expect(replacedSecrets(remote, { password: 'new' }, storeFor({ ...remote, userId: 'other' }))).toBeUndefined();
-    expect(replacedSecrets(local, { password: 'new' }, storeFor(remote))).toBeUndefined();
+  it('saves nothing when nothing was typed, or nothing is saved for this connection', async () => {
+    expect(await replacedSecrets(remote, {}, storeFor(remote))).toBeUndefined();
+    expect(await replacedSecrets(remote, { password: 'new' }, storeFor({ ...remote, userId: 'other' }))).toBeUndefined();
+    expect(await replacedSecrets(local, { password: 'new' }, storeFor(remote))).toBeUndefined();
   });
 });

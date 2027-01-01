@@ -1,5 +1,5 @@
 /** Settings, recent connections and saved passwords, and what follows from them: the theme, the menu and the MQ client. */
-import { app, dialog, nativeTheme, safeStorage, shell } from 'electron';
+import { app, dialog, nativeTheme, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
@@ -23,15 +23,6 @@ import { readV1Settings } from './v1-settings.ts';
 const USER_GUIDE = 'https://github.com/bgiot/mqexplorerplus2/blob/main/docs/user-guide/README.md';
 const MAX_V1_BYTES = 5_000_000;
 
-/**
- * CON-055. Linux without a keyring "encrypts" with a fixed key, which is no protection. Elsewhere the OS always has one;
- * asking could make macOS show a keychain question at startup, so that waits until a password is really saved.
- */
-function canSavePasswords(): boolean {
-  if (process.platform !== 'linux') return true;
-  return safeStorage.isEncryptionAvailable() && safeStorage.getSelectedStorageBackend() !== 'basic_text';
-}
-
 /** Where v1 keeps its settings (spec 09 §2). Windows only. */
 const localAppData = process.env['LOCALAPPDATA'];
 const v1File = localAppData ? join(localAppData, 'MQ Explorer Plus', 'MQExplorerPlus.settings') : undefined;
@@ -40,6 +31,8 @@ export type AppSettings = ReturnType<typeof createAppSettings>;
 
 export function createAppSettings({ store, secrets, trust, appWindow, logFolder, newVersion }: { store: SettingsStore; secrets: SecretStore; trust: Trust; appWindow: AppWindow; logFolder: string; newVersion: () => string | undefined }) {
   let clients: ClientState; // set by `start`
+  /** CON-055. On Linux not before a keyring was found, a moment after the start. */
+  let canSavePasswords = process.platform !== 'linux';
   /** The queue manager of this computer to propose. Asked once, at the start. */
   let proposed: Promise<string | undefined> = Promise.resolve(undefined);
 
@@ -50,11 +43,14 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
       recentConnections: store.recentConnections,
       ...(store.notice ? { notice: store.notice } : {}),
       savedPasswords: store.recentConnections.filter((r) => secrets.has(secretKey(recentParams(r)) ?? '')).map((r) => r.id),
-      ...(canSavePasswords() ? {} : { cannotSavePasswords: 'There is no keyring to keep passwords safe on this computer.' }),
+      ...(canSavePasswords ? {} : { cannotSavePasswords: 'There is no keyring to keep passwords safe on this computer.' }),
       v1Found: !store.v1Offered && v1File !== undefined && existsSync(v1File),
       ...(version === undefined ? {} : { newVersion: version }),
     };
   }
+
+  /** Gives the page the present state. */
+  const sendState = (): void => appWindow.send(Channels.settingsChanged, settingsState());
 
   /** ARC-022 */
   function updateAbout(): void {
@@ -80,7 +76,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
       found.status.remoteClient.version = version;
       console.info(`IBM MQ client version ${version}`);
       updateAbout();
-      appWindow.send(Channels.settingsChanged, settingsState()); // the page asks for the status again
+      sendState(); // the page asks for the status again
     });
   }
 
@@ -107,7 +103,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
     } catch (e) {
       console.error('Removing saved passwords failed', e instanceof Error ? e.message : e);
     }
-    appWindow.send(Channels.settingsChanged, settingsState());
+    sendState();
   }
 
   function saveSettings(settings: Settings): Promise<Result<null>> {
@@ -155,30 +151,35 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
   /** Whether passwords are saved for this connection, and can be saved again. */
   function remembersPasswords(params: ConnectRequest['params']): boolean {
     const key = secretKey(params);
-    return key !== undefined && secrets.has(key) && canSavePasswords();
+    return key !== undefined && secrets.has(key) && canSavePasswords;
   }
 
-  /** CON-034. A problem with the file must not fail the connection that was just opened. */
-  function savePasswords(params: ConnectRequest['params'], toSave: SecretsToSave): void {
+  /**
+   * CON-034. Never fails: a problem with the file must not fail the connection that was just opened. That connection does
+   * not wait for it either: the first time, macOS can ask the user whether the app may use the keychain.
+   */
+  async function savePasswords(params: ConnectRequest['params'], toSave: SecretsToSave): Promise<void> {
     const key = secretKey(params);
-    if (!toSave || key === undefined || !(canSavePasswords() || Object.keys(toSave).length === 0)) return;
+    if (!toSave || key === undefined) return;
     try {
-      secrets.set(key, toSave);
+      if (Object.keys(toSave).length > 0 && !(await secrets.canProtect())) return;
+      await secrets.set(key, toSave);
     } catch (e) {
       console.error('Saving the password failed', e instanceof Error ? e.message : e);
     }
+    settingsChanged(); // tells the page, and forgets it again when its connection was removed meanwhile
   }
 
-  /** CON-030. A problem with the settings file must not fail the connection that was just opened. */
-  function rememberConnection(request: Pick<ConnectRequest, 'params' | 'filter'>, toSave: SecretsToSave, queue?: string): void {
+  /** CON-030. A problem with the settings file must not fail the connection that was just opened. Done when the passwords are saved too. */
+  function rememberConnection(request: Pick<ConnectRequest, 'params' | 'filter'>, toSave: SecretsToSave, queue?: string): Promise<void> {
     try {
       const entry = toRecent(request, randomUUID(), new Date(), queue);
       store.update({ recentConnections: addRecent(store.recentConnections, entry, store.settings.maxRecentConnections) });
     } catch (e) {
       console.error('Saving the recent connection failed', e instanceof Error ? e.message : e);
     }
-    savePasswords(request.params, toSave);
     settingsChanged();
+    return savePasswords(request.params, toSave);
   }
 
   async function importV1(choose: boolean): Promise<Result<V1Import | null>> {
@@ -234,6 +235,11 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
     const { remoteClient, localInstallation } = clients.status;
     console.info(`IBM MQ client: ${remoteClient ? `${remoteClient.source} at ${remoteClient.root}` : 'not found'}; local installation: ${localInstallation?.root ?? 'none'}`);
     if (clients.local) proposed = localQueueManager(clients.local);
+    void secrets.canProtect().then((can) => {
+      if (can === canSavePasswords) return;
+      canSavePasswords = can;
+      sendState();
+    });
   }
 
   async function status(): Promise<AppStatus> {
@@ -251,8 +257,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
     start,
     status,
     state: settingsState,
-    /** Gives the page the present state. */
-    sendState: () => appWindow.send(Channels.settingsChanged, settingsState()),
+    sendState,
     setReadAgain,
     save: saveSettings,
     clearRecentConnections,

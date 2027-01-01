@@ -2662,19 +2662,82 @@ test.describe('against the developer queue manager', () => {
       await expect(tab('QM1')).toBeVisible();
     });
 
+    test('forgets a password that is still being saved when its connection is removed (CON-034)', async () => {
+      const { cannotSavePasswords } = await page.evaluate(() => window.mqx.getSettings());
+      test.skip(cannotSavePasswords !== undefined, 'No place to save passwords here');
+      // As slow as a person who has to answer a question of the system.
+      await app.evaluate(({ safeStorage }) => {
+        const { encryptStringAsync } = safeStorage;
+        const gate = Promise.withResolvers<undefined>();
+        Object.assign(globalThis, { allow: () => gate.resolve(undefined) });
+        safeStorage.encryptStringAsync = async (text) => {
+          await gate.promise;
+          return encryptStringAsync.call(safeStorage, text);
+        };
+      });
+      await connectHere(true); // does not wait for it
+      await tab('Start').click();
+      await expect(page.getByRole('button', { name: /^QM1/u })).toBeVisible();
+      await page.getByRole('button', { name: 'Clear history' }).click();
+      await expect(page.getByRole('button', { name: 'Clear history' })).toHaveCount(0);
+      await app.evaluate(() => (globalThis as unknown as { allow: () => void }).allow());
+      await expect.poll(() => (existsSync(join(userData, 'secrets.bin')) ? readFileSync(join(userData, 'secrets.bin'), 'utf8') : '')).toBe('{"version":1,"entries":{}}');
+      expect((await page.evaluate(() => window.mqx.getSettings())).savedPasswords).toEqual([]);
+    });
+
+    test('can be cancelled while the system asks whether a saved password may be read (CON-010, CON-055)', async () => {
+      const { cannotSavePasswords } = await page.evaluate(() => window.mqx.getSettings());
+      test.skip(cannotSavePasswords !== undefined, 'No place to save passwords here');
+      await connectHere(true);
+      await expect.poll(() => page.evaluate(() => window.mqx.getSettings().then((s) => s.savedPasswords.length))).toBe(1);
+      // A question of the system that nobody answers, such as to unlock the keyring.
+      await app.evaluate(({ safeStorage }) => {
+        const { decryptStringAsync } = safeStorage;
+        Object.assign(globalThis, { answer: () => Object.assign(safeStorage, { decryptStringAsync }) });
+        safeStorage.decryptStringAsync = () => new Promise(() => undefined);
+      });
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await button('Reconnect').click();
+      await expect(bar()).toContainText('Connecting to QM1…');
+      await button('Cancel').click();
+      await expect(bar()).toContainText('The connection to QM1 was lost.');
+      await expect(button('Reconnect')).toBeVisible();
+
+      await tab('Start').click();
+      await page.getByRole('button', { name: /^QM1/u }).click();
+      const form = page.locator('form.connect');
+      await form.getByRole('button', { name: 'Open' }).click();
+      await form.getByRole('button', { name: 'Cancel' }).click();
+      await expect(form.getByRole('button', { name: 'Open' })).toBeEnabled({ timeout: 2000 });
+      // With a typed password nothing has to be read.
+      await form.getByLabel('Password', { exact: true }).fill(adminPassword);
+      await form.getByRole('button', { name: 'Open' }).click();
+      await expect(tab('QM1')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+      await expect(bar()).toHaveCount(0);
+      expect(await signalWorkers('SIGTERM')).toBe(1);
+      await expect(bar()).toBeVisible();
+      await tab('Start').click();
+      await page.getByRole('button', { name: /^QM1/u }).click();
+      // Once the question is answered, both work again.
+      await app.evaluate(() => (globalThis as unknown as { answer: () => void }).answer());
+      await form.getByRole('button', { name: 'Open' }).click();
+      await expect(tab('QM1')).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+      await expect(bar()).toHaveCount(0);
+    });
+
     test('replaces a saved password that the queue manager refuses', async () => {
       const { cannotSavePasswords } = await page.evaluate(() => window.mqx.getSettings());
       test.skip(cannotSavePasswords !== undefined, 'No place to save passwords here');
       await connectHere(true);
       // As if the password was changed since it was saved. Also notes what is saved from now on.
       await app.evaluate(({ safeStorage }) => {
-        const { decryptString, encryptString } = safeStorage;
+        const { decryptStringAsync, encryptStringAsync } = safeStorage;
         const saved: string[] = [];
-        Object.assign(globalThis, { savedTexts: saved, restore: () => Object.assign(safeStorage, { decryptString }) });
-        safeStorage.decryptString = () => JSON.stringify({ password: 'the-old-one' });
-        safeStorage.encryptString = (text) => {
+        Object.assign(globalThis, { savedTexts: saved, restore: () => Object.assign(safeStorage, { decryptStringAsync }) });
+        safeStorage.decryptStringAsync = () => Promise.resolve({ result: JSON.stringify({ password: 'the-old-one' }), shouldReEncrypt: false });
+        safeStorage.encryptStringAsync = (text) => {
           saved.push(text);
-          return encryptString.call(safeStorage, text);
+          return encryptStringAsync.call(safeStorage, text);
         };
       });
       const savedTexts = () => app.evaluate(() => (globalThis as unknown as { savedTexts: string[] }).savedTexts);
@@ -2693,7 +2756,7 @@ test.describe('against the developer queue manager', () => {
       await dialog.getByLabel('Password', { exact: true }).fill(adminPassword);
       await dialog.getByRole('button', { name: 'Reconnect' }).click();
       await expect(bar()).toHaveCount(0, { timeout: 30_000 });
-      expect(await savedTexts()).toEqual([JSON.stringify({ password: adminPassword })]);
+      await expect.poll(savedTexts).toEqual([JSON.stringify({ password: adminPassword })]);
       // The next time it asks nothing.
       await app.evaluate(() => (globalThis as unknown as { restore: () => void }).restore());
       expect(await signalWorkers('SIGTERM')).toBe(1);
