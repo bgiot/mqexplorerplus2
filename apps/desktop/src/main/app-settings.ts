@@ -8,6 +8,7 @@ import iconPath from '../../build/icon.png?asset';
 import { Channels } from '../shared/channels.ts';
 import { addRecent, recentParams, secretKey, toRecent } from '../shared/recent.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
+import { GUIDE } from '../shared/website.ts';
 import { decodeTextFile } from '@mqx/engine';
 import type { AppStatus, ConnectRequest, ReadAgain, Result, Settings, SettingsState, V1Import } from '../shared/types.ts';
 import type { AppWindow } from './main-window.ts';
@@ -20,7 +21,6 @@ import { detectClients, installedVersion, localQueueManager, type ClientState } 
 import type { Trust } from './trust.ts';
 import { readV1Settings } from './v1-settings.ts';
 
-const USER_GUIDE = 'https://github.com/bgiot/mqexplorerplus2/blob/main/docs/user-guide/README.md';
 const MAX_V1_BYTES = 5_000_000;
 
 /** Where v1 keeps its settings (spec 09 §2). Windows only. */
@@ -93,7 +93,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder,
       canRemote: clients.remote !== undefined,
       send: (command) => appWindow.send(Channels.menuCommand, command),
       clearRecent: () => void clearRecentConnections(),
-      openGuide: () => void shell.openExternal(USER_GUIDE),
+      openGuide: () => void shell.openExternal(GUIDE.start),
       openLogs: () => void shell.openPath(logFolder),
     });
     enableReadAgain(readAgain);

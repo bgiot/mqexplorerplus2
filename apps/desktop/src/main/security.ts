@@ -1,8 +1,10 @@
 /** Electron security baseline (ARC-014). See .claude/skills/electron-architecture/references/security.md. */
 import { app, session, shell, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
+import { WEBSITE } from '../shared/website.ts';
 
-const ALLOWED_EXTERNAL_HOSTS = new Set(['github.com', 'www.ibm.com']);
+/** For links in the page. */
+const ALLOWED_EXTERNAL_HOSTS = new Set([new URL(WEBSITE).host, 'www.ibm.com']);
 
 export function isAllowedExternalUrl(raw: string): boolean {
   try {

@@ -28,7 +28,7 @@
 | View | Refresh | F5 · ⌘R **[N]** |
 | | Reload | Ctrl+F5 · ⌥⌘R **[N]** |
 | Tools | Parser Editor… | |
-| Help | User Guide | |
+| Help | User Guide, on the website (NFR-042) | |
 | | Check for Updates… (UI-080) | |
 | | Open Log Folder (NFR-032) | |
 | | About MQ Explorer Plus 2 | |
