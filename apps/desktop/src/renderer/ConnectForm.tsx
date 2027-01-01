@@ -3,6 +3,7 @@ import { NO_FILTER, type MqError } from '@mqx/mq-core';
 import { connectionHint } from '../shared/connection-hint.ts';
 import { isRemote, recentQueue } from '../shared/recent.ts';
 import type { ConnectionParams, ConnectRequest, ObjectNameFilter, OpenTarget, Settings } from '../shared/types.ts';
+import { GUIDE } from '../shared/website.ts';
 import { AdvancedFields, advancedParams, toAdvanced, type Advanced } from './AdvancedFields.tsx';
 import { ErrorText } from './common.tsx';
 import { checkConnection } from './connect-check.ts';
@@ -205,7 +206,7 @@ export function ConnectForm(props: {
           {error?.reasonCode === 2035 && (
             <>
               {' '}
-              <a href="https://github.com/bgiot/mqexplorerplus2/blob/main/docs/user-guide/zos.md" target="_blank" rel="noreferrer">
+              <a href={GUIDE.zos} target="_blank" rel="noreferrer">
                 Connecting to z/OS
               </a>
             </>

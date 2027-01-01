@@ -67,6 +67,15 @@ async function watchShownFiles(): Promise<() => Promise<string[]>> {
   return () => app.evaluate(() => (globalThis as unknown as { shownFiles: string[] }).shownFiles);
 }
 
+/** The browser would open in front of the person running the tests. After this, `opened` tells what it was asked to open. */
+const watchBrowser = () =>
+  app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    Object.assign(globalThis, { opened });
+    shell.openExternal = (address) => Promise.resolve(void opened.push(address));
+  });
+const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+
 /** Clicks an item of the application menu. */
 const menu = (...path: string[]) =>
   app.evaluate(({ Menu }, labels) => {
@@ -405,6 +414,16 @@ test('rejects invalid input in main, whatever the page sends (ARC-030)', async (
   expect(release).toMatchObject({ ok: false, error: { message: 'Invalid request' } });
 });
 
+test('opens the user guide on the website, and no other site for the page (ARC-014, NFR-042)', async () => {
+  await watchBrowser();
+  await menu('Help', 'User Guide');
+  await expect.poll(opened).toEqual(['https://bgiot.github.io/mqexplorerplus2/user-guide/']);
+  await page.evaluate(() => {
+    for (const address of ['https://evil.example/', 'http://bgiot.github.io/', 'https://bgiot.github.io.evil.example/', 'https://www.ibm.com/']) window.open(address);
+  });
+  await expect.poll(opened).toEqual(['https://bgiot.github.io/mqexplorerplus2/user-guide/', 'https://www.ibm.com/']);
+});
+
 test('tells about a new version, without a word about the user (ARC-042, UI-080)', async () => {
   let versions: string[] | undefined = ['99.0.0', '99.1.0-rc.1', '0.0.1', '<b>99.9.9</b>'];
   const asked: IncomingHttpHeaders[] = [];
@@ -416,14 +435,6 @@ test('tells about a new version, without a word about the user (ARC-042, UI-080)
   });
   await new Promise<void>((done) => website.listen(0, '127.0.0.1', done));
   const env = { MQX_VERSIONS_URL: `http://127.0.0.1:${(website.address() as AddressInfo).port}/versions.json` };
-  /** The browser would open in front of the person running the tests. */
-  const watchBrowser = () =>
-    app.evaluate(({ shell }) => {
-      const opened: string[] = [];
-      Object.assign(globalThis, { opened });
-      shell.openExternal = (address) => Promise.resolve(void opened.push(address));
-    });
-  const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
   const line = () => page.getByRole('status').filter({ hasText: 'is available.' });
   const again = async () => {
     await app.close();
@@ -2478,6 +2489,9 @@ test.describe('against the developer queue manager', () => {
     expect(copied).toContain('MQRC_NOT_AUTHORIZED (2035)\nCompletion code: 2\n');
     expect(copied).not.toContain('wrong-password');
     await page.screenshot({ path: 'test-results/copy-details.png' });
+    await watchBrowser();
+    await page.getByRole('link', { name: 'Connecting to z/OS' }).click();
+    await expect.poll(opened).toEqual(['https://bgiot.github.io/mqexplorerplus2/user-guide/zos.html']);
   });
 
   test.describe('a lost connection (ARC-012, CON-063)', () => {

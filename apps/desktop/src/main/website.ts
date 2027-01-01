@@ -2,10 +2,11 @@
 import { net } from 'electron';
 import { VersionsFileSchema } from '../shared/schemas.ts';
 import type { Result } from '../shared/types.ts';
+import { WEBSITE } from '../shared/website.ts';
 import { fail } from './result.ts';
 
 /** Another address is for the tests. It can do no harm: only versions are taken from it, and no address. */
-const VERSIONS_FILE = process.env['MQX_VERSIONS_URL'] ?? 'https://bgiot.github.io/mqexplorerplus2/versions.json';
+const VERSIONS_FILE = process.env['MQX_VERSIONS_URL'] ?? `${WEBSITE}/versions.json`;
 const TIMEOUT_MS = 20_000;
 
 export async function readVersions(): Promise<Result<string[]>> {
