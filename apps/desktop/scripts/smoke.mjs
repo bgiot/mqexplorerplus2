@@ -21,7 +21,7 @@ const host = process.env.MQX_E2E_HOST;
 
 const userData = mkdtempSync(join(tmpdir(), 'mqx-smoke-'));
 const app = spawn(executable, [`--user-data-dir=${userData}`, '--remote-debugging-port=0', '--use-mock-keychain'], {
-  env: { ...process.env, MQX_BACKGROUND: '1' },
+  env: { ...process.env, MQX_BACKGROUND: '1', MQX_VERSIONS_URL: 'http://127.0.0.1:9/versions.json' }, // not the real website
   stdio: ['ignore', 'inherit', 'pipe'],
 });
 

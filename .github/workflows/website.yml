@@ -1,4 +1,5 @@
-# The website: the pages of docs/user-guide in the design of website. Goes online when a release is published (NFR-042).
+# The website: the pages of docs/user-guide in the design of website, and the list of versions for the app (ARC-042).
+# Goes online when a release is published (NFR-042).
 name: Website
 
 on:
@@ -21,12 +22,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cp -r docs/user-guide website/user-guide
+      - name: List the published versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED: ${{ github.event.release.tag_name }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft | not) | .tag_name | ltrimstr("v")' |
+            jq -Rn '{ versions: [inputs] }' | tee website/versions.json
+          # The release that started this must be in it, or nobody would hear of it.
+          jq -e --arg tag "$PUBLISHED" '(.versions | length > 0) and ($tag == "" or (.versions | index($tag | ltrimstr("v")) != null))' website/versions.json
       - uses: actions/jekyll-build-pages@v1
         with:
           source: website
           destination: _site
       - name: All links must work, and search engines must find every page
-        run: node scripts/check-website.mjs _site /mqexplorerplus2
+        run: node scripts/check-website.mjs _site /mqexplorerplus2 && cmp website/versions.json _site/versions.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

@@ -34,7 +34,7 @@
 - Code signing on Windows and notarisation on macOS (ARC-040). Hardened runtime on macOS; add only the entitlements the MQ client actually needs, found by testing.
 - Fuses set at package time (see [security.md](security.md)).
 - `files` lists only build output; no sources, tests, specs or `.env` files in the package.
-- Auto-update (electron-updater, GitHub Releases) is post-1.0 (ARC-042). If added, updates must be signed and served over HTTPS only.
+- The app only tells that there is a new version (ARC-042, UI-080). Installing it by itself (electron-updater) may come later; such updates must be signed and served over HTTPS only.
 
 ## CI (NFR-040)
 

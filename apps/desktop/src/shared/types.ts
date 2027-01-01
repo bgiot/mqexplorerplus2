@@ -71,6 +71,10 @@ export interface Settings {
   avoidPcf: boolean;
   mqClient: ClientChoice;
   theme: ThemeSetting;
+  /** By itself, once a day (ARC-042). */
+  checkForUpdates: boolean;
+  /** Absent until the user changes it: see `wantsPrereleases`. */
+  prereleases?: boolean | undefined;
   /** Keys of the columns shown in message lists, next to `#` (MSG-011). */
   messageColumns: string[];
 }
@@ -104,7 +108,12 @@ export interface SettingsState {
   cannotSavePasswords?: string;
   /** Settings of v1 were found and can be imported (SET-020). */
   v1Found: boolean;
+  /** For the line about it (UI-080). */
+  newVersion?: string;
 }
+
+/** Of a release: the page with its notes and files, or the installer for this system. */
+export type ReleasePart = 'notes' | 'installer';
 
 export type ConnectionFile = 'keyRepository' | 'ccdt' | 'securityExit';
 
@@ -123,7 +132,7 @@ export type ReadAgain = 'refresh' | 'reload';
 /** For the icon of the app: from 0 to 1, or null when nothing takes long. */
 export type AppProgress = number | 'unknown' | null;
 
-export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' } | { type: 'importV1' } | { type: 'readAgain'; what: ReadAgain };
+export type MenuCommand = { type: 'open'; target: OpenTarget; mode: 'local' | 'remote' } | { type: 'openRecent'; id: string } | { type: 'settings' } | { type: 'parserEditor' } | { type: 'importV1' } | { type: 'checkForUpdates' } | { type: 'readAgain'; what: ReadAgain };
 
 export type ClientSource = 'bundled' | 'installed' | 'custom';
 

@@ -144,5 +144,10 @@ Exact MQI options and PCF commands per call are in spec 08.
 
 Bundling references: [IBM MQ Redistributable Components](https://www.ibm.com/support/knowledgecenter/en/SSFKSJ_9.2.0/com.ibm.mq.pro.doc/q134260_.html), [Limitations and other considerations for redistributable clients](https://www.ibm.com/support/knowledgecenter/SSFKSJ_9.1.0/com.ibm.mq.ins.doc/q122883_.htm), [`ibmmq` on npm](https://www.npmjs.com/package/ibmmq).
 
-- **ARC-042 [N]** Auto-update via electron-updater from GitHub Releases MAY be added after 1.0.
+- **ARC-042 [N]** The app tells when there is a new version (UI-080). It installs nothing by itself; that MAY be added later with electron-updater, once the Windows packages are signed.
+  - It reads `versions.json` of the website (NFR-042): `{ "versions": ["1.0.0", …] }`, all published versions in any order. Not the API of GitHub: that allows 60 requests per hour for each IP address, which the computers of a company share.
+  - At start and while the app stays open, at most once a day, unless the setting is off (spec 09), and whenever the user asks. Main reads the file with Electron's `net`, so through the proxy of the system, after the window is there. Without an answer it says nothing and tries again an hour later; the log has the reason once, not every hour.
+  - The request has no cookies and no version number, and says nothing about the user.
+  - A version has the form `1.2.3`, or `1.2.3-rc.4` for a pre-release; anything else in the file is ignored. The addresses of the release page and of the installers are made in main from a version of this form, so the file cannot lead to another site.
+  - `mqx` never looks for a new version: its output is for scripts.
 - **ARC-043 [N]** Logs, settings and parser files live in the per-user app data folder (spec 09).

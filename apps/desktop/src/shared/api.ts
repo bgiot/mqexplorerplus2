@@ -27,6 +27,7 @@ import type {
   ReadAgain,
   ReconnectReply,
   ReconnectRequest,
+  ReleasePart,
   Result,
   Settings,
   SettingsState,
@@ -123,6 +124,12 @@ export interface MqxApi {
   importV1(choose: boolean): Promise<Result<V1Import | null>>;
   /** Do not offer it again. */
   declineV1(): Promise<Result<null>>;
+  /** Looks for a new version at once; null when there is none (UI-080). */
+  checkForUpdates(): Promise<Result<string | null>>;
+  /** No line about this version any more. */
+  skipVersion(version: string): Promise<Result<null>>;
+  /** Opens a part of a release in the browser. */
+  openRelease(version: string, part: ReleasePart): Promise<Result<null>>;
   onSettingsChanged(listener: (state: SettingsState) => void): () => void;
   onMenuCommand(listener: (command: MenuCommand) => void): () => void;
   /** Called when a connection's MQ worker stops unexpectedly (ARC-012). Returns an unsubscribe function. */

@@ -113,12 +113,15 @@ not notarised. Without `CSC_NAME` the package is not signed, which is enough to 
    ```bash
    gh release upload v<version> --clobber *-<version>-mac-*.dmg SHA256SUMS.txt
    ```
-7. Look at the draft and publish it. This also puts the website online for this version.
+7. Look at the draft and publish it, with the macOS installer in it: the app links straight to the Windows and macOS installers.
+   This also puts the website online for this version, and with it the list of versions that tells the app there is a new one
+   (ARC-042). Everyone hears of a final version, and of a pre-release only who has one or asks for them in the settings.
 
 ## Website
 
 `website` has the design and the home page; the other pages are those of `docs/user-guide`. The *Website* workflow builds it with
-GitHub's own Jekyll. For a pull request the result is an artifact, `github-pages`. To put it online without a release:
+GitHub's own Jekyll, and adds `versions.json` with the published versions: run it again after deleting a release. For a pull
+request the result is an artifact, `github-pages`. To put it online without a release:
 
 ```bash
 gh workflow run Website --ref main

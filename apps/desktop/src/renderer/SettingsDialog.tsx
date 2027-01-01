@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { EBCDIC_CODE_PAGES, validateSettings } from '../shared/settings.ts';
 import type { ClientChoice, MqError, Settings } from '../shared/types.ts';
+import { wantsPrereleases } from '../shared/versions.ts';
 import { ErrorText } from './common.tsx';
 import { Dialog, Field, TextField, toNumber, useFormCheck } from './form.tsx';
 
@@ -11,7 +12,7 @@ const THEMES: { value: Settings['theme']; label: string }[] = [
 ];
 
 /** Settings (spec 09 §1). Mounted only while open, so it always starts from the saved values. */
-export function SettingsDialog({ settings, onClose }: { settings: Settings; onClose: () => void }) {
+export function SettingsDialog({ settings, installed, onClose }: { settings: Settings; installed: string; onClose: () => void }) {
   const [draft, setDraft] = useState(settings);
   // Numbers are kept as typed; the draft holds their value.
   const [text, setText] = useState({
@@ -129,6 +130,22 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
               </option>
             ))}
           </select>
+        )}
+      </Field>
+
+      <h3>Updates</h3>
+      <Field label="New versions" help="Once a day. The app reads a list on its website, and sends nothing about you or your queue managers.">
+        {(id, describedBy) => (
+          <label className="check">
+            <input id={id} type="checkbox" aria-describedby={describedBy} checked={draft.checkForUpdates} onChange={(e) => change({ checkForUpdates: e.target.checked })} /> Look for new versions
+          </label>
+        )}
+      </Field>
+      <Field label="Pre-releases" help="Versions to try out before the final one, such as 1.1.0-rc.1.">
+        {(id, describedBy) => (
+          <label className="check">
+            <input id={id} type="checkbox" aria-describedby={describedBy} checked={wantsPrereleases(draft, installed)} onChange={(e) => change({ prereleases: e.target.checked })} /> Also tell me about pre-releases
+          </label>
         )}
       </Field>
 

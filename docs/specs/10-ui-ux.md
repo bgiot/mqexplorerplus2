@@ -29,10 +29,11 @@
 | | Reload | Ctrl+F5 · ⌥⌘R **[N]** |
 | Tools | Parser Editor… | |
 | Help | User Guide | |
+| | Check for Updates… (UI-080) | |
 | | Open Log Folder (NFR-032) | |
 | | About MQ Explorer Plus 2 | |
 
-- **UI-010 [C]** On macOS, ⌘Q must quit (platform rule), so the "open queue" shortcuts move as shown. Windows/Linux keep the v1 shortcuts. Settings and About go to the app menu on macOS.
+- **UI-010 [C]** On macOS, ⌘Q must quit (platform rule), so the "open queue" shortcuts move as shown. Windows/Linux keep the v1 shortcuts. Settings, About and Check for Updates go to the app menu on macOS.
 - **UI-011 [P]** Local commands are disabled when no local queue manager installation is detected (CON-001).
 
 ## 3. Documents (tabs)
@@ -84,3 +85,12 @@
 ## 8. Accessibility
 
 - **UI-060 [N]** Every action reachable by keyboard; visible focus; ARIA roles on grids/trees; colour is never the only signal (icons or text next to warning colours); contrast AA in both themes.
+
+## 9. New versions
+
+- **UI-080 [N]** A new version (ARC-042) shows as one line, whatever tab is open: "Version 1.0.1 is available. You have 1.0.0." It lies over the tab at the bottom, just above the footer and as wide as the lists, with the text and the buttons at the left, so nothing moves when it comes. It does not take the focus. What it covers can be seen after closing it. A progress pop-up (UI-030) goes before it.
+  - **×** closes the line, until the app starts again or there is a later version.
+  - **What's new** opens the release page in the browser. **Download** lets the browser get the installer for this system; on Linux, where there are three kinds, it opens the release page. It also closes the line. **Skip this version** hides the line until there is a later version.
+  - **Check for Updates…** in the menu looks at once and always answers: the new version, with What's new and Download, also when it was skipped; that there is none; or why it could not look, with Try again.
+  - The newest version counts. Pre-releases count only with their setting on, for the line as well as for the menu. A changed setting applies at once to what was found before.
+  - With the setting off, the app does not look by itself and there is no line; the menu item still works.

@@ -38,12 +38,13 @@ const v1File = localAppData ? join(localAppData, 'MQ Explorer Plus', 'MQExplorer
 
 export type AppSettings = ReturnType<typeof createAppSettings>;
 
-export function createAppSettings({ store, secrets, trust, appWindow, logFolder }: { store: SettingsStore; secrets: SecretStore; trust: Trust; appWindow: AppWindow; logFolder: string }) {
+export function createAppSettings({ store, secrets, trust, appWindow, logFolder, newVersion }: { store: SettingsStore; secrets: SecretStore; trust: Trust; appWindow: AppWindow; logFolder: string; newVersion: () => string | undefined }) {
   let clients: ClientState; // set by `start`
   /** The queue manager of this computer to propose. Asked once, at the start. */
   let proposed: Promise<string | undefined> = Promise.resolve(undefined);
 
   function settingsState(): SettingsState {
+    const version = newVersion();
     return {
       settings: store.settings,
       recentConnections: store.recentConnections,
@@ -51,6 +52,7 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
       savedPasswords: store.recentConnections.filter((r) => secrets.has(secretKey(recentParams(r)) ?? '')).map((r) => r.id),
       ...(canSavePasswords() ? {} : { cannotSavePasswords: 'There is no keyring to keep passwords safe on this computer.' }),
       v1Found: !store.v1Offered && v1File !== undefined && existsSync(v1File),
+      ...(version === undefined ? {} : { newVersion: version }),
     };
   }
 
@@ -249,6 +251,8 @@ export function createAppSettings({ store, secrets, trust, appWindow, logFolder 
     start,
     status,
     state: settingsState,
+    /** Gives the page the present state. */
+    sendState: () => appWindow.send(Channels.settingsChanged, settingsState()),
     setReadAgain,
     save: saveSettings,
     clearRecentConnections,
