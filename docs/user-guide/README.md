@@ -52,7 +52,7 @@ manager on your network, or in a virtual machine on your Mac, and connecting end
 ### Linux
 
 "Remember password" needs a keyring, such as GNOME Keyring or KWallet. Without one the option is off, and everything
-else works.
+else works. While the keyring is locked, your system asks you to unlock it. You can use the app meanwhile, and type a password.
 
 The footer shows which MQ client the app uses and its version.
 
