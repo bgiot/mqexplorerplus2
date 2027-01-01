@@ -1,5 +1,5 @@
 /** Open connections: each has its own worker (ARC-010). */
-import { app, dialog } from 'electron';
+import { app, dialog, type BrowserWindow } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,6 +30,7 @@ interface OpenDocument {
 }
 
 const NOT_CONNECTED = 'This queue manager is not connected';
+const CANCELLED = fail('Cancelled');
 
 const CONNECTION_FILES: Record<ConnectionFile, { title: string; filters: Electron.FileFilter[] }> = {
   keyRepository: { title: 'Key repository', filters: [{ name: 'Key repositories', extensions: ['kdb', 'p12', 'pfx'] }] },
@@ -57,8 +58,26 @@ export function createConnections(needs: {
 }) {
   const { store, secrets, trust, settings, appWindow, workerEntry } = needs;
   const documents = new Map<string, OpenDocument>();
-  /** Still connecting, and not cancelled; with the document when it is to reconnect. */
-  const connecting = new Map<MqWorker, string | undefined>();
+  /** What Cancel can end now; with the document when it is to reconnect. */
+  const connecting = new Set<{ connectionId: string | undefined; cancel: () => void }>();
+
+  /** A step of connecting, or 'cancelled' at once when the user cancels it. `stop` ends the work itself. */
+  async function unlessCancelled<T extends object>(connectionId: string | undefined, work: Promise<T>, stop?: () => void): Promise<T | 'cancelled'> {
+    let cancel = (): void => undefined;
+    const cancelled = new Promise<'cancelled'>((resolve) => {
+      cancel = () => {
+        stop?.();
+        resolve('cancelled');
+      };
+    });
+    const step = { connectionId, cancel };
+    connecting.add(step);
+    try {
+      return await Promise.race([work, cancelled]);
+    } finally {
+      connecting.delete(step);
+    }
+  }
 
   async function mayUseCcdt(url: string): Promise<boolean> {
     if (trust.mayUseCcdt(url)) return true;
@@ -114,9 +133,8 @@ export function createConnections(needs: {
     open.doc = { ...open.doc, info };
   }
 
-  /** Starts a worker and connects it, for a new document or for one that lost its connection. */
-  async function connect(params: ConnectRequest['params'], connectionId?: string): Promise<Result<{ worker: MqWorker; info: QueueManagerInfo }>> {
-    const askedFrom = appWindow.current();
+  /** Starts a worker and connects it, for a new document or for one that lost its connection. `askedFrom`: the window when the user asked. */
+  async function connect(askedFrom: BrowserWindow | undefined, params: ConnectRequest['params'], connectionId?: string): Promise<Result<{ worker: MqWorker; info: QueueManagerInfo }>> {
     if (params.kind === 'remote' && params.ccdtUrl === undefined && params.securityExit && !trust.mayLoadExit(params.securityExit.name)) {
       return fail('Choose the security exit library with the Browse button.');
     }
@@ -134,9 +152,9 @@ export function createConnections(needs: {
     const worker = new MqWorker(workerEntry, env, params.queueManager || 'default', () => onLost(worker));
 
     console.info(`Connecting ${describeConnection(params)} with the ${location.source} MQ client`); // no secrets (NFR-021)
-    connecting.set(worker, connectionId);
-    const result = await connectWorker(worker, params);
-    if (!connecting.delete(worker)) return fail('Cancelled');
+    // The MQ client cannot be interrupted while it connects, so its worker ends.
+    const result = await unlessCancelled(connectionId, connectWorker(worker, params), () => worker.kill());
+    if (result === 'cancelled') return CANCELLED;
     if (!result.ok) {
       worker.kill();
       return result;
@@ -151,14 +169,17 @@ export function createConnections(needs: {
 
   async function openQueueManager(request: ConnectRequest): Promise<Result<QueueManagerDocument>> {
     const { filter, remember } = request;
-    const params = request.useSaved ? withSavedPasswords(request.params, secrets) : request.params;
-    const connected = await connect(params);
+    const askedFrom = appWindow.current();
+    // The system can ask the user first, for example to unlock the keyring.
+    const params = request.useSaved ? await unlessCancelled(undefined, withSavedPasswords(request.params, secrets)) : request.params;
+    if (params === 'cancelled') return CANCELLED;
+    const connected = await connect(askedFrom, params);
     if (!connected.ok) return connected;
     const { worker, info } = connected.value;
     const toSave = secretsToSave(params, remember);
     const origin = { params: withoutPassword(params), filter };
     const passwords = passwordsIn(params);
-    if (request.target === 'queueManager') settings.rememberConnection(origin, toSave);
+    if (request.target === 'queueManager') void settings.rememberConnection(origin, toSave);
 
     // CON-014: the same connection and filter activates the existing document.
     for (const open of documents.values()) {
@@ -185,18 +206,23 @@ export function createConnections(needs: {
     const open = documents.get(connectionId);
     if (!open) return fail(NOT_CONNECTED);
     if (open.worker) return { ok: true, value: { doc: open.doc } };
-    const { params, missing } = forReconnect(open.origin.params, open.passwords, typed, secrets);
+    const askedFrom = appWindow.current();
+    const filled = await unlessCancelled(connectionId, forReconnect(open.origin.params, open.passwords, typed, secrets));
+    if (filled === 'cancelled') return CANCELLED;
+    const { params, missing } = filled;
     const remember = settings.remembersPasswords(open.origin.params);
     if (missing) return { ok: true, value: { ask: missing, remember } };
 
-    const connected = await connect(params, connectionId);
+    const connected = await connect(askedFrom, params, connectionId);
     if (!connected.ok) {
       if (open.worker) return { ok: true, value: { doc: open.doc } }; // opened again meanwhile, from the Start page
       const { error } = connected;
       if (error.reasonCode !== MQRC.NOT_AUTHORIZED || !open.passwords.password) return connected;
       console.error(`Reconnecting failed: ${formatMqError(error)}`); // NFR-031: for the page it is a question, not an error
       // The password was changed, or mistyped. What else was typed is not kept either.
-      const keyRepositoryPassword = forReconnect(open.origin.params, open.passwords, {}, secrets).missing?.keyRepositoryPassword ?? false;
+      const again = await unlessCancelled(connectionId, forReconnect(open.origin.params, open.passwords, {}, secrets));
+      if (again === 'cancelled') return CANCELLED;
+      const keyRepositoryPassword = again.missing?.keyRepositoryPassword ?? false;
       return { ok: true, value: { ask: { password: true, keyRepositoryPassword }, error, remember } };
     }
     const { worker, info } = connected.value;
@@ -207,23 +233,20 @@ export function createConnections(needs: {
     if (documents.get(connectionId) !== open) return refuse('The tab was closed');
     // A CCDT or an address can lead elsewhere by now, and the lists of the tabs are of the first queue manager.
     if (info.uniqueId !== open.doc.info.uniqueId) return refuse(`This connection now leads to another queue manager, ${info.name}. Open it from the Start page`);
-    const replaced = replacedSecrets(open.origin.params, typed, secrets);
-    if (replaced) {
-      settings.savePasswords(open.origin.params, replaced);
-      open.toSave = undefined; // it has the old ones
-    }
     if (open.worker) await worker.stop(); // as above
     else repair(open, worker, info);
+    // In the background: the system can ask the user before it gives the old ones.
+    void replacedSecrets(open.origin.params, typed, secrets).then((replaced) => {
+      if (!replaced) return undefined;
+      open.toSave = undefined; // it has the old ones
+      return settings.savePasswords(open.origin.params, replaced);
+    });
     return { ok: true, value: { doc: open.doc } };
   }
 
-  /** The MQ client cannot be interrupted while it connects, so its worker ends. Without an ID, for the Start page. */
+  /** Without an ID, for the Start page. */
   function cancelConnecting(connectionId?: string): Promise<Result<null>> {
-    for (const [worker, id] of connecting) {
-      if (id !== connectionId) continue;
-      worker.kill();
-      connecting.delete(worker);
-    }
+    for (const step of connecting) if (step.connectionId === connectionId) step.cancel();
     return Promise.resolve(done);
   }
 
@@ -240,10 +263,10 @@ export function createConnections(needs: {
     return worker.request(body);
   }
 
-  function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {
+  async function rememberQueue(connectionId: string, queue: string): Promise<Result<null>> {
     const open = documents.get(connectionId);
-    if (open) settings.rememberConnection(open.origin, open.toSave, queue);
-    return Promise.resolve(done);
+    if (open) await settings.rememberConnection(open.origin, open.toSave, queue);
+    return done;
   }
 
   async function closeQueueManager(connectionId: string): Promise<Result<null>> {

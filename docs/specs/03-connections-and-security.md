@@ -96,7 +96,9 @@ sends no user ID, whatever the exit sets. The numbers CON-075 to CON-078 and CON
 
 ### 5.4 Saved secrets [N]
 
-- **CON-055 [N]** Secrets (password, key repository password) are encrypted with Electron `safeStorage` and stored only in the main process. The page learns only that a connection has a saved password. If `safeStorage` is not available (Linux without a keyring, including its `basic_text` backend), "remember" is disabled with an explanation.
+- **CON-055 [N]** Secrets (password, key repository password) are encrypted with Electron `safeStorage` and stored only in the main process. The page learns only that a connection has a saved password. On Linux without a running keyring, "remember" is disabled with an explanation. Electron still encrypts there, with a fixed key that protects nothing, and says that encryption is available: only the start of an encrypted text, `v10`, tells it. So the app encrypts a test text when it starts, and offers "remember" only after that shows a key of the keyring.
+  - Saving runs in the background, in the order it was asked for. Opening a connection does not wait for it: the first time, macOS can ask the user whether the app may use the keychain. Reading a saved password waits for such a question, for example to unlock the keyring on Linux, but the window and Cancel (CON-010) work meanwhile. A connection that is removed meanwhile takes its password with it.
+  - When Electron says that there is a better key, a password that was read is encrypted again with it.
 
 ## 6. Connection lifecycle
 
