@@ -87,9 +87,10 @@ not notarised. Without `CSC_NAME` the package is not signed, which is enough to 
    [security checklist](https://www.electronjs.org/docs/latest/tutorial/security).
 2. In a pull request from a branch called `release/<version>`, set `version` in `apps/desktop/package.json` and write
    `docs/releases/<version>.md`, with the changes in three sections: *New features*, *Bug fixes* and *Security fixes*. A section
-   without changes says so. Each change starts with the systems it is for: **All systems**, or for example **Linux**. If the
-   packages are signed, take the paragraph about that out of the notes. A version with a hyphen, such as `1.0.0-rc.1`, becomes a
-   pre-release on GitHub.
+   without changes says so. Each change starts with the systems it is for: **All systems**, or for example **Linux**. List only
+   what changed since the version before. The notes of a final version group the changes of all its pre-releases; those of
+   1.0.0, the first one, have all features. If the packages are signed, take the paragraph about that out of the notes. A
+   version with a hyphen, such as `1.0.0-rc.1`, becomes a pre-release on GitHub.
 3. Try the installers of that pull request (artifacts of its CI run) on Windows and Linux, and your own on macOS: install over the previous
    version, connect with a saved password, and connect with TLS.
 4. Merge it. The *Tag* workflow tags the merge as `v<version>` and starts the *Release* workflow. It never moves a tag that exists.
