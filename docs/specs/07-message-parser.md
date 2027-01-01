@@ -83,4 +83,4 @@ v1 reference: `Dotc.MQExplorerPlus.Core/Models/Parser/*` and `ParserSchema.xsd`.
 - **PRS-032 [P]** Load… / Save… (`.mpd`, `.xml`, all files). Save validates the definition first. Saved XML is indented with 3 spaces.
 - **PRS-033 [N]** Parse automatically after each edit (debounced).
 - **PRS-034 [N]** The tab shows the file name and `*` while there are changes that are not saved; closing it then asks first. Comments are kept when saving (v1 dropped them). An XML declaration is not written, because v1 does not accept one.
-- **PRS-035 [N]** The editor is CodeMirror 6 (MIT). Line breaks in the sample message count as one character, because a text box in a browser keeps no CR LF. The Parser tab uses the message as it is.
+- **PRS-035 [N]** The editor is CodeMirror 6. Line breaks in the sample message count as one character, because a text box in a browser keeps no CR LF. The Parser tab uses the message as it is.

@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Loc
 import { execFile, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createWebServer, type IncomingHttpHeaders } from 'node:http';
 import { createConnection, createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -26,8 +27,9 @@ async function start(env: Record<string, string> = {}) {
     // The window may be behind others, or invisible: keep it running at full speed.
     args: [appDir, `--user-data-dir=${userData}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--use-mock-keychain'],
     colorScheme: null,
+    // MQX_VERSIONS_URL: no test asks the real website; nothing answers here.
     // MQCCSID: the app must not follow a character set meant for other programs (ARC-025); with this one, EBCDIC, no name would be right.
-    env: { ...process.env, MQCCSID: '500', ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '', ...env },
+    env: { ...process.env, MQCCSID: '500', MQX_VERSIONS_URL: 'http://127.0.0.1:9/versions.json', ELECTRON_RENDERER_URL: '', LOCALAPPDATA: userData, MQX_BACKGROUND: invisible ? '1' : '', ...env },
   });
   page = await app.firstWindow();
   // The window is created hidden and shown on ready-to-show; screenshots fail until it is visible.
@@ -80,6 +82,9 @@ const menu = (...path: string[]) =>
 
 /** Whether Refresh and Reload can be used in the View menu. */
 const readAgainItems = () => app.evaluate(({ Menu }) => ['refresh', 'reload'].map((id) => Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled));
+
+/** UI-080 */
+const checkForUpdates = () => menu(process.platform === 'darwin' ? '' : 'Help', 'Check for Updates');
 
 /** On macOS it is in the first menu, which has the name of the app (spec 10 §2). */
 const openSettings = () => menu(process.platform === 'darwin' ? '' : 'Edit', 'Settings');
@@ -140,6 +145,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'changeChannel',
     'changeListener',
     'changeQueue',
+    'checkForUpdates',
     'chooseConnectionFile',
     'chooseDumpSource',
     'chooseDumpTarget',
@@ -168,6 +174,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'onMenuCommand',
     'onSettingsChanged',
     'openQueueManager',
+    'openRelease',
     'putFile',
     'putMessages',
     'readMessage',
@@ -180,6 +187,7 @@ test('starts with the security baseline and reports the MQ client state (ARC-014
     'setReadAgain',
     'setUnsaved',
     'showFile',
+    'skipVersion',
     'startBrowse',
     'startDump',
     'startExport',
@@ -393,6 +401,138 @@ test('rejects invalid input in main, whatever the page sends (ARC-030)', async (
     window.mqx.openQueueManager({ params: { kind: 'remote', queueManager: 'QM1', host: '', port: 0, channel: '' }, filter: { kind: 'prefix', prefix: '' }, target: 'queueManager' }),
   );
   expect(result).toMatchObject({ ok: false, error: { message: 'Invalid request' } });
+  const release = await page.evaluate(() => window.mqx.openRelease('1.0.0/../../../../evil', 'notes'));
+  expect(release).toMatchObject({ ok: false, error: { message: 'Invalid request' } });
+});
+
+test('tells about a new version, without a word about the user (ARC-042, UI-080)', async () => {
+  let versions: string[] | undefined = ['99.0.0', '99.1.0-rc.1', '0.0.1', '<b>99.9.9</b>'];
+  const asked: IncomingHttpHeaders[] = [];
+  const answer = Promise.withResolvers<undefined>();
+  const website = createWebServer(async (request, response) => {
+    asked.push(request.headers);
+    await answer.promise;
+    response.writeHead(versions ? 200 : 503, { 'Content-Type': 'application/json', 'Set-Cookie': 'id=1' }).end(JSON.stringify({ versions }));
+  });
+  await new Promise<void>((done) => website.listen(0, '127.0.0.1', done));
+  const env = { MQX_VERSIONS_URL: `http://127.0.0.1:${(website.address() as AddressInfo).port}/versions.json` };
+  /** The browser would open in front of the person running the tests. */
+  const watchBrowser = () =>
+    app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { opened });
+      shell.openExternal = (address) => Promise.resolve(void opened.push(address));
+    });
+  const opened = () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+  const line = () => page.getByRole('status').filter({ hasText: 'is available.' });
+  const again = async () => {
+    await app.close();
+    await start(env);
+    await watchBrowser();
+  };
+  const choose = async (label: string, on: boolean) => {
+    await openSettings();
+    await page.getByLabel(label).setChecked(on);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  try {
+    await expect(line()).toHaveCount(0); // nothing answered, and nothing is said about it
+    const { version: installed } = await page.evaluate(() => window.mqx.getStatus());
+
+    // The answer comes while another tab is open: the line lies over it, and nothing moves or loses the focus.
+    await again();
+    await menu('Tools', 'Parser Editor');
+    const sample = page.getByLabel('Message sample');
+    await sample.fill('typing');
+    await expect.poll(() => asked.length).toBe(1);
+    await expect(line()).toHaveCount(0);
+    const places = () => page.evaluate(() => JSON.stringify(Array.from(document.querySelectorAll('.doc-tabs, main, main textarea, footer'), (e) => e.getBoundingClientRect())));
+    const before = await places();
+    answer.resolve(undefined);
+    await expect(line()).toContainText(/Version 99\.\S+ (?:\(pre-release\) )?is available\. You have /u);
+    expect(await places()).toBe(before);
+    // Over the full width, with the text and then the buttons at the left. Only closing is at the right end.
+    const bar = await line().boundingBox();
+    const inner = await page.evaluate(() => innerWidth);
+    expect([bar?.x, (bar?.x ?? 0) + (bar?.width ?? 0)]).toEqual([16, inner - 16]);
+    const [text, first, close] = await Promise.all([line().locator('.text'), line().getByRole('button', { name: "What's new" }), line().getByRole('button', { name: 'Close' })].map((part) => part.boundingBox()));
+    expect(text?.x).toBeLessThan(60);
+    expect((first?.x ?? 0) - (text?.x ?? 0) - (text?.width ?? 0)).toBeCloseTo(12, 0);
+    expect(inner - (close?.x ?? 0) - (close?.width ?? 0)).toBeLessThan(40);
+    await expect(sample).toBeFocused();
+    await page.screenshot({ path: 'test-results/new-version-other-tab.png' });
+    await page.getByRole('tab', { name: 'Start' }).click();
+    await line().getByRole('button', { name: 'Close' }).click();
+    await expect(line()).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Parser Editor' }).click();
+    await expect(line()).toHaveCount(0);
+
+    await again(); // closed, not skipped
+    await expect(line()).toBeVisible();
+    await openSettings();
+    await expect(page.getByLabel('Also tell me about pre-releases')).toBeChecked({ checked: installed.includes('-') });
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await choose('Also tell me about pre-releases', true);
+    await expect(line()).toContainText(`Version 99.1.0-rc.1 (pre-release) is available. You have ${installed}.`);
+    await choose('Also tell me about pre-releases', false);
+    await expect(line()).toContainText('Version 99.0.0 is available.');
+    await page.screenshot({ path: 'test-results/new-version.png' });
+    await line().getByRole('button', { name: "What's new" }).click();
+    await line().getByRole('button', { name: 'Download' }).click();
+    const releases = 'https://github.com/bgiot/mqexplorerplus2/releases';
+    const installer = { win32: 'win-x64.exe', darwin: 'mac-arm64.dmg' }[process.platform as string];
+    await expect.poll(opened).toEqual([`${releases}/tag/v99.0.0`, installer ? `${releases}/download/v99.0.0/MQ-Explorer-Plus-2-99.0.0-${installer}` : `${releases}/tag/v99.0.0`]);
+    await expect(line()).toHaveCount(0);
+
+    await again(); // on the same day: what was found is still known
+    await expect(line()).toBeVisible();
+    await line().getByRole('button', { name: 'Skip this version' }).click();
+    await expect(line()).toHaveCount(0);
+    expect(asked).toHaveLength(1);
+
+    await checkForUpdates();
+    const found = page.getByRole('dialog', { name: 'Version 99.0.0 is available' }); // also when it was skipped
+    await expect(found).toContainText(`You have ${installed}.`);
+    await page.screenshot({ path: 'test-results/new-version-found.png' });
+    await found.getByRole('button', { name: 'Download' }).click();
+    await expect(found).toHaveCount(0);
+    await expect.poll(opened).toHaveLength(1);
+    await expect(line()).toHaveCount(0);
+
+    versions = undefined;
+    await checkForUpdates();
+    const failed = page.getByRole('dialog', { name: 'Could not check for updates' });
+    await expect(failed.getByRole('alert')).toHaveText('The website did not give a list of versions (HTTP status 503).');
+    await page.screenshot({ path: 'test-results/new-version-failed.png' });
+    versions = ['0.0.1', '99.1.0-rc.1'];
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    const none = page.getByRole('dialog', { name: installed.includes('-') ? 'No new final version' : 'You have the latest version' });
+    await expect(none).toContainText(installed);
+    await page.screenshot({ path: 'test-results/new-version-none.png' });
+    await none.getByRole('button', { name: 'Close' }).click();
+
+    versions = ['99.0.1'];
+    await checkForUpdates();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(line()).toContainText('Version 99.0.1 is available.');
+    await choose('Look for new versions', false);
+    await expect(line()).toHaveCount(0);
+
+    for (const headers of asked) {
+      expect(headers).toMatchObject({ 'user-agent': 'MQ Explorer Plus 2', 'accept-language': 'en' });
+      expect(headers.cookie).toBeUndefined();
+      expect(JSON.stringify(headers)).not.toContain(installed);
+    }
+  } finally {
+    website.closeAllConnections();
+    website.close();
+  }
+
+  // Without any answer.
+  await checkForUpdates();
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('The website did not answer. Is this computer connected to the internet?');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 });
 
 /** Answers the next native file dialogs with this path. */

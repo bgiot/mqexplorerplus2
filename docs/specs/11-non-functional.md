@@ -21,7 +21,7 @@
 
 - **NFR-020** Electron baseline of ARC-014; dependency audit (`pnpm audit`) in CI; Electron kept on a supported major version.
 - **NFR-021** No credentials in logs, settings, crash reports or IPC traces. Message bodies are never logged.
-- **NFR-022** No telemetry. Crash reporting, if added, is opt-in.
+- **NFR-022** No telemetry. Crash reporting, if added, is opt-in. The list of versions (ARC-042) is all that the app gets from the internet by itself, and a setting turns that off.
 
 ## 4. Logging
 
@@ -41,7 +41,7 @@
 
 - **NFR-040** CI builds and tests on Windows and Linux for every pull request, except when only documents change; macOS, a preview, is checked on a Mac before each push, because GitHub often has no runner for it; integration and e2e tests on Linux, using the bundled client.
 - **NFR-041** CI makes installers only for a pull request that prepares a release (branch `release/<version>`) or when started by hand, to save time; a release always makes its own. Merging such a pull request tags it and starts the release; the draft is published by hand. The installers of a platform are made only after its own checks and the tests against IBM MQ have passed; a release needs all tests on Windows and Linux. The macOS installer is made on a Mac and added to the draft by hand. Packaging CI checks that the Windows and Linux installers contain the pinned bundled client version and that the app starts and connects with it from the installed location (ARC-041, ARC-045). It does the same with the installed `mqx`, and on Windows checks that the command is in the `PATH` after installing and gone after uninstalling (ARC-047).
-- **NFR-042** The website is made from the user guide, so the guides exist once. CI builds it for each pull request that changes it. It goes online when a release is published, so it describes the version people can download.
+- **NFR-042** The website is made from the user guide, so the guides exist once. CI builds it for each pull request that changes it. It goes online when a release is published, so it describes the version people can download. It then also has the list of published versions, `versions.json`, for the app (ARC-042).
 
 ## 6. Internationalisation
 

@@ -4,6 +4,7 @@ import { compileTextCriterion, isPropertyValue, MAX_CCSID, MAX_SEQUENCE_NUMBER, 
 import { z } from 'zod';
 import { DEFAULT_SETTINGS, MAX_BROWSE_LIMIT, validateSettings } from './settings.ts';
 import type { QueueParser, RecentConnection, Settings } from './types.ts';
+import { isVersion } from './versions.ts';
 
 const mqName = z.string().max(48);
 
@@ -250,6 +251,8 @@ export const SettingsSchema = z
     avoidPcf: z.boolean().default(DEFAULT_SETTINGS.avoidPcf),
     mqClient: ClientChoiceSchema.default(DEFAULT_SETTINGS.mqClient),
     theme: ThemeSchema.default(DEFAULT_SETTINGS.theme),
+    checkForUpdates: z.boolean().default(DEFAULT_SETTINGS.checkForUpdates),
+    prereleases: z.boolean().optional(),
     messageColumns: z.array(z.string().max(40)).max(100).default(DEFAULT_SETTINGS.messageColumns),
   })
   .refine((s) => Object.keys(validateSettings(s)).length === 0, 'Invalid settings') satisfies z.ZodType<Settings>;
@@ -272,6 +275,22 @@ export const RecentConnectionSchema = z.union([
   z.object({ ...savedCcdt, kind: z.literal('remoteQueue'), queue: queueName }),
 ]) satisfies z.ZodType<RecentConnection>;
 
+/** What is known about new versions (UI-080). */
+const UpdatesSchema = z.object({
+  checkedAt: z.string().optional(),
+  /** Newer than the version that looked, pre-releases included. */
+  found: z.array(z.string()).default([]),
+  skipped: z.string().optional(),
+});
+export type KnownUpdates = z.output<typeof UpdatesSchema>;
+
+/** versions.json of the website (ARC-042). */
+export const VersionsFileSchema = z.object({ versions: z.array(z.string()) });
+
+const VersionSchema = z.string().refine(isVersion);
+export const SkipVersionSchema = VersionSchema;
+export const OpenReleaseSchema = z.object({ version: VersionSchema, part: z.enum(['notes', 'installer']) });
+
 /** settings.json (SET-010). */
 export const SettingsFileSchema = z.object({
   schemaVersion: z.literal(1),
@@ -279,6 +298,7 @@ export const SettingsFileSchema = z.object({
   recentConnections: z.array(RecentConnectionSchema).default([]),
   queueParsers: z.array(QueueParserSchema).default([]),
   v1Offered: z.boolean().default(false),
+  updates: UpdatesSchema.default({ found: [] }),
 });
 
 export const MqErrorSchema = z.object({

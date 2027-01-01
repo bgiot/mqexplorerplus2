@@ -11,12 +11,13 @@ import type { Files } from './files.ts';
 import type { AppWindow } from './main-window.ts';
 import { done, fail } from './result.ts';
 import { assertTrustedSender } from './security.ts';
+import type { Updates } from './updates.ts';
 
 type Handlers = { [K in Method]: (request: Received<K>) => Promise<Reply<K>> };
 type Answers = { [K in Question]: () => Reply<K> | Promise<Reply<K>> };
 
 /** `origin`: where the pages of the app come from. */
-export function registerHandlers(origin: string, { settings, connections, files, appWindow }: { settings: AppSettings; connections: Connections; files: Files; appWindow: AppWindow }): void {
+export function registerHandlers(origin: string, { settings, connections, files, updates, appWindow }: { settings: AppSettings; connections: Connections; files: Files; updates: Updates; appWindow: AppWindow }): void {
   const answers: Answers = {
     getStatus: settings.status,
     getSettings: settings.state,
@@ -40,6 +41,9 @@ export function registerHandlers(origin: string, { settings, connections, files,
     },
     importV1: settings.importV1,
     declineV1: settings.declineV1,
+    checkForUpdates: updates.check,
+    skipVersion: updates.skip,
+    openRelease: updates.openRelease,
     listObjects: (r) => connections.listObjects(r.connectionId, r.kind),
     describeObjects: (r) => connections.ask(r.connectionId, { type: 'describe', kind: r.kind, names: r.names }),
     startBrowse: (r) => connections.ask(r.connectionId, { type: 'startBrowse', request: r.request }),

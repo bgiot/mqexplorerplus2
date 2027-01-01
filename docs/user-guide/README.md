@@ -208,7 +208,7 @@ unchanged.
 
 ## Settings, logs and files
 
-Settings are in the File menu (on macOS, in the application menu).
+Settings are in the Edit menu (on macOS, in the application menu).
 
 | | Settings and logs |
 |---|---|
@@ -221,6 +221,23 @@ main one, and returns when the screen is back, unless you moved or resized it me
 
 *Help > Open Log Folder* opens the logs, one file a day, kept for 30 days. They have names of queue managers, users and
 queues, but no passwords and no message contents. The app sends nothing to anyone but your queue managers.
+
+### New versions
+
+When there is a new version, a line at the bottom of the window says so, whatever tab is open:
+
+- *What's new* opens its release notes in your browser.
+- *Download* gets the installer with your browser. On Linux it opens the release page, where you choose the kind you need.
+  The app does not install anything by itself: quit the app and run the installer, as for the first version.
+- *Skip this version* hides the line until there is a later version.
+- *×* closes it for now. It comes back when you start the app again.
+
+The app looks for a new version when it starts, and once a day while it stays open. It then reads a list on its website,
+and sends nothing about you or your queue managers. *Help > Check for Updates…* (on macOS, in the application menu) looks at once.
+
+Two settings are about this. *Look for new versions* turns that daily check off. *Also tell me about pre-releases*
+includes versions to try out before the final one, such as 1.1.0-rc.1; it is on while you use such a version yourself, until you
+change it. `mqx` never looks for a new version.
 
 ## Coming from MQ Explorer Plus 1
 

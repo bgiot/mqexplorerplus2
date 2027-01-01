@@ -3,7 +3,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SettingsFileSchema, ThemeSchema } from '../shared/schemas.ts';
+import { SettingsFileSchema, ThemeSchema, type KnownUpdates } from '../shared/schemas.ts';
 import { DEFAULT_SETTINGS } from '../shared/settings.ts';
 import type { QueueParser, RecentConnection, Settings } from '../shared/types.ts';
 
@@ -17,6 +17,7 @@ interface StoredData {
   queueParsers: QueueParser[];
   /** The settings of v1 were imported or declined (SET-020). */
   v1Offered: boolean;
+  updates: KnownUpdates;
 }
 
 const MAX_QUEUE_PARSERS = 200;
@@ -46,6 +47,11 @@ export class SettingsStore {
     return this.data.v1Offered;
   }
 
+  /** UI-080 */
+  get updates(): KnownUpdates {
+    return this.data.updates;
+  }
+
   /** PRS-022 */
   queueParser(queueManagerId: string, queue: string): string | undefined {
     return this.data.queueParsers.find((p) => p.queueManagerId === queueManagerId && p.queue === queue)?.path;
@@ -65,7 +71,7 @@ export class SettingsStore {
   }
 
   private load(): { data: StoredData; notice?: string } {
-    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [], queueParsers: [], v1Offered: false };
+    const defaults: StoredData = { settings: { ...DEFAULT_SETTINGS, theme: this.themeOfM0() }, recentConnections: [], queueParsers: [], v1Offered: false, updates: { found: [] } };
     if (!existsSync(this.file)) return { data: defaults };
     try {
       const { schemaVersion: _, ...data } = SettingsFileSchema.parse(JSON.parse(readFileSync(this.file, 'utf8')));

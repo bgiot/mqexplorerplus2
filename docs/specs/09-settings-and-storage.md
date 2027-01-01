@@ -16,6 +16,8 @@ Settings dialog (Edit → Settings…) **[P]**:
 | Connection timeout (s) **[N]** | 60 | required, 5–600 | CON-053 |
 | Avoid PCF commands for queues | off | applies to new connections | MQO-021 |
 | EBCDIC code page | `CP500` | required; a supported EBCDIC code page | MSG-051, DMP-050 |
+| Look for new versions **[N]** | on | | ARC-042 |
+| Also tell me about pre-releases **[N]** | on while the installed version is a pre-release, otherwise off | kept only once the user changes it | UI-080 |
 
 - **SET-000 [C]** v1 shows the settings as a property grid with descriptions. v2 uses a regular form with the same descriptions as help text.
 
@@ -32,6 +34,7 @@ Settings dialog (Edit → Settings…) **[P]**:
 | Settings, recent connections, last parser definition per queue (PRS-022) | `%LOCALAPPDATA%\MQ Explorer Plus\MQExplorerPlus.settings` (XML) | `<userData>/settings.json` |
 | Secrets | not stored | OS keychain via `safeStorage`, `<userData>/secrets.bin` (encrypted blobs only) |
 | Logs | `%LOCALAPPDATA%\Dot Consulting\MQ Explorer Plus\Logs\<date>.log` (NLog, Info+) | `<userData>/logs/<date>.log` |
+| When the app last looked for a new version, the newer ones it found, and the one to skip (UI-080) | not stored | `<userData>/settings.json` |
 | Window state | not stored | `<userData>/window-state.json` |
 
 `<userData>` = Electron `app.getPath('userData')` (Windows `%APPDATA%\MQ Explorer Plus 2`, macOS `~/Library/Application Support/MQ Explorer Plus 2`, Linux `~/.config/MQ Explorer Plus 2`).

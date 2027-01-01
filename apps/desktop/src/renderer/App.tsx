@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { AppStatus, ConnectRequest, MenuCommand, MqError, PasswordQuestion, QueueManagerDocument, SettingsState } from '../shared/types.ts';
+import { wantsPrereleases } from '../shared/versions.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { Menu, type MenuPosition } from './Menu.tsx';
 import { MessageListView } from './MessageListView.tsx';
@@ -10,6 +11,7 @@ import { QueuePicker } from './QueuePicker.tsx';
 import { ReconnectDialog, type LostConnection, type Reconnecting, type TypedPasswords } from './reconnect.tsx';
 import { hasRunningJob, TabId } from './running-jobs.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
+import { NewVersionLine, UpdateDialog } from './updates.tsx';
 import { V1Offer, V1Result, type ImportOutcome } from './V1Import.tsx';
 import { StartPage, type ConnectOutcome, type FormStart } from './StartPage.tsx';
 import { dropIndex, moveTab } from './tab-order.ts';
@@ -35,6 +37,9 @@ export function App() {
   const [asking, setAsking] = useState<{ doc: QueueManagerDocument; question: PasswordQuestion } | undefined>();
   const [active, setActive] = useState<string | 'start'>('start');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  /** The line about this version was closed: it comes back when the app starts again. */
+  const [closedVersion, setClosedVersion] = useState<string | undefined>();
   const [formStart, setFormStart] = useState<FormStart>({ key: 0 });
   const [imported, setImported] = useState<ImportOutcome | undefined>();
   /** One connection at a time from the Start page, which waits for it (UI-031). */
@@ -167,6 +172,7 @@ export function App() {
     if (isDialogOpen()) return;
     if (connecting && (command.type === 'open' || command.type === 'openRecent' || command.type === 'importV1')) setActive('start');
     else if (command.type === 'settings') setSettingsOpen(true);
+    else if (command.type === 'checkForUpdates') setUpdatesOpen(true);
     else if (command.type === 'parserEditor') open({ kind: 'parserEditor', id: crypto.randomUUID(), title: NEW_PARSER, changed: false });
     else if (command.type === 'importV1') void importV1(true);
     else if (command.type === 'open') showForm({ target: command.target, mode: command.mode });
@@ -253,7 +259,7 @@ export function App() {
   };
 
   if (!status || !state) return null;
-  const { settings, recentConnections, notice } = state;
+  const { settings, recentConnections, notice, newVersion } = state;
   const menuIndex = documents.findIndex((d) => d.id === tabMenu?.doc?.id);
   const lostConnection = (d: OpenDocument): LostConnection | undefined => {
     const how = 'qm' in d ? lost.get(d.qm.connectionId) : undefined;
@@ -350,6 +356,7 @@ export function App() {
 
       {/* A document has its own status bar in this place. */}
       {(!shown || shown.kind === 'parserEditor') && <AppFooter status={status} />}
+      {newVersion !== undefined && newVersion !== closedVersion && <NewVersionLine version={newVersion} installed={status.version} onClose={() => setClosedVersion(newVersion)} />}
       {choosingOn && (
         <QueuePicker
           title={`Open queue on ${choosingOn.info.name}`}
@@ -418,7 +425,8 @@ export function App() {
           onClose={() => setAsking(undefined)}
         />
       )}
-      {settingsOpen && <SettingsDialog settings={settings} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog settings={settings} installed={status.version} onClose={() => setSettingsOpen(false)} />}
+      {updatesOpen && <UpdateDialog installed={status.version} prereleases={wantsPrereleases(settings, status.version)} onClose={() => setUpdatesOpen(false)} />}
     </div>
   );
 }

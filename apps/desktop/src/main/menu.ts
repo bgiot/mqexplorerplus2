@@ -26,6 +26,8 @@ export function installMenu(options: {
   // & marks a keyboard mnemonic in menu labels; host and user names must show as they are.
   const literal = (text: string) => text.replaceAll('&', '&&');
 
+  const updates: MenuItemConstructorOptions = { label: 'Check for Updates…', click: () => send({ type: 'checkForUpdates' }) }; // UI-080
+
   const importV1: MenuItemConstructorOptions = { label: 'Import Settings of MQ Explorer Plus 1…', click: () => send({ type: 'importV1' }) };
 
   const recent: MenuItemConstructorOptions[] = recentConnections.map((r) => {
@@ -40,6 +42,7 @@ export function installMenu(options: {
             label: app.name,
             submenu: [
               { role: 'about' },
+              updates,
               { type: 'separator' },
               settings,
               { type: 'separator' },
@@ -124,6 +127,7 @@ export function installMenu(options: {
       role: 'help',
       submenu: [
         { label: 'User Guide', click: options.openGuide },
+        ...(mac ? [] : [updates]),
         { label: 'Open Log Folder', click: options.openLogs }, // NFR-032
         ...(mac ? [] : ([{ type: 'separator' }, { role: 'about', label: 'About MQ Explorer Plus 2' }] satisfies MenuItemConstructorOptions[])),
       ],

@@ -100,4 +100,7 @@ See [releasing.md](releasing.md).
 | `apps/desktop/src/renderer` | React UI |
 | `native/mqxp-legacy-id` | Test of a security exit that sends the user ID as v1 did. IBM's C client does not allow it (spec 03, section 5.5); not part of the app |
 
+To see how the app tells about a new version (ARC-042), let it read another list: set `MQX_VERSIONS_URL` to the address of a file with
+`{"versions": ["9.9.9"]}`. By itself it looks only once a day; *Check for Updates…* in the menu always does.
+
 Architecture rules are in `.claude/skills/electron-architecture` and `docs/specs/02-architecture.md`.

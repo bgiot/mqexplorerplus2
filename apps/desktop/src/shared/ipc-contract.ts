@@ -64,6 +64,9 @@ export const requests = {
   setProgress: S.AppProgressSchema,
   importV1: S.ImportV1Schema,
   declineV1: S.NothingSchema,
+  checkForUpdates: S.NothingSchema,
+  skipVersion: S.SkipVersionSchema,
+  openRelease: S.OpenReleaseSchema,
 } satisfies Record<Method, z.ZodType>;
 
 /** What the page sends, and what a handler gets once it is checked. */

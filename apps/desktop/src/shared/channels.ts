@@ -50,5 +50,8 @@ export const Channels = {
   setProgress: 'app.setProgress',
   importV1: 'settings.importV1',
   declineV1: 'settings.declineV1',
+  checkForUpdates: 'updates.check',
+  skipVersion: 'updates.skip',
+  openRelease: 'updates.openRelease',
   menuCommand: 'app.menuCommand',
 } as const;

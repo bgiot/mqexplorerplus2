@@ -1,5 +1,5 @@
 /** Starts the app and connects its parts. */
-import { app, BrowserWindow, safeStorage } from 'electron';
+import { app, BrowserWindow, safeStorage, shell } from 'electron';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { createAppSettings } from './app-settings.ts';
@@ -13,6 +13,8 @@ import { SecretStore } from './secrets.ts';
 import { appOrigin, hardenSessions } from './security.ts';
 import { SettingsStore } from './settings-store.ts';
 import { Trust } from './trust.ts';
+import { createUpdates } from './updates.ts';
+import { readVersions } from './website.ts';
 
 /** SET-010: the data folder is not that of v1, and stays the same whatever the app is called. */
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'MQ Explorer Plus 2'));
@@ -44,13 +46,15 @@ app.whenReady().then(() => {
       await Promise.all([connections.closeAll(), files.forget()]);
     },
   });
-  const settings = createAppSettings({ store, secrets, trust, appWindow, logFolder: logs.folder });
+  const updates = createUpdates({ installed: app.getVersion(), store, readVersions, onChange: () => settings.sendState(), openExternal: (address) => shell.openExternal(address) });
+  const settings = createAppSettings({ store, secrets, trust, appWindow, logFolder: logs.folder, newVersion: updates.toShow });
   const connections = createConnections({ store, secrets, trust, settings, appWindow, workerEntry: join(__dirname, 'mq-worker.js') });
   const files = createFiles({ store, connections, appWindow });
 
   settings.start();
-  registerHandlers(appOrigin(rendererDir), { settings, connections, files, appWindow });
+  registerHandlers(appOrigin(rendererDir), { settings, connections, files, updates, appWindow });
   appWindow.open();
+  updates.start();
   // Once the window is there, so it is clear which app asks. Not in the tests, which nobody watches.
   if (process.platform === 'darwin' && !inBackground) appWindow.current()?.once('show', askForLocalNetwork);
   app.on('second-instance', appWindow.show);

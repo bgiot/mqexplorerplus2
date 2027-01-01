@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   avoidPcf: false,
   mqClient: { mode: 'auto' },
   theme: 'system',
+  checkForUpdates: true,
   messageColumns: ['putTime', 'length', 'format', 'priority', 'preview', 'ccsid', 'encoding', 'msgId', 'msgIdBytes', 'correlId', 'correlIdBytes', 'groupId', 'groupIdBytes', 'sequence'],
 };
 
